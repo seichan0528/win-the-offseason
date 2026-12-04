@@ -78,6 +78,8 @@ interface Strategy {
   /** FA市場への入札（自球団の元選手の残留提示を含む。state.fa が開いているときに呼ぶ） */
   fa(state: GameState, season: SeasonResult | undefined, rng: RngState): GameState;
   draft: DraftPolicy;
+  /** 第一次戦力外で外す選手（契約満了者のみ対象。違約金なし） */
+  cutFirst?(p: Player): boolean;
 }
 
 /** 50万円単位に切り上げ（受諾ラインを割らないため） */
@@ -220,6 +222,7 @@ const randomStrategy: Strategy = {
 
 /** ---- 育成重視：若手・高潜在を残し、ベテラン高年俸を整理。ドラフトは潜在重視。FAはほぼ使わない ---- */
 const developmentStrategy: Strategy = {
+  cutFirst: (p) => p.squad === 'regular' && clearlyUseless(p),
   decide(p, season) {
     const cur = calcOverall(p);
     const pot = calcPotentialOverall(p);
@@ -275,6 +278,7 @@ const developmentStrategy: Strategy = {
 
 /** ---- 補強重視：予算の範囲で自由契約プールから即戦力を獲得、ドラフトは即戦力 ---- */
 const reinforceStrategy: Strategy = {
+  cutFirst: (p) => p.squad === 'regular' && clearlyUseless(p),
   decide(p, season) {
     const cur = calcOverall(p);
     if (p.squad === 'development') return { keep: !(p.age > 26 && calcPotentialOverall(p) < 52) && !clearlyUseless(p), priority: -100, keepEvenIfCut: true };
@@ -377,7 +381,14 @@ export function botOffseason(id: Exclude<StrategyId, 'omakase'>, state: GameStat
 }
 
 function botFlow(s: Strategy, state: GameState, season: SeasonResult | undefined, botRng: RngState): GameState {
-  let cur = finishRelease(advanceToRelease(state).state).state;
+  let cur = advanceToRelease(state).state;
+  // 第一次戦力外：契約満了で明らかに不要な選手だけ先に外す（違約金なし。ドラフト前に支配下枠を空ける）。他は契約更改で判断
+  if (s.cutFirst) {
+    for (const p of unresolvedContracts(cur)) {
+      if (s.cutFirst(p)) cur = releasePlayer(cur, p.id).state;
+    }
+  }
+  cur = finishRelease(cur).state;
   cur = runDraft(cur, season, s.draft, botRng);
   cur = openFaMarket(finishRelease2(cur).state);
   if (cur.fa) cur = s.fa(cur, season, botRng);

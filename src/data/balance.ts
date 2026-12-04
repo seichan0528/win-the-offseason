@@ -282,10 +282,10 @@ export const DRAFT = {
    */
   tiers: {
     SS: { weight: 0.25, potential: [92, 99], current: [78, 86], origin: { highschool: 10, university: 50, corporate: 30, independent: 10 }, growth: { early: 50, normal: 50, late: 0 } },
-    S: { weight: 4, potential: [78, 90], current: [60, 72], origin: { highschool: 15, university: 40, corporate: 35, independent: 10 }, growth: { early: 40, normal: 50, late: 10 } },
-    A: { weight: 14, potential: [68, 80], current: [45, 58], origin: { highschool: 30, university: 35, corporate: 20, independent: 15 }, growth: { early: 25, normal: 50, late: 25 } },
+    S: { weight: 2.5, potential: [78, 90], current: [60, 72], origin: { highschool: 15, university: 40, corporate: 35, independent: 10 }, growth: { early: 40, normal: 50, late: 10 } },
+    A: { weight: 10, potential: [68, 80], current: [45, 58], origin: { highschool: 30, university: 35, corporate: 20, independent: 15 }, growth: { early: 25, normal: 50, late: 25 } },
     B: { weight: 32, potential: [62, 80], current: [30, 45], origin: { highschool: 60, university: 15, corporate: 10, independent: 15 }, growth: { early: 10, normal: 40, late: 50 } },
-    C: { weight: 49.75, potential: [35, 58], current: [25, 40], origin: { highschool: 35, university: 20, corporate: 15, independent: 30 }, growth: { early: 25, normal: 50, late: 25 } },
+    C: { weight: 55.25, potential: [35, 58], current: [25, 40], origin: { highschool: 35, university: 20, corporate: 15, independent: 30 }, growth: { early: 25, normal: 50, late: 25 } },
   } as Record<DraftTier, { weight: number; potential: readonly [number, number]; current: readonly [number, number]; origin: Record<'highschool' | 'university' | 'corporate' | 'independent', number>; growth: Record<GrowthType, number> }>,
   /** 出身区分の比率（合計100にしておくと件数がそのまま人数になる） */
   originWeights: { highschool: 35, university: 30, corporate: 20, independent: 15 },
@@ -604,7 +604,7 @@ export const OWNER = {
     postseasonJs: 40000,
     postseasonChampion: 60000,
     /** 収入のうち予算に回る割合 */
-    budgetRatio: 0.54,
+    budgetRatio: 0.70,
     /** 目標予算に近づける速さ（0〜1） */
     smoothing: 0.6,
     minBudget: 150000,
