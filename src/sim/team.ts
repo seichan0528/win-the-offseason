@@ -171,6 +171,7 @@ export function generateTeam(rng: RngState, ids: IdCounter, spec: TeamSpec): Tea
     budget: spec.budget,
     popularity: spec.popularity,
     players: generateTeamPlayers(rng, ids, spec),
+    deadMoney: [],
   };
 }
 

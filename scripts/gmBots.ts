@@ -22,7 +22,7 @@ import {
   unresolvedContracts,
 } from '../src/sim/contracts';
 import { faOfferInterest, listFaMarket, openFaMarket, submitFaOffer } from '../src/sim/fa';
-import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease } from '../src/sim/offseasonFlow';
+import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease, finishRelease2 } from '../src/sim/offseasonFlow';
 import {
   checkSigning,
   finishDraft,
@@ -379,7 +379,7 @@ export function botOffseason(id: Exclude<StrategyId, 'omakase'>, state: GameStat
 function botFlow(s: Strategy, state: GameState, season: SeasonResult | undefined, botRng: RngState): GameState {
   let cur = finishRelease(advanceToRelease(state).state).state;
   cur = runDraft(cur, season, s.draft, botRng);
-  cur = openFaMarket(cur);
+  cur = openFaMarket(finishRelease2(cur).state);
   if (cur.fa) cur = s.fa(cur, season, botRng);
   cur = s.pool(cur, botRng);
   cur = finishFaPhase(cur).state;

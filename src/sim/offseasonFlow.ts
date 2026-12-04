@@ -18,12 +18,14 @@ import {
   isRookieProtected,
   keepScore,
   moveToPool,
+  penaltyOf,
   processTeamContracts,
   runAiPoolSigning,
   unresolvedContracts,
   shouldRenew,
   type SigningRecord,
 } from './contracts';
+import { teamBudget } from './constraints';
 import { resolveFaMarket, type FaResolveResult } from './fa';
 import { growPlayer, type GrowthOptions } from './growth';
 import { retirementProbability, type ExpiredContract, type Retirement } from './offseason';
@@ -66,7 +68,9 @@ export function advanceToRelease(state: GameState): AdvanceToReleaseResult {
       const morale = p.morale + Math.max(-rec, Math.min(rec, PLAYER_DEFAULTS.morale - p.morale));
       kept.push({ ...p, morale, yearsWithTeam: p.yearsWithTeam + 1, contract: { ...p.contract, yearsLeft } });
     }
-    return { ...team, players: kept };
+    // 違約金：シーズンを終えたので残り年数-1（0で消える）
+    const deadMoney = (team.deadMoney ?? []).map((d) => ({ ...d, yearsLeft: d.yearsLeft - 1 })).filter((d) => d.yearsLeft > 0);
+    return { ...team, players: kept, deadMoney };
   });
   return { state: { ...state, teams, year: state.year + 1, rng: { s: rng.s }, phase: 'release' }, retired, expiredContracts };
 }
@@ -100,13 +104,14 @@ export function aiReleaseCandidates(state: GameState, teamId: string, stage: 'fi
         (p) =>
           p.contract.yearsLeft > 0 &&
           keepScore(p, stats) < c.threshold &&
-          (p.age >= c.minAge || p.contract.salary > marketSalary(calcOverall(p)) * c.overpaidRatio),
+          (p.age >= c.minAge || p.contract.salary > marketSalary(calcOverall(p)) * c.overpaidRatio) &&
+          penaltyOf(p).total <= c.maxPenalty,
       )
       .sort(byScore)
       .slice(0, c.maxFirst);
     return [...expired, ...extra];
   }
-  const pool = cuttable.filter((p) => p.contract.yearsLeft > 0).sort(byScore);
+  const pool = cuttable.filter((p) => p.contract.yearsLeft > 0 && penaltyOf(p).total <= c.maxPenalty * 2).sort(byScore);
   const out: Player[] = [];
   let regular = cuttable.length;
   for (const p of pool) {
@@ -115,10 +120,10 @@ export function aiReleaseCandidates(state: GameState, teamId: string, stage: 'fi
     regular--;
   }
   let payroll = team.players.reduce((s, p) => s + p.contract.salary, 0) - out.reduce((s, p) => s + p.contract.salary, 0);
-  if (payroll > team.budget) {
+  if (payroll > teamBudget(team)) {
     const rest = pool.filter((p) => !out.includes(p)).sort((a, b) => b.contract.salary - a.contract.salary);
     for (const p of rest) {
-      if (out.length >= c.maxSecond || payroll <= team.budget) break;
+      if (out.length >= c.maxSecond || payroll <= teamBudget(team)) break;
       out.push(p);
       payroll -= p.contract.salary;
     }

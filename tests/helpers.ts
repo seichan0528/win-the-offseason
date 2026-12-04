@@ -1,7 +1,7 @@
 import { generateLeague, startGame } from '../src/sim/team';
 import { runAutoDraft } from '../src/sim/draftFlow';
 import { openFaMarket } from '../src/sim/fa';
-import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease } from '../src/sim/offseasonFlow';
+import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease, finishRelease2 } from '../src/sim/offseasonFlow';
 import type { GameState, SeasonResult } from '../src/sim/types';
 
 /** テスト用：固定の球団（既定 team-3）を選んで開始する（開始時ドラフトは未実施の状態） */
@@ -36,6 +36,6 @@ export function autoOffseason(state: GameState, season?: SeasonResult): GameStat
   const adv = advanceToRelease(state).state;
   const rel = finishRelease(adv, auto).state;
   const drafted = runAutoDraft(rel, season).state;
-  const opened = openFaMarket(drafted, auto);
+  const opened = openFaMarket(finishRelease2(drafted, auto).state, auto);
   return finishOffseason(finishFaPhase(opened, auto).state, auto).state;
 }

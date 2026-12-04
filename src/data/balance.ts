@@ -436,14 +436,15 @@ export const CONTRACTS = {
   /**
    * AI の戦力外（契約が残っている選手も対象。新人保護は維持）。仮置き。
    * 第一次（ドラフト前）：継続評価が threshold 未満で、ベテラン（minAge 以上）または年俸が相場の overpaidRatio 倍超の選手を、最大 maxFirst 人。
+   * 違約金（年俸×残り年数×releasePenaltyRatio）が maxPenalty を超える選手は切らない（高額長期契約は切りにくい）。
    * 第二次（ドラフト後）：ドラフトで支配下が rosterTarget 人を超えたら評価の低い順に（契約満了者を除く）、年俸総額が予算を超えていれば年俸の高い低評価の選手を、合計で最大 maxSecond 人。
    */
-  aiCut: { threshold: 40, minAge: 28, overpaidRatio: 1.5, maxFirst: 2, rosterTarget: 68, maxSecond: 3 },
+  aiCut: { threshold: 40, minAge: 28, overpaidRatio: 1.5, maxFirst: 2, rosterTarget: 68, maxSecond: 3, maxPenalty: 4000 },
   /**
-   * 契約が残っている選手を戦力外にしたときの違約金。penaltyRatio × 残り年俸（年俸 × 残り契約年数）を、その球団の予算から引く。
-   * 現行はペナルティなし（0）。ユーザー確認後に値を入れる。
+   * 契約が残っている選手を戦力外にしたときの違約金（ユーザー決定）。今季分は含めず、残り契約年数ぶんの年俸（年俸 × 残り年数 × ratio）を
+   * 一括で翌シーズンの使える予算から差し引く。契約満了で切る場合は0。
    */
-  releasePenaltyRatio: 0,
+  releasePenaltyRatio: 1,
   /** 若手（この年齢以下）は伸びしろ（潜在総合力 − 総合力）の一部を評価に加算 */
   youthAge: 25,
   youthPotentialWeight: 0.3,

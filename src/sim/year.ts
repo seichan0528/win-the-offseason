@@ -4,7 +4,7 @@ import type { OffseasonResult } from './offseason';
 import type { GrowthOptions } from './growth';
 import { openFaMarket, type FaResolveResult } from './fa';
 import { runAutoDraft, type DraftState } from './draftFlow';
-import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease } from './offseasonFlow';
+import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease, finishRelease2 } from './offseasonFlow';
 import { cloneRng } from './rng';
 import { applyServiceDays, simulateSeason } from './season';
 import { settleOwner } from './owner';
@@ -48,10 +48,10 @@ export interface YearResult extends SeasonPlayResult {
 /**
  * 1年分の全自動（おまかせ）。新しい順序：
  *   シーズン → ポストシーズン → オーナー評価（playSeason）→ 引退・契約消化（advanceToRelease）→ 戦力外（finishRelease）
- *   → ドラフト（runAutoDraft。ウェーバー順は今季成績）→ FA宣言・入札・確定（openFaMarket / finishFaPhase：AIのプール獲得・契約更改を含む）
+ *   → ドラフト（runAutoDraft。ウェーバー順は今季成績）→ 第二次戦力外（finishRelease2）→ FA宣言・入札・確定（openFaMarket / finishFaPhase：AIのプール獲得・契約更改を含む）
  *   → 成長・加齢（finishOffseason）。戻り値の state は次のシーズンの開始時点（phase='ready'）。
  * autoPlayerTeam でないときは playSeason の結果（phase='summary'）で止まる。以降は UI が各段階の関数で進める
- * （advanceToRelease → releasePlayer → finishRelease → startDraft… → openFaMarket → submitFaOffer/signFromPool → finishFaPhase → renewPlayer… → finishOffseason）。
+ * （advanceToRelease → releasePlayer → finishRelease → startDraft… → finishDraft → releasePlayer → finishRelease2 → openFaMarket → submitFaOffer/signFromPool → finishFaPhase → renewPlayer… → finishOffseason）。
  * ゲーム終了（cleared / timeUp）ならオフ処理には進まない（ignoreGameOver は分析・テスト用）。
  */
 export function playYear(state: GameState, opts: GrowthOptions & { autoPlayerTeam?: boolean; ignoreGameOver?: boolean } = {}): YearResult {
@@ -62,7 +62,8 @@ export function playYear(state: GameState, opts: GrowthOptions & { autoPlayerTea
   const adv = advanceToRelease(played.state);
   const rel = finishRelease(adv.state, auto);
   const drafted = runAutoDraft(rel.state, played.season);
-  const opened = openFaMarket(drafted.state, auto);
+  const rel2 = finishRelease2(drafted.state, auto);
+  const opened = openFaMarket(rel2.state, auto);
   const fa = finishFaPhase(opened, auto);
   const fin = finishOffseason(fa.state, { ...opts, autoPlayerTeam: true });
   return {
@@ -72,7 +73,7 @@ export function playYear(state: GameState, opts: GrowthOptions & { autoPlayerTea
     contracts: {
       state: fin.state,
       renewed: fa.renewed,
-      released: [...rel.released, ...fa.released],
+      released: [...rel.released, ...rel2.released, ...fa.released],
       signings: fa.poolSignings,
       poolRetired: fin.poolRetired,
     },

@@ -3,7 +3,7 @@ import { validateTransaction, type Violation } from './constraints';
 import { calcOverall, calcPotentialOverall, marketSalary } from './player';
 import { cloneRng, nextInt, nextNormal, shuffle, type RngState } from './rng';
 import type { Retirement } from './offseason';
-import type { BattingLine, GameState, PitchingLine, PoolEntry, Player, SeasonResult, Team } from './types';
+import type { BattingLine, DeadMoney, GameState, PitchingLine, PoolEntry, Player, SeasonResult, Team } from './types';
 
 /** 成績の参照元（SeasonResult または GameState.lastSeasonStats） */
 export type StatsLike = Pick<SeasonResult, 'batting' | 'pitching'> & Partial<Pick<SeasonResult, 'farmBatting' | 'farmPitching'>>;
@@ -423,8 +423,8 @@ export interface ReleaseResult {
   ok: boolean;
   state: GameState;
   reason?: 'not_found';
-  /** 違約金（万円。契約が残っている選手を切ったとき。現行は0）。予算から引かれている */
-  penalty?: number;
+  /** 違約金の内訳（契約が残っている選手を切ったとき total>0。翌シーズンの使える予算から一括で引かれる） */
+  penalty?: ReleasePenaltyInfo;
 }
 
 /** 残り年俸（万円）＝年俸 × 残り契約年数。契約満了（残り0年）なら0 */
@@ -432,17 +432,58 @@ export function remainingSalary(p: Player): number {
   return p.contract.salary * p.contract.yearsLeft;
 }
 
-/** 契約が残っている選手を戦力外にしたときの違約金（万円）。CONTRACTS.releasePenaltyRatio × 残り年俸（現行は0＝ペナルティなし） */
-export function releasePenalty(p: Player): number {
-  return Math.round(remainingSalary(p) * CONTRACTS.releasePenaltyRatio);
+/** 戦力外にしたときの違約金の内訳（万円）。契約満了（残り0年）なら全て0 */
+export interface ReleasePenaltyInfo {
+  playerId: string;
+  /** 1年あたりの金額＝年俸 × CONTRACTS.releasePenaltyRatio（total の内訳表示用） */
+  annual: number;
+  /** 残り契約年数（total の内訳：annual × years） */
+  years: number;
+  /** 違約金の合計（万円）＝annual × years。切った翌シーズンの予算から一括で引かれる */
+  total: number;
+}
+
+export function penaltyOf(p: Player): ReleasePenaltyInfo {
+  const years = p.contract.yearsLeft;
+  const annual = Math.round(p.contract.salary * CONTRACTS.releasePenaltyRatio);
+  return { playerId: p.id, annual: years > 0 ? annual : 0, years, total: years > 0 ? annual * years : 0 };
+}
+
+/** UI 用：この選手を切ると違約金がいくらか（選手がいなければ null）。total が一括で翌シーズンの予算から引かれる */
+export function releasePenalty(state: GameState, playerId: string): ReleasePenaltyInfo | null {
+  const loc = locate(state, playerId);
+  return loc ? penaltyOf(loc.player) : null;
+}
+
+export interface OffseasonPenalties {
+  /** 今オフに発生した違約金の一覧（切った年度が state.year のもの） */
+  items: DeadMoney[];
+  /** 今オフに発生した違約金の翌シーズンの予算からの控除額の合計（万円。一括） */
+  newAnnual: number;
+  /** 今オフに発生した違約金の総額（newAnnual と同じ。一括なので同額） */
+  newTotal: number;
+  /** いま予算から引かれている違約金の合計（今年のシーズン分。使える予算＝予算 − これ。constraints.teamBudget） */
+  currentAnnual: number;
+}
+
+/** UI 用：予算画面で出す違約金の内訳（既定はプレイヤー球団） */
+export function offseasonPenalties(state: GameState, teamId: string = state.playerTeamId): OffseasonPenalties {
+  const dm = state.teams.find((t) => t.id === teamId)?.deadMoney ?? [];
+  const items = dm.filter((d) => d.releasedYear === state.year);
+  return {
+    items,
+    newAnnual: items.reduce((s, d) => s + d.annual, 0),
+    newTotal: items.reduce((s, d) => s + d.annual * d.yearsLeft, 0),
+    currentAnnual: dm.reduce((s, d) => s + d.annual, 0),
+  };
 }
 
 /**
- * 選手を球団から外して自由契約プールへ入れる（プレイヤー・AI 共通の入口）。違約金があれば球団の予算から引く（フック）。
- * 新人保護の判定はここでは行わない（自動処理側で行う）。
+ * 選手を球団から外して自由契約プールへ入れる（プレイヤー・AI 共通の入口）。
+ * 契約が残っていれば違約金（残り契約年数ぶんの年俸を一括。今季分は含まない）を球団の deadMoney に積み、翌シーズンの使える予算から引く。新人保護の判定はここでは行わない（自動処理側で行う）。
  */
-export function moveToPool(state: GameState, teamId: string, player: Player, releasedYear: number = state.year - 1): { state: GameState; entry: PoolEntry; penalty: number } {
-  const penalty = releasePenalty(player);
+export function moveToPool(state: GameState, teamId: string, player: Player, releasedYear: number = state.year - 1): { state: GameState; entry: PoolEntry; penalty: ReleasePenaltyInfo } {
+  const penalty = penaltyOf(player);
   const entry: PoolEntry = {
     player: { ...player, contract: { ...player.contract, yearsLeft: 0 } },
     fromTeamId: teamId,
@@ -450,13 +491,14 @@ export function moveToPool(state: GameState, teamId: string, player: Player, rel
     offseasons: 0,
     score: keepScore(player, state.lastSeasonStats),
   };
+  const dead: DeadMoney[] = penalty.years > 0 ? [{ playerId: player.id, name: player.name, annual: penalty.total, yearsLeft: 1, releasedYear: state.year }] : [];
   return {
     penalty,
     entry,
     state: {
       ...state,
       teams: state.teams.map((t) =>
-        t.id === teamId ? { ...t, budget: Math.max(0, t.budget - penalty), players: t.players.filter((p) => p.id !== player.id) } : t,
+        t.id === teamId ? { ...t, deadMoney: [...(t.deadMoney ?? []), ...dead], players: t.players.filter((p) => p.id !== player.id) } : t,
       ),
       freeAgentPool: [...state.freeAgentPool, entry],
     },

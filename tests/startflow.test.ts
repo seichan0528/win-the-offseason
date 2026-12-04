@@ -8,7 +8,7 @@ import { advanceDraft, finishDraft, pendingAction, runAutoDraft, startDraft, sub
 import { computeFinance } from '../src/sim/owner';
 import { offseasonReady, playSeason, playYear } from '../src/sim/year';
 import { calcOverall } from '../src/sim/player';
-import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease } from '../src/sim/offseasonFlow';
+import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease, finishRelease2 } from '../src/sim/offseasonFlow';
 import { analyzeSeason } from '../src/sim/analysis';
 import { formerStarsOf } from '../src/sim/team';
 import { autoRenewPlayerTeam } from '../src/sim/contracts';
@@ -37,7 +37,7 @@ describe('開始時ドラフト', () => {
     expect(d.phase).toBe('done');
     const s = finishDraft(d);
     expect(g.phase).toBe('summary');
-    expect(s.phase).toBe('fa');
+    expect(s.phase).toBe('release2');
     expect(s.year).toBe(1);
     const rookies = me(s).players.filter((p) => p.draftYear === 1);
     expect(rookies.length).toBeGreaterThan(0);
@@ -259,7 +259,7 @@ describe('プロ何年目（proYears）', () => {
 describe('新しい1年の流れ（まとめ → 戦力外 → ドラフト → FA＋自由契約 → 契約更改 → 次のシーズン）', () => {
   it('開始時も同じ流れ：phase が summary → release → draft → fa → contracts → ready と進み、1年目の開始前（year=1）で終わる', () => {
     expect(g.phase).toBe('summary');
-    expect(offseasonReady(g).pending).toEqual(['release', 'draft', 'fa', 'contracts']);
+    expect(offseasonReady(g).pending).toEqual(['release', 'draft', 'release2', 'fa', 'contracts']);
     const adv = advanceToRelease(g);
     expect(adv.state.phase).toBe('release');
     expect(adv.state.year).toBe(1); // 開始時は引退・契約消化・年度の繰り上げをしない
@@ -268,7 +268,9 @@ describe('新しい1年の流れ（まとめ → 戦力外 → ドラフト → 
     expect(rel.state.phase).toBe('draft');
     expect(rel.released.every((e) => e.fromTeamId !== g.playerTeamId)).toBe(true); // 手動ではプレイヤーの戦力外は選んだ分だけ
     const done = advanceDraft(startDraft(rel.state), { autoPlayer: true });
-    const fa = finishDraft(done);
+    const rel2 = finishDraft(done);
+    expect(rel2.phase).toBe('release2');
+    const fa = finishRelease2(rel2, {}).state;
     expect(fa.phase).toBe('fa');
     const opened = openFaMarket(fa);
     expect(opened.fa).not.toBeNull();

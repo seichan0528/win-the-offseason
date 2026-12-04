@@ -65,7 +65,7 @@ export function HomeScreen({ game, onPlay, onStep, onQuit }: { game: GameState; 
   const goal = game.owner.goal;
   const ready = offseasonReady(game);
   const former = useMemo(() => formerStarsOf(game, game.playerTeamId).slice(0, 4), [game]);
-  const STEP_BUTTON = { summary: "シーズンのまとめへ", release: "戦力外の選択へ", draft: "ドラフト会議へ", fa: "FA・自由契約へ", contracts: "契約更改へ" } as const;
+  const STEP_BUTTON = { summary: "シーズンのまとめへ", release: "戦力外の選択へ", draft: "ドラフト会議へ", release2: "第二次戦力外の選択へ", fa: "FA・自由契約へ", contracts: "契約更改へ" } as const;
   const blocked = game.phase === 'ready' && !ready.ok;
 
   return (

@@ -119,6 +119,18 @@ export type OffseasonPhase = 'summary' | 'release' | 'draft' | 'release2' | 'fa'
 
 export type LeagueId = 'east' | 'west';
 
+/** 違約金（契約が残っている選手を戦力外にした分）。残り契約年数ぶんの年俸を一括で、翌シーズンの使える予算から引く（今季分は含まない） */
+export interface DeadMoney {
+  playerId: string;
+  name: PlayerName;
+  /** 控除額（万円）＝年俸 × 残り契約年数 × CONTRACTS.releasePenaltyRatio（一括） */
+  annual: number;
+  /** 控除が続くシーズン数（一括なので 1。シーズンを終えるごとに-1し、0で消える） */
+  yearsLeft: number;
+  /** 切ったオフの年度（state.year。今オフに発生した違約金の判定用） */
+  releasedYear: number;
+}
+
 export interface Team {
   id: string;
   /** 例：港町シーガルズ */
@@ -132,6 +144,8 @@ export interface Team {
   popularity: number;
   /** 支配下 + 育成 */
   players: Player[];
+  /** 違約金（翌シーズンの予算から一括で引く。実際に使える予算は constraints.teamBudget） */
+  deadMoney: DeadMoney[];
 }
 
 export interface GameState {

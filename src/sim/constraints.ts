@@ -63,8 +63,13 @@ export function validateSummaryChange(before: RosterSummary, after: RosterSummar
   });
 }
 
+/** 実際に使える予算：予算 − その年の違約金（戦力外にした選手の残り年俸）。年俸総額の検証はこれに対して行う */
+export function teamBudget(team: Team): number {
+  return team.budget - (team.deadMoney ?? []).reduce((s, d) => s + d.annual, 0);
+}
+
 export function validateTeam(team: Team): Violation[] {
-  return validateRoster(team.players, team.budget);
+  return validateRoster(team.players, teamBudget(team));
 }
 
 /**
@@ -79,7 +84,7 @@ export function validateTransaction(
   const removed = new Set(change.removeIds ?? []);
   const repl = new Map((change.replace ?? []).map((p) => [p.id, p] as const));
   const after = team.players.filter((p) => !removed.has(p.id)).map((p) => repl.get(p.id) ?? p);
-  return validateSummaryChange(summarizeRoster(team.players), summarizeRoster([...after, ...(change.add ?? [])]), team.budget);
+  return validateSummaryChange(summarizeRoster(team.players), summarizeRoster([...after, ...(change.add ?? [])]), teamBudget(team));
 }
 
 export function canApply(

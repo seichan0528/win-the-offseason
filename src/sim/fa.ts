@@ -7,7 +7,7 @@
  * 枠・予算は constraints.ts（validateTransaction）で検証する。
  */
 import { CONTRACTS, FA, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY } from '../data/balance';
-import { validateTransaction, type Violation } from './constraints';
+import { teamBudget, validateTransaction, type Violation } from './constraints';
 import { keepScore, performanceScore, type StatsLike } from './contracts';
 import { calcOverall, marketSalary } from './player';
 import { cloneRng, chance, nextFloat, nextNormal, shuffle, type RngState } from './rng';
@@ -90,7 +90,7 @@ export function generateAiOffers(state: GameState, market: FaMarket, rng: RngSta
       if (!retention && !need && !improves) continue;
       const factor = FA.ai.offerFactorMin + nextFloat(rng) * (FA.ai.offerFactorMax - FA.ai.offerFactorMin);
       const salary = Math.max(SALARY.min, roundSal(e.ask.salary * factor));
-      if (planned + salary > team.budget) continue;
+      if (planned + salary > teamBudget(team)) continue;
       const promise: FaPromise = st.rank === 0 || (need && st.rank < Math.ceil(st.slots / 2)) ? 'starter' : 'none';
       offers.push({ teamId, playerId: e.player.id, salary, years: e.ask.years, promise });
       planned += salary;

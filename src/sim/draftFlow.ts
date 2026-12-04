@@ -10,7 +10,7 @@
  * 簡易化（仮決め）：リーグ間の優先は設けず、12球団を前年勝率で通しで並べる。
  */
 import { DEVELOPMENT, DRAFT_FLOW, SALARY } from '../data/balance';
-import { summarizeRoster, validateSummaryChange, type RosterSummary, type Violation } from './constraints';
+import { summarizeRoster, teamBudget, validateSummaryChange, type RosterSummary, type Violation } from './constraints';
 import { generateDraftCandidates } from './draft';
 import { calcOverall, calcPotentialOverall } from './player';
 import { cloneRng, nextNormal, pick, type RngState } from './rng';
@@ -115,7 +115,7 @@ export function checkSigning(d: DraftState, teamId: string, candidateId: string,
     developmentCount: before.developmentCount + (squad === 'development' ? 1 : 0),
     payroll: before.payroll + signed.contract.salary,
   };
-  return validateSummaryChange(before, after, team.budget);
+  return validateSummaryChange(before, after, teamBudget(team));
 }
 
 function hasSignable(d: DraftState, teamId: string, squad: Squad): boolean {
