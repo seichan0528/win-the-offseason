@@ -1,0 +1,193 @@
+import { BUDGET, OWNER } from '../data/balance';
+import type {
+  FinanceReport,
+  GameState,
+  OwnerEvaluation,
+  OwnerGoal,
+  OwnerState,
+  PostseasonResult,
+  SeasonReach,
+  SeasonResult,
+} from './types';
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
+const REACH_LEVEL: Record<SeasonReach, number> = { missedPostseason: 0, csFirst: 1, csFinal: 2, japanSeries: 3, champion: 4 };
+
+function goalText(kind: OwnerGoal['kind'], value: number): string {
+  switch (kind) {
+    case 'maxDebt':
+      return `借金${value}以内`;
+    case 'rank':
+      return value === 3 ? 'Aクラス（リーグ3位以内）' : `リーグ${value}位以内`;
+    case 'csFinal':
+      return 'CSファイナルステージ進出';
+    case 'japanSeries':
+      return '日本シリーズ進出';
+  }
+}
+
+/** その年のオーナー目標（シーズン開始前に提示する） */
+export function goalForYear(year: number): OwnerGoal {
+  const rows = OWNER.goals;
+  const row = rows.find((g) => year >= g.fromYear && year <= g.toYear) ?? (rows[rows.length - 1] as (typeof rows)[number]);
+  const value = row.value;
+  return { year, kind: row.kind, value, text: goalText(row.kind, value) };
+}
+
+export function initialOwnerState(): OwnerState {
+  return { status: 'playing', goal: goalForYear(1), consecutiveMisses: 0, warning: false, history: [], finance: [] };
+}
+
+function reachOf(teamId: string, post: PostseasonResult): SeasonReach {
+  if (post.champion === teamId) return 'champion';
+  const js = post.japanSeries;
+  if (js.teamA === teamId || js.teamB === teamId) return 'japanSeries';
+  const inFinal = Object.values(post.finalStage).some((s) => s.teamA === teamId || s.teamB === teamId);
+  if (inFinal) return 'csFinal';
+  const inCs = Object.values(post.csTeams).some((ids) => ids.includes(teamId));
+  return inCs ? 'csFirst' : 'missedPostseason';
+}
+
+/** シーズン・ポストシーズン後の評価（状態は変更しない） */
+export function evaluateSeason(
+  state: GameState,
+  season: SeasonResult,
+  post: PostseasonResult,
+  opts: { firingEnabled?: boolean } = {},
+): OwnerEvaluation {
+  const goal = state.owner.goal;
+  const row = season.final.find((r) => r.teamId === state.playerTeamId)!;
+  const debt = row.losses - row.wins;
+  const reached = reachOf(state.playerTeamId, post);
+  const champion = reached === 'champion';
+  let goalGap: number;
+  switch (goal.kind) {
+    case 'maxDebt':
+      goalGap = debt - goal.value;
+      break;
+    case 'rank':
+      goalGap = row.rank - goal.value;
+      break;
+    case 'csFinal':
+      goalGap = REACH_LEVEL.csFinal - REACH_LEVEL[reached];
+      break;
+    case 'japanSeries':
+      goalGap = REACH_LEVEL.japanSeries - REACH_LEVEL[reached];
+      break;
+  }
+  const achieved = goalGap <= 0;
+  // 前年比（開始年は生成された前年の順位表）。未達でも大幅に向上していれば連続未達に数えず続投（据え置き）
+  const prev = state.lastSeasonRecords.find((r) => r.teamId === state.playerTeamId);
+  const prevWins = prev?.wins ?? row.wins;
+  const prevRank = prev?.rank ?? row.rank;
+  const winsDelta = row.wins - prevWins;
+  const rankDelta = prevRank - row.rank;
+  const retainedByImprovement = !achieved && (winsDelta >= OWNER.improvement.winsGain || rankDelta >= OWNER.improvement.rankGain);
+  const misses = achieved ? 0 : retainedByImprovement ? state.owner.consecutiveMisses : state.owner.consecutiveMisses + 1;
+  let statusAfter: OwnerEvaluation['statusAfter'] = 'playing';
+  if (champion) statusAfter = 'cleared';
+  else if ((opts.firingEnabled ?? OWNER.firingEnabled) && misses >= OWNER.fireAfterMisses) statusAfter = 'fired';
+  else if (state.year >= OWNER.maxYears) statusAfter = 'timeUp';
+  return {
+    year: state.year,
+    goal,
+    achieved,
+    rank: row.rank,
+    wins: row.wins,
+    losses: row.losses,
+    pct: row.pct,
+    debt,
+    reached,
+    goalGap,
+    champion,
+    statusAfter,
+    consecutiveMisses: misses,
+    prevWins,
+    prevRank,
+    winsDelta,
+    rankDelta,
+    retainedByImprovement,
+    warning: !achieved && statusAfter === 'playing' && misses > 0,
+  };
+}
+
+/** 収入モデル（簡易）：観客動員・グッズ・放映権・ポストシーズン。次年度予算の目標値を返す */
+export function computeFinance(
+  year: number,
+  popularity: number,
+  pct: number,
+  reached: SeasonReach,
+  budgetBefore: number,
+  popularityBefore: number,
+): FinanceReport {
+  const f = OWNER.finance;
+  const gate = Math.round(f.gateBase * (f.gatePopularityBase + (popularity / 100) * f.gatePopularitySlope) * (f.gatePctBase + pct * f.gatePctSlope));
+  const goods = Math.round(f.goodsBase * (popularity / 100) * f.goodsPopularitySlope);
+  const broadcast = f.broadcastBase;
+  const sponsor = Math.round(f.sponsorBase + (popularity / 100) * f.sponsorPopularitySlope + pct * f.sponsorPctSlope);
+  const concessions = Math.round(gate * f.concessionsPerGate);
+  const fanClub = Math.round((popularity / 100) * f.fanClubSlope);
+  const post =
+    reached === 'champion' ? f.postseasonChampion : reached === 'japanSeries' ? f.postseasonJs : reached === 'missedPostseason' ? 0 : f.postseasonCs;
+  const total = gate + goods + broadcast + sponsor + concessions + fanClub + post;
+  const target = total * f.budgetRatio;
+  const next = clamp(Math.round((budgetBefore + (target - budgetBefore) * f.smoothing) / 1000) * 1000, f.minBudget, BUDGET.max);
+  return {
+    year,
+    gate,
+    goods,
+    broadcast,
+    sponsor,
+    concessions,
+    fanClub,
+    postseason: post,
+    total,
+    budgetBefore,
+    budgetAfter: next,
+    popularityBefore,
+    popularityAfter: popularity,
+  };
+}
+
+function nextPopularity(current: number, pct: number, reached: SeasonReach): number {
+  const p = OWNER.popularity;
+  const bonus = reached === 'champion' ? p.championBonus : reached === 'japanSeries' ? p.jsBonus : reached === 'missedPostseason' ? 0 : p.csBonus;
+  return clamp(Math.round(current + (pct - 0.5) * p.perPct + bonus), p.min, p.max);
+}
+
+export interface OwnerSettlement {
+  state: GameState;
+  evaluation: OwnerEvaluation;
+  finance: FinanceReport;
+}
+
+/**
+ * ポストシーズン後のオーナー評価と精算（入力 state は変更しない）：
+ *   1. 目標の達成判定・連続未達数・ゲーム状態（cleared / fired / timeUp）
+ *   2. プレイヤー球団の人気を成績で増減 → 収入モデルで翌年予算を更新（上限 BUDGET.max）
+ *   3. 続行なら翌年の目標を提示（state.year はまだ進めない。年は advanceYear で進む）
+ * すでにゲーム終了なら何もしない（evaluation は直近のものを返す）。
+ */
+export function settleOwner(
+  state: GameState,
+  season: SeasonResult,
+  post: PostseasonResult,
+  opts: { firingEnabled?: boolean } = {},
+): OwnerSettlement {
+  const ev = evaluateSeason(state, season, post, opts);
+  const me = state.teams.find((t) => t.id === state.playerTeamId)!;
+  const popularity = nextPopularity(me.popularity, ev.pct, ev.reached);
+  const finance = computeFinance(state.year, popularity, ev.pct, ev.reached, me.budget, me.popularity);
+  const teams = state.teams.map((t) => (t.id === me.id ? { ...t, budget: finance.budgetAfter, popularity } : t));
+  const playing = ev.statusAfter === 'playing';
+  const owner: OwnerState = {
+    status: ev.statusAfter,
+    goal: playing ? goalForYear(state.year + 1) : state.owner.goal,
+    consecutiveMisses: ev.consecutiveMisses,
+    warning: ev.warning,
+    history: [...state.owner.history, ev],
+    finance: [...state.owner.finance, finance],
+  };
+  return { state: { ...state, teams, owner }, evaluation: ev, finance };
+}

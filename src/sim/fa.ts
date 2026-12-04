@@ -1,0 +1,322 @@
+/**
+ * FA（フリーエージェント。企画書4-3）。
+ * 流れ（year.ts の playYear）：オフ処理 → openFaMarket（FA宣言）→ 契約更改・戦力外（宣言しなかった選手）
+ *   → [プレイヤー：submitFaOffer] → resolveFaMarket（選手が移籍先を決定）→ ドラフト。
+ * 宣言した選手は市場にいる間は球団に所属せず、元球団も他球団と同じ立場で提示（残留提示）する。
+ * 選手は提示額・球団の強さ・性格・起用の約束・元球団への愛着から効用を計算して移籍先を選ぶ。
+ * 枠・予算は constraints.ts（validateTransaction）で検証する。
+ */
+import { CONTRACTS, FA, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY } from '../data/balance';
+import { validateTransaction, type Violation } from './constraints';
+import { keepScore, performanceScore, type StatsLike } from './contracts';
+import { calcOverall, marketSalary } from './player';
+import { cloneRng, chance, nextFloat, nextNormal, shuffle, type RngState } from './rng';
+import { teamStrength } from './season';
+import type { FaAsk, FaEntry, FaMarket, FaOffer, FaPromise, FaSigning, GameState, Player, Team } from './types';
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const roundSal = (v: number): number => Math.round(v / SALARY.roundTo) * SALARY.roundTo;
+
+/** FA選手の要求（相場 + 成績の一部。決定的） */
+export function faAsk(p: Player, stats?: StatsLike): FaAsk {
+  const eff = calcOverall(p) + performanceScore(p, stats) * CONTRACTS.salaryPerfWeight;
+  const salary = Math.max(SALARY.min, roundSal(marketSalary(eff) * FA.askFactor));
+  const base = (FA.askYears.find((b) => p.age <= b.maxAge) ?? FA.askYears[FA.askYears.length - 1]!).years;
+  // 希望年数：年齢が高いほど複数年を好む。性格で補正（向上心は短め、お金重視は長め）
+  const years = clamp(base + FA.askYearsPersonality[p.personality], 1, FA.maxYears);
+  return { salary, years };
+}
+
+/** FA宣言の確率（FA権取得済みで契約満了の選手向け） */
+export function declarationProbability(p: Player, teamStrengthGap: number, stats?: StatsLike): number {
+  const d = FA.declare;
+  let prob = d.base + d.personality[p.personality];
+  const market = marketSalary(calcOverall(p) + performanceScore(p, stats) * CONTRACTS.salaryPerfWeight);
+  if (p.contract.salary < market * d.underpaidRatio) prob += d.underpaidBonus;
+  if (teamStrengthGap < 0) prob += d.weakTeamBonus;
+  prob += (50 - p.morale) * d.moralePerPoint;
+  if (p.age >= d.oldAge) prob -= d.oldPenalty;
+  return clamp(prob, d.min, d.max);
+}
+
+function strengthMap(teams: readonly Team[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const t of teams) out[t.id] = teamStrength(t);
+  return out;
+}
+
+const meanOf = (m: Record<string, number>): number => {
+  const v = Object.values(m);
+  return v.reduce((a, b) => a + b, 0) / Math.max(1, v.length);
+};
+
+/** 球団内での同ポジション・役割の順位（0=最上位）と目標人数 */
+function standingInTeam(team: Team, p: Player): { rank: number; slots: number; count: number } {
+  const same = team.players
+    .filter((x) =>
+      x.squad !== 'regular'
+        ? false
+        : p.kind === 'batter'
+          ? x.kind === 'batter' && x.position === p.position
+          : x.kind === 'pitcher' && x.pitcherRole === p.pitcherRole,
+    )
+    .map(calcOverall)
+    .sort((a, b) => b - a);
+  const o = calcOverall(p);
+  const rank = same.filter((v) => v > o).length;
+  const slots = p.kind === 'batter' ? ROSTER_COMPOSITION.batters[p.position] : ROSTER_COMPOSITION.pitchers[p.pitcherRole];
+  return { rank, slots, count: same.length };
+}
+
+/** AI球団（および「おまかせ」のプレイヤー球団）の入札を生成する。不足ポジション・予算を考慮 */
+export function generateAiOffers(state: GameState, market: FaMarket, rng: RngState, teamIds: readonly string[]): FaOffer[] {
+  const offers: FaOffer[] = [];
+  const entries = [...market.entries].sort((a, b) => b.score - a.score || (a.player.id < b.player.id ? -1 : 1));
+  for (const teamId of shuffle(rng, teamIds)) {
+    const team = state.teams.find((t) => t.id === teamId)!;
+    let planned = team.players.reduce((s, p) => s + p.contract.salary, 0);
+    let regular = team.players.filter((p) => p.squad === 'regular').length;
+    let bids = 0;
+    for (const e of entries) {
+      if (bids >= FA.ai.maxBids) break;
+      const retention = e.fromTeamId === teamId;
+      if (e.player.squad !== 'regular') continue;
+      if (!retention && e.score < FA.ai.minScore) continue;
+      if (retention && e.score < CONTRACTS.keepThreshold) continue;
+      if (regular >= ROSTER_LIMIT) continue;
+      const st = standingInTeam(team, e.player);
+      const need = st.count < st.slots;
+      const improves = st.rank < st.slots;
+      if (!retention && !need && !improves) continue;
+      const factor = FA.ai.offerFactorMin + nextFloat(rng) * (FA.ai.offerFactorMax - FA.ai.offerFactorMin);
+      const salary = Math.max(SALARY.min, roundSal(e.ask.salary * factor));
+      if (planned + salary > team.budget) continue;
+      const promise: FaPromise = st.rank === 0 || (need && st.rank < Math.ceil(st.slots / 2)) ? 'starter' : 'none';
+      offers.push({ teamId, playerId: e.player.id, salary, years: e.ask.years, promise });
+      planned += salary;
+      regular++;
+      bids++;
+    }
+  }
+  return offers;
+}
+
+/**
+ * FA市場を開く（FA宣言）。FA権取得済みで契約満了の選手が、性格・年齢・年俸満足度・チーム状況に応じた確率で宣言し、
+ * 球団から外れて市場に入る（自球団・他球団とも。宣言しなかった選手は通常の契約更改へ）。
+ * AI球団の入札もここで作成する（関心度の表示に使う）。autoPlayerTeam なら、プレイヤー球団も AI と同じ入札をする。
+ */
+export function openFaMarket(state: GameState, opts: { autoPlayerTeam?: boolean } = {}): GameState {
+  if (state.fa) return state; // すでに開いている
+  const rng = cloneRng(state.rng);
+  const strength = strengthMap(state.teams);
+  const mean = meanOf(strength);
+  const entries: FaEntry[] = [];
+  const teams = state.teams.map((t) => {
+    const stay: Player[] = [];
+    for (const p of t.players) {
+      const eligible = p.faRights.acquired && p.contract.yearsLeft === 0 && p.squad === 'regular';
+      const gap = (strength[t.id] as number) - mean;
+      if (eligible && chance(rng, declarationProbability(p, gap, state.lastSeasonStats))) {
+        entries.push({ player: p, fromTeamId: t.id, ask: faAsk(p, state.lastSeasonStats), score: keepScore(p, state.lastSeasonStats) });
+      } else stay.push(p);
+    }
+    return { ...t, players: stay };
+  });
+  const market: FaMarket = { year: state.year, entries, offers: [], strength };
+  const base: GameState = { ...state, teams, fa: market, phase: 'fa' };
+  const aiTeams = teams.filter((t) => t.id !== state.playerTeamId || opts.autoPlayerTeam).map((t) => t.id);
+  market.offers = generateAiOffers(base, market, rng, aiTeams);
+  return { ...base, fa: { ...market }, rng: { s: rng.s } };
+}
+
+/** 選手が提示を評価する効用（ノイズなし。大きいほど魅力的）。UIの「脈あり」表示や bot の判断に使える */
+export function faUtility(entry: FaEntry, offer: FaOffer, strength: Record<string, number>): number {
+  const u = FA.utility;
+  const w = u.weights[entry.player.personality];
+  const mean = meanOf(strength);
+  const salaryTerm = (Math.min(u.salaryRatioMax, offer.salary / entry.ask.salary) - 1) * u.salaryScale * w.salary;
+  // 契約年数：希望年数（entry.ask.years）に満たないと不安、長すぎても少し減点
+  const yd = offer.years - entry.ask.years;
+  const yearsTerm = yd < 0 ? yd * u.shortYearPenalty : -yd * u.longYearPenalty;
+  const teamTerm = ((strength[offer.teamId] ?? mean) - mean) * u.teamScale * w.team;
+  const promiseTerm = offer.promise === 'starter' ? u.promiseBonus * w.promise : 0;
+  const incumbent =
+    offer.teamId === entry.fromTeamId ? (entry.player.personality === 'loyal' ? u.loyalIncumbentBonus : u.incumbentBonus) : 0;
+  return salaryTerm + yearsTerm + teamTerm + promiseTerm + incumbent;
+}
+
+/** 脈あり度の目安（真の効用値やノイズは見せない） */
+export type FaInterest = 'high' | 'medium' | 'low';
+
+const normCdf = (x: number): number => {
+  // Abramowitz-Stegun 近似
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const d = 0.3989423 * Math.exp((-x * x) / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return x > 0 ? 1 - p : p;
+};
+
+/**
+ * この条件（年俸・年数・起用の約束・提示球団の戦力）で来てくれそうか、の目安。
+ * 現在の他球団の最良の提示との比較と、選手の判断のぶれ（noiseSd）を織り込んだ受諾確率を
+ * high / medium / low の3段階にぼかして返す。市場にいない選手は low。
+ * offer は state.fa の提示とは独立（提示前の試算に使える。teamId はプレイヤー球団を指定）。
+ */
+export function faOfferInterest(state: GameState, offer: FaOffer): FaInterest {
+  const m = state.fa;
+  const entry = m?.entries.find((e) => e.player.id === offer.playerId);
+  if (!m || !entry) return 'low';
+  const u = FA.utility;
+  const mine = faUtility(entry, offer, m.strength);
+  const others = m.offers.filter((o) => o.playerId === offer.playerId && o.teamId !== offer.teamId).map((o) => faUtility(entry, o, m.strength));
+  const bar = Math.max(u.acceptMin, ...others);
+  const p = normCdf((mine - bar) / (u.noiseSd * Math.SQRT2));
+  return p >= u.hintHigh ? 'high' : p >= u.hintMedium ? 'medium' : 'low';
+}
+
+export interface FaActionResult {
+  ok: boolean;
+  state: GameState;
+  reason?: 'no_market' | 'not_in_market' | 'bad_offer' | 'constraint';
+  violations?: Violation[];
+}
+
+/** 提示を出す（同じ球団×選手の提示は置き換え）。いま枠・予算に収まらない提示は拒否 */
+export function submitFaOffer(state: GameState, offer: FaOffer): FaActionResult {
+  const m = state.fa;
+  if (!m) return { ok: false, state, reason: 'no_market' };
+  const entry = m.entries.find((e) => e.player.id === offer.playerId);
+  if (!entry) return { ok: false, state, reason: 'not_in_market' };
+  if (offer.years < 1 || offer.years > FA.maxYears || offer.salary < SALARY.min) return { ok: false, state, reason: 'bad_offer' };
+  const team = state.teams.find((t) => t.id === offer.teamId);
+  if (!team) return { ok: false, state, reason: 'bad_offer' };
+  const signed = { ...entry.player, contract: { salary: offer.salary, yearsLeft: Math.floor(offer.years) } };
+  const v = validateTransaction(team, { add: [signed] });
+  if (v.length > 0) return { ok: false, state, reason: 'constraint', violations: v };
+  const offers = [...m.offers.filter((o) => !(o.teamId === offer.teamId && o.playerId === offer.playerId)), { ...offer, years: Math.floor(offer.years) }];
+  return { ok: true, state: { ...state, fa: { ...m, offers } } };
+}
+
+export function withdrawFaOffer(state: GameState, teamId: string, playerId: string): GameState {
+  const m = state.fa;
+  if (!m) return state;
+  return { ...state, fa: { ...m, offers: m.offers.filter((o) => !(o.teamId === teamId && o.playerId === playerId)) } };
+}
+
+export interface FaMarketRow {
+  player: Player;
+  fromTeamId: string;
+  ask: FaAsk;
+  score: number;
+  /** 他球団（プレイヤー球団を除く）の入札数＝関心度 */
+  interest: number;
+  /** プレイヤー球団の提示（あれば） */
+  myOffer: FaOffer | null;
+  /** プレイヤー球団の提示に対する選手の反応（ノイズなしの効用。0以上で受諾圏、他球団の提示との比較は含まない） */
+  myUtility: number | null;
+  /** 自球団の元選手か */
+  ownPlayer: boolean;
+  /** プレイヤー球団の提示がある場合の脈あり度の目安（ぼかし表示用） */
+  myInterest: FaInterest | null;
+}
+
+/** UI向け：FA市場の一覧（評価の高い順） */
+export function listFaMarket(state: GameState): FaMarketRow[] {
+  const m = state.fa;
+  if (!m) return [];
+  return [...m.entries]
+    .sort((a, b) => b.score - a.score || (a.player.id < b.player.id ? -1 : 1))
+    .map((e) => {
+      const mine = m.offers.find((o) => o.playerId === e.player.id && o.teamId === state.playerTeamId) ?? null;
+      return {
+        player: e.player,
+        fromTeamId: e.fromTeamId,
+        ask: e.ask,
+        score: e.score,
+        interest: m.offers.filter((o) => o.playerId === e.player.id && o.teamId !== state.playerTeamId).length,
+        myOffer: mine,
+        myUtility: mine ? faUtility(e, mine, m.strength) : null,
+        ownPlayer: e.fromTeamId === state.playerTeamId,
+        myInterest: mine ? faOfferInterest(state, mine) : null,
+      };
+    });
+}
+
+export interface FaResolveResult {
+  state: GameState;
+  signings: FaSigning[];
+  /** FA宣言したがどの球団とも契約が成立せず、元球団に戻った選手（宣言残留。FA.stayYears 年・現年俸と要求額の低い方） */
+  stayedAfterDeclaring: string[];
+  /** 宣言残留もできず（元球団の枠・予算に収まらない例外）自由契約プールへ入った選手。通常は空 */
+  unsigned: string[];
+}
+
+/**
+ * 結果確定：評価の高い選手から順に、提示のうち効用（+ノイズ）が最大かつ受諾ライン以上で、
+ * 枠・予算の検証を通る球団へ移籍（元球団なら残留）。合意できなければ自由契約プールへ。
+ * 移籍した選手は在籍年数・FA権がリセットされる。autoPlayerTeam なら、プレイヤー球団の提示は AI と同じ判断で補う。
+ */
+export function resolveFaMarket(state: GameState, opts: { autoPlayerTeam?: boolean } = {}): FaResolveResult {
+  const m = state.fa;
+  if (!m) return { state, signings: [], stayedAfterDeclaring: [], unsigned: [] };
+  const rng = cloneRng(state.rng);
+  let cur: GameState = state;
+  let offers = [...m.offers];
+  if (opts.autoPlayerTeam) {
+    const has = new Set(offers.filter((o) => o.teamId === state.playerTeamId).map((o) => o.playerId));
+    const auto = generateAiOffers(state, m, rng, [state.playerTeamId]).filter((o) => !has.has(o.playerId));
+    offers = [...offers, ...auto];
+  }
+  const signings: FaSigning[] = [];
+  const unsigned: string[] = [];
+  const stayed: string[] = [];
+  const unsignedEntries: FaEntry[] = [];
+  const pool = [...state.freeAgentPool];
+  const entries = [...m.entries].sort((a, b) => b.score - a.score || (a.player.id < b.player.id ? -1 : 1));
+  for (const e of entries) {
+    const ranked = offers
+      .filter((o) => o.playerId === e.player.id)
+      .map((o) => ({ o, u: faUtility(e, o, m.strength) + nextNormal(rng, 0, FA.utility.noiseSd) }))
+      .sort((a, b) => b.u - a.u);
+    let done = false;
+    for (const { o, u } of ranked) {
+      if (u < FA.utility.acceptMin) break;
+      const team = cur.teams.find((t) => t.id === o.teamId)!;
+      const retained = o.teamId === e.fromTeamId;
+      const signed: Player = {
+        ...e.player,
+        yearsWithTeam: retained ? e.player.yearsWithTeam : 0,
+        ...(retained ? {} : { departedFrom: { teamId: e.fromTeamId, year: m.year, reason: 'fa' as const } }),
+        faRights: { serviceDays: 0, acquired: false },
+        contract: { salary: o.salary, yearsLeft: o.years },
+      };
+      if (validateTransaction(team, { add: [signed] }).length > 0) continue;
+      cur = { ...cur, teams: cur.teams.map((t) => (t.id === team.id ? { ...t, players: [...t.players, signed] } : t)) };
+      signings.push({ teamId: o.teamId, playerId: e.player.id, salary: o.salary, years: o.years, promise: o.promise, retained });
+      done = true;
+      break;
+    }
+    if (!done) unsignedEntries.push(e);
+  }
+  // 宣言残留：契約が成立しなかった選手は元球団に戻る（締め切り後、全移籍が確定してから枠・予算を検証）
+  for (const e of unsignedEntries) {
+    const team = cur.teams.find((t) => t.id === e.fromTeamId);
+    const base = Math.min(e.player.contract.salary, e.ask.salary);
+    const back = (salary: number): Player => ({
+      ...e.player,
+      faRights: { serviceDays: 0, acquired: false },
+      contract: { salary, yearsLeft: FA.stayYears },
+    });
+    const fits = (p: Player): boolean => !!team && validateTransaction(team, { add: [p] }).length === 0;
+    const signed = [back(base), back(SALARY.min)].find(fits);
+    if (team && signed) {
+      cur = { ...cur, teams: cur.teams.map((t) => (t.id === team.id ? { ...t, players: [...t.players, signed] } : t)) };
+      stayed.push(e.player.id);
+    } else {
+      unsigned.push(e.player.id);
+      pool.push({ player: e.player, fromTeamId: e.fromTeamId, releasedYear: m.year - 1, offseasons: 0, score: e.score });
+    }
+  }
+  return { state: { ...cur, fa: null, freeAgentPool: pool, rng: { s: rng.s } }, signings, stayedAfterDeclaring: stayed, unsigned };
+}

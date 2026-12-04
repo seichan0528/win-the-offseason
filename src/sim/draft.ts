@@ -1,0 +1,70 @@
+import { DRAFT } from '../data/balance';
+import { generatePlayer } from './player';
+import { nextInt, pickWeighted, shuffle, type RngState } from './rng';
+import type { AgeOrigin, DraftTier, GrowthType, Player } from './types';
+
+/*
+ * 設計メモ（確定仕様）：育成ドラフト用の別枠候補は作らない。同じ約100人の候補から、
+ * 将来のドラフト指名処理で「支配下指名 / 育成指名」を区別して指名する。
+ * 指名時に Player.squad を 'regular' | 'development' に設定し（候補生成時点では未契約のため
+ * 'regular' が入っているが、指名で上書きする前提）、年俸は指名区分に応じて再設定、
+ * 指名後の構成は constraints.ts の validateTransaction で検証する。
+ */
+type AmateurOrigin = Exclude<AgeOrigin, 'pro'>;
+
+/** 比率から最大剰余法で人数を配分（合計は必ず total） */
+export function allocateCounts(total: number, weights: Record<AmateurOrigin, number>): Record<AmateurOrigin, number> {
+  const keys = Object.keys(weights) as AmateurOrigin[];
+  const sum = keys.reduce((s, k) => s + weights[k], 0);
+  const out = {} as Record<AmateurOrigin, number>;
+  const rema: { k: AmateurOrigin; r: number }[] = [];
+  let used = 0;
+  for (const k of keys) {
+    const exact = (total * weights[k]) / sum;
+    out[k] = Math.floor(exact);
+    used += out[k];
+    rema.push({ k, r: exact - out[k] });
+  }
+  rema.sort((a, b) => b.r - a.r);
+  for (let i = 0; used < total; i++, used++) out[(rema[i % rema.length] as { k: AmateurOrigin }).k]++;
+  return out;
+}
+
+export interface DraftCandidates {
+  candidates: Player[];
+  /** 次に採番する選手ID番号 */
+  nextPlayerId: number;
+}
+
+/**
+ * ドラフト候補を生成（指名・抽選・スカウトは含まない）。並びはシャッフル済み。
+ * 候補ごとに階層（SS/S/A/B/C。DRAFT.tiers の weight で抽選）を決め、階層ごとの潜在・現在能力のレンジ、出身区分、成長型で生成する。
+ */
+export function generateDraftCandidates(
+  rng: RngState,
+  startPlayerId: number,
+  opts: { count?: number } = {},
+): DraftCandidates {
+  const count = opts.count ?? DRAFT.candidateCount;
+  const tiers = Object.keys(DRAFT.tiers) as DraftTier[];
+  const tierEntries = tiers.map((t) => ({ value: t, weight: DRAFT.tiers[t].weight }));
+  let id = startPlayerId;
+  const list: Player[] = [];
+  for (let i = 0; i < count; i++) {
+    const tier = pickWeighted(rng, tierEntries);
+    const cfg = DRAFT.tiers[tier];
+    const origin = pickWeighted(rng, (Object.keys(cfg.origin) as AmateurOrigin[]).map((k) => ({ value: k, weight: cfg.origin[k] })));
+    const growthType = pickWeighted(rng, (Object.keys(cfg.growth) as GrowthType[]).map((k) => ({ value: k, weight: cfg.growth[k] })));
+    list.push(
+      generatePlayer(rng, {
+        id: `p${id++}`,
+        origin,
+        growthType,
+        draftTier: tier,
+        potentialOverall: nextInt(rng, cfg.potential[0], cfg.potential[1]),
+        currentOverall: nextInt(rng, cfg.current[0], cfg.current[1]),
+      }),
+    );
+  }
+  return { candidates: shuffle(rng, list), nextPlayerId: id };
+}

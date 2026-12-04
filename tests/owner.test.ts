@@ -1,0 +1,217 @@
+import { describe, expect, it } from 'vitest';
+import { BUDGET, OWNER } from '../src/data/balance';
+import { computeFinance, evaluateSeason, goalForYear, initialOwnerState, settleOwner } from '../src/sim/owner';
+import { playSeason, playYear } from '../src/sim/year';
+import { newGame } from './helpers';
+import type { GameState, PostseasonResult, SeasonResult } from '../src/sim/types';
+
+const g0 = newGame('ow');
+const played = playSeason(g0);
+
+/** 指定した成績・到達段階のシーズンを手で作る（プレイヤー球団のみ） */
+function fake(state: GameState, rank: number, wins: number, champion = false): { season: SeasonResult; post: PostseasonResult } {
+  const pid = state.playerTeamId;
+  const league = state.teams.find((t) => t.id === pid)!.league;
+  const other = state.teams.find((t) => t.id !== pid && t.league !== league)!.id;
+  const final = state.teams.map((t) => ({
+    teamId: t.id, league: t.league, wins: t.id === pid ? wins : 70, losses: t.id === pid ? 143 - wins : 73,
+    games: 143, pct: (t.id === pid ? wins : 70) / 143, rank: t.id === pid ? rank : 3, gamesBehind: 0,
+  }));
+  const season = { year: state.year, monthly: [final], final, batting: {}, pitching: {}, awards: {}, strength: {} } as unknown as SeasonResult;
+  const csTeams = { east: [] as string[], west: [] as string[] };
+  csTeams[league] = rank <= 3 ? [pid] : [];
+  const ser = (a: string, b: string, w: string) => ({ teamA: a, teamB: b, winsA: 4, winsB: 1, winner: w });
+  const post = {
+    year: state.year, csTeams, firstStage: { east: ser('x', 'y', 'x'), west: ser('x', 'y', 'x') },
+    finalStage: { east: ser('x', 'y', 'x'), west: ser('x', 'y', 'x') },
+    japanSeries: ser(champion ? pid : other, other + 'z', champion ? pid : other), champion: champion ? pid : other,
+  } as unknown as PostseasonResult;
+  return { season, post };
+}
+
+describe('goalForYear', () => {
+  it('年が進むほど段階的に厳しくなる（借金→順位→CS→日本シリーズ）', () => {
+    const kinds = Array.from({ length: 10 }, (_, i) => goalForYear(i + 1).kind);
+    expect(kinds.slice(0, 3).every((k) => k === 'maxDebt')).toBe(true);
+    expect(kinds.slice(3, 6).every((k) => k === 'rank')).toBe(true);
+    expect(kinds[6]).toBe('csFinal');
+    expect(kinds[9]).toBe('japanSeries');
+    const debts = [1, 2, 3].map((y) => goalForYear(y).value);
+    expect(debts[0]).toBeGreaterThan(debts[1]!);
+    expect(debts[1]).toBeGreaterThan(debts[2]!);
+    expect(goalForYear(1).text).toContain('借金');
+  });
+  it('1年目の借金目標は、勝率.350の球団（50勝93敗＝借金43）が少し上積みすれば届く水準', () => {
+    const debtAt350 = 93 - 50;
+    expect(debtAt350).toBeGreaterThan(goalForYear(1).value);
+    expect(debtAt350 - goalForYear(1).value).toBeLessThanOrEqual(10);
+  });
+  it('開始時の GameState に1年目の目標が入っている', () => {
+    expect(g0.owner).toEqual(initialOwnerState());
+    expect(g0.owner.status).toBe('playing');
+    expect(g0.owner.goal.year).toBe(1);
+  });
+});
+
+describe('evaluateSeason / settleOwner', () => {
+  it('目標達成：連続未達が0で続行、翌年の目標が提示される', () => {
+    const f = fake(g0, 5, 70); // 70勝73敗 → 借金3
+    const s = settleOwner(g0, f.season, f.post);
+    expect(s.evaluation.achieved).toBe(true);
+    expect(s.evaluation.debt).toBe(3);
+    expect(s.state.owner.status).toBe('playing');
+    expect(s.state.owner.consecutiveMisses).toBe(0);
+    expect(s.state.owner.goal.year).toBe(2);
+    expect(s.state.owner.history).toHaveLength(1);
+  });
+  it('1回目の未達は警告、2回連続で解任（ゲームオーバー）', () => {
+    const bad = fake(g0, 6, 40); // 借金63
+    const FIRE = { firingEnabled: true };
+    const a = settleOwner(g0, bad.season, bad.post, FIRE);
+    expect(a.evaluation.achieved).toBe(false);
+    expect(a.evaluation.goalGap).toBeGreaterThan(0);
+    expect(a.state.owner.status).toBe('playing');
+    expect(a.state.owner.warning).toBe(true);
+    expect(a.state.owner.consecutiveMisses).toBe(1);
+    const y2 = { ...a.state, year: 2 };
+    const b = settleOwner(y2, bad.season, bad.post, FIRE);
+    expect(b.state.owner.status).toBe('fired');
+    expect(b.evaluation.statusAfter).toBe('fired');
+    // 既定（OWNER.firingEnabled=false）では解任されず、連続未達の記録だけが残る
+    expect(OWNER.firingEnabled).toBe(false);
+    const c = settleOwner(y2, bad.season, bad.post);
+    expect(c.state.owner.status).toBe('playing');
+    expect(c.state.owner.consecutiveMisses).toBe(2);
+  });
+  it('達成すると連続未達がリセットされる', () => {
+    const a = settleOwner(g0, fake(g0, 6, 40).season, fake(g0, 6, 40).post);
+    const ok = fake(a.state, 3, 75);
+    const b = settleOwner({ ...a.state, year: 2 }, ok.season, ok.post);
+    expect(b.state.owner.consecutiveMisses).toBe(0);
+    expect(b.state.owner.warning).toBe(false);
+  });
+  it('日本一でクリア（目標未達でもクリア優先）', () => {
+    const f = fake(g0, 6, 50, true);
+    const s = settleOwner(g0, f.season, f.post);
+    expect(s.state.owner.status).toBe('cleared');
+    expect(s.evaluation.champion).toBe(true);
+  });
+  it('10年終了で未達成なら期限切れ。解任とは区別される', () => {
+    const y10 = { ...g0, year: 10, owner: { ...g0.owner, goal: goalForYear(10) } };
+    const ok = fake(y10, 1, 90);
+    // 日本シリーズ進出目標：日本シリーズに出ていない → 未達（1回目）→ 期限切れ
+    const s = settleOwner(y10, ok.season, ok.post);
+    expect(s.state.owner.status).toBe('timeUp');
+  });
+  it('ステージ目標：CSファイナル/日本シリーズ到達の判定と goalGap', () => {
+    const y7: GameState = { ...g0, year: 7, owner: { ...g0.owner, goal: goalForYear(7) } };
+    expect(y7.owner.goal.kind).toBe('csFinal');
+    const f = fake(y7, 2, 80);
+    const ev = evaluateSeason(y7, f.season, f.post);
+    expect(ev.reached).toBe('csFirst');
+    expect(ev.goalGap).toBe(1);
+    expect(ev.achieved).toBe(false);
+  });
+});
+
+describe('成績向上による続投', () => {
+  /** 前年（開始時の前年成績）を指定した状態にする */
+  const withPrev = (wins: number, rank: number): GameState => ({
+    ...g0,
+    lastSeasonRecords: g0.lastSeasonRecords.map((r) => (r.teamId === g0.playerTeamId ? { ...r, wins, losses: 143 - wins, rank } : r)),
+  });
+  it('目標未達でも前年比で勝利数+10以上なら連続未達に数えず続投', () => {
+    const st = withPrev(30, 6);
+    const f = fake(st, 5, 40 + OWNER.improvement.winsGain); // 50勝93敗 → 借金43 > 35 で未達だが +20 勝
+    const s = settleOwner(st, f.season, f.post);
+    expect(s.evaluation.achieved).toBe(false);
+    expect(s.evaluation.retainedByImprovement).toBe(true);
+    expect(s.evaluation.winsDelta).toBe(20);
+    expect(s.evaluation.prevWins).toBe(30);
+    expect(s.state.owner.consecutiveMisses).toBe(0);
+    expect(s.state.owner.status).toBe('playing');
+    expect(s.state.owner.warning).toBe(false);
+  });
+  it('順位が2つ以上上がっても続投。向上が足りなければ通常どおり未達', () => {
+    const st = withPrev(45, 6);
+    const f4 = fake(st, 4, 46);
+    const up = settleOwner(st, f4.season, f4.post);
+    expect(up.evaluation.rankDelta).toBe(2);
+    expect(up.evaluation.retainedByImprovement).toBe(true);
+    expect(up.state.owner.consecutiveMisses).toBe(0);
+    const f5 = fake(st, 5, 50);
+    const flat = settleOwner(st, f5.season, f5.post);
+    expect(flat.evaluation.retainedByImprovement).toBe(false);
+    expect(flat.state.owner.consecutiveMisses).toBe(1);
+    expect(flat.state.owner.warning).toBe(true);
+  });
+  it('目標達成なら retainedByImprovement は false。改善による続投では連続未達は増えず据え置き', () => {
+    const st = withPrev(45, 6);
+    const f3 = fake(st, 3, 80);
+    const ok = settleOwner(st, f3.season, f3.post);
+    expect(ok.evaluation.achieved).toBe(true);
+    expect(ok.evaluation.retainedByImprovement).toBe(false);
+    const held: GameState = { ...withPrev(30, 6), owner: { ...g0.owner, consecutiveMisses: 1, warning: true } };
+    const f = fake(held, 5, 45);
+    const r = settleOwner(held, f.season, f.post);
+    expect(r.evaluation.retainedByImprovement).toBe(true);
+    expect(r.state.owner.consecutiveMisses).toBe(1);
+    expect(r.state.owner.status).toBe('playing');
+  });
+  it('playSeason は前年順位表を今季のものに更新する（翌年の前年比に使われる）', () => {
+    expect(played.state.lastSeasonRecords).toEqual(played.season.final);
+    expect(played.evaluation.prevWins).toBe(g0.lastSeasonRecords.find((r) => r.teamId === g0.playerTeamId)!.wins);
+  });
+});
+
+describe('予算・人気', () => {
+  it('勝つほど予算・人気が増え、上限は60億', () => {
+    const win = fake(g0, 1, 100);
+    const lose = fake(g0, 6, 45);
+    const w = settleOwner(g0, win.season, win.post);
+    const l = settleOwner(g0, lose.season, lose.post);
+    expect(w.finance.budgetAfter).toBeGreaterThan(l.finance.budgetAfter);
+    expect(w.finance.popularityAfter).toBeGreaterThan(l.finance.popularityAfter);
+    expect(w.finance.total).toBe(w.finance.gate + w.finance.goods + w.finance.broadcast + w.finance.sponsor + w.finance.concessions + w.finance.fanClub + w.finance.postseason);
+    const me = (s: GameState) => s.teams.find((t) => t.id === s.playerTeamId)!;
+    expect(me(w.state).budget).toBe(w.finance.budgetAfter);
+    expect(me(w.state).popularity).toBe(w.finance.popularityAfter);
+    const rich = computeFinance(1, 100, 0.8, 'champion', BUDGET.max, 100);
+    expect(rich.budgetAfter).toBeLessThanOrEqual(BUDGET.max);
+    const poor = computeFinance(1, 0, 0.2, 'missedPostseason', 1, 0);
+    expect(poor.budgetAfter).toBeGreaterThanOrEqual(OWNER.finance.minBudget);
+  });
+  it('入力 state を変更しない', () => {
+    const snap = JSON.stringify(g0);
+    const f = fake(g0, 3, 80);
+    settleOwner(g0, f.season, f.post);
+    expect(JSON.stringify(g0)).toBe(snap);
+  });
+});
+
+describe('playSeason / playYear への組み込み', () => {
+  it('playSeason でオーナー評価が精算され、履歴・財務が記録される', () => {
+    expect(played.evaluation.year).toBe(1);
+    expect(played.state.owner.history).toHaveLength(1);
+    expect(played.state.owner.finance).toHaveLength(1);
+  });
+  it('ゲーム終了時は playYear がオフ処理に進まない', () => {
+    // 解任は廃止中なので、終了は日本一（cleared）か10年経過（timeUp）のみ
+    let s = g0;
+    let ended = false;
+    for (let i = 0; i < 10 && !ended; i++) {
+      const r = playYear(s, { autoPlayerTeam: true });
+      s = r.state;
+      if (s.owner.status !== 'playing') {
+        ended = true;
+        expect(r.offseason).toBeUndefined();
+        expect(['timeUp', 'cleared']).toContain(s.owner.status);
+        expect(i).toBeGreaterThanOrEqual(0);
+      }
+    }
+    expect(ended).toBe(true);
+  });
+  it('再現性', () => {
+    expect(playSeason(g0)).toEqual(playSeason(g0));
+  });
+});

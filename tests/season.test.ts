@@ -1,0 +1,212 @@
+import { describe, expect, it } from 'vitest';
+import { SEASON, STATS } from '../src/data/balance';
+import { cloneRng, createRng } from '../src/sim/rng';
+import { applyServiceDays, getLastSeasonStats, selectFirstTeam, simulateSeason, teamStrength, winProbability } from '../src/sim/season';
+import { simulatePostseason, playSeries } from '../src/sim/postseason';
+import { playSeason, playYear } from '../src/sim/year';
+import { generateLeague } from '../src/sim/team';
+import { cpuMs, cpuMsBest, newGame } from './helpers';
+
+const league = generateLeague('season');
+
+describe('selectFirstTeam / teamStrength', () => {
+  it('一軍は支配下のみ、構成人数が揃う', () => {
+    for (const t of league.teams) {
+      const ft = selectFirstTeam(t);
+      const all = [...ft.lineup, ...ft.bench, ...ft.rotation, ...ft.bullpen, ...(ft.closer ? [ft.closer] : [])];
+      expect(all.every((p) => p.squad === 'regular')).toBe(true);
+      expect(new Set(all.map((p) => p.id)).size).toBe(all.length);
+      expect(ft.lineup).toHaveLength(9);
+      expect(ft.rotation).toHaveLength(6);
+      expect(ft.closer).not.toBeNull();
+      expect(teamStrength(t)).toBeGreaterThan(20);
+    }
+  });
+  it('勝率関数：対称で戦力差に単調', () => {
+    expect(winProbability(50, 50)).toBeCloseTo(0.5);
+    expect(winProbability(60, 50)).toBeGreaterThan(winProbability(55, 50));
+    expect(winProbability(60, 50) + winProbability(50, 60)).toBeCloseTo(1);
+  });
+});
+
+describe('simulateSeason', () => {
+  const r = simulateSeason(league.teams, 1, createRng('x'));
+  it('全チーム143試合、勝敗合計が一致、月ごと6回の順位表', () => {
+    expect(r.monthly).toHaveLength(6);
+    for (const row of r.final) {
+      expect(row.games).toBe(SEASON.games);
+      expect(row.wins + row.losses).toBe(143);
+    }
+    expect(r.final.reduce((s, x) => s + x.wins, 0)).toBe(r.final.reduce((s, x) => s + x.losses, 0));
+    expect(r.monthly[0]!.every((x) => x.games < 143 && x.games > 10)).toBe(true);
+    for (const lg of ['east', 'west'] as const) {
+      expect(r.final.filter((x) => x.league === lg).map((x) => x.rank).sort()).toEqual([1, 2, 3, 4, 5, 6]);
+    }
+  });
+  it('戦力が高いほど勝率が高い傾向（相関が正）', () => {
+    const xs = r.final.map((x) => r.strength[x.teamId]!);
+    const ys = r.final.map((x) => x.pct);
+    const mx = xs.reduce((a, b) => a + b) / 12;
+    const my = ys.reduce((a, b) => a + b) / 12;
+    const cov = xs.reduce((s, x, i) => s + (x - mx) * (ys[i]! - my), 0);
+    expect(cov).toBeGreaterThan(0);
+  });
+  it('個人成績が妥当な範囲', () => {
+    for (const b of Object.values(r.batting)) {
+      expect(b.avg).toBeGreaterThanOrEqual(0.15);
+      expect(b.avg).toBeLessThanOrEqual(0.355);
+      expect(b.hr).toBeLessThanOrEqual(b.hits);
+      expect(b.hr).toBeGreaterThanOrEqual(0);
+    }
+    for (const p of Object.values(r.pitching)) {
+      expect(p.era).toBeGreaterThanOrEqual(1);
+      expect(p.era).toBeLessThanOrEqual(7.5);
+      expect(p.wins).toBeGreaterThanOrEqual(0);
+      expect(p.losses).toBeGreaterThanOrEqual(0);
+    }
+    expect(Object.values(r.batting).length).toBe(12 * 13);
+    for (const lg of ['east', 'west'] as const) {
+      const a = r.awards[lg];
+      expect(a.mvp).not.toBeNull();
+      expect(a.battingAvg).not.toBeNull();
+      expect(a.saves).not.toBeNull();
+    }
+  });
+  it('育成選手は一軍成績を持たない', () => {
+    for (const t of league.teams) {
+      for (const p of t.players) if (p.squad === 'development') expect(r.batting[p.id] ?? r.pitching[p.id]).toBeUndefined();
+    }
+  });
+  it('同一シードで再現、異なるシードで異なる', () => {
+    const f = (s: string) => simulateSeason(league.teams, 1, createRng(s));
+    expect(f('a')).toEqual(f('a'));
+    expect(f('a').final).not.toEqual(f('b').final);
+  });
+  it('速度：1シーズン50ms以内', () => {
+    simulateSeason(league.teams, 1, createRng('w'));
+    const ms = cpuMsBest(() => simulateSeason(league.teams, 1, createRng('t')));
+    console.log(`simulateSeason: ${ms.toFixed(1)}ms`);
+    expect(ms).toBeLessThan(50);
+  });
+});
+
+describe('postseason', () => {
+  const season = simulateSeason(league.teams, 1, createRng('ps'));
+  it('CS上位3球団と日本一が決まる', () => {
+    const p = simulatePostseason(season, cloneRng(createRng('p')));
+    for (const lg of ['east', 'west'] as const) {
+      expect(p.csTeams[lg]).toHaveLength(3);
+      const rank1 = season.final.find((r) => r.league === lg && r.rank === 1)!.teamId;
+      expect(p.csTeams[lg][0]).toBe(rank1);
+      expect(p.finalStage[lg].teamA).toBe(rank1);
+      expect(p.finalStage[lg].winsA).toBeGreaterThanOrEqual(1);
+    }
+    expect([p.japanSeries.teamA, p.japanSeries.teamB]).toContain(p.champion);
+    const js = p.japanSeries;
+    expect(Math.max(js.winsA, js.winsB)).toBe(4);
+    expect(Math.min(js.winsA, js.winsB)).toBeLessThan(4);
+  });
+  it('playSeries：先取数・アドバンテージ・再現', () => {
+    const s = { a: 50, b: 50 };
+    const r = playSeries(createRng('q'), 'a', 'b', s, 4, 1);
+    expect(Math.max(r.winsA, r.winsB)).toBe(4);
+    expect(playSeries(createRng('q'), 'a', 'b', s, 4, 1)).toEqual(r);
+    expect(playSeries(createRng('q'), 'a', 'b', { a: 99, b: 1 }, 4).winner).toBe('a');
+  });
+});
+
+describe('playSeason / playYear', () => {
+  const g = newGame('py');
+  it('登録日数が加算され、育成は加算されない。入力は不変', () => {
+    const snap = JSON.stringify(g);
+    const r = playSeason(g);
+    expect(JSON.stringify(g)).toBe(snap);
+    expect(r.state.year).toBe(1);
+    const stat = (id: string) => id in r.season.batting || id in r.season.pitching;
+    let counted = 0;
+    for (const t of r.state.teams) {
+      for (const p of t.players) {
+        const before = g.teams.find((x) => x.id === t.id)!.players.find((x) => x.id === p.id)!;
+        if (stat(p.id)) {
+          expect(p.faRights.serviceDays).toBeGreaterThan(before.faRights.serviceDays);
+          counted++;
+        } else {
+          expect(p.faRights.serviceDays).toBe(before.faRights.serviceDays);
+        }
+      }
+    }
+    expect(counted).toBe(12 * 28);
+  });
+  it('playYear（全自動）：year+1、再現性、10年回せる、1年200ms以内', () => {
+    const r = playYear(g, { autoPlayerTeam: true });
+    expect(r.state.year).toBe(2);
+    expect(r.state.phase).toBe('ready');
+    expect(playYear(g, { autoPlayerTeam: true })).toEqual(r);
+    let s = g;
+    const champs = new Set<string>();
+    const ms =
+      cpuMs(() => {
+        for (let i = 0; i < 10; i++) {
+          const y = playYear(s, { autoPlayerTeam: true, ignoreGameOver: true });
+          s = y.state;
+          champs.add(y.postseason.champion);
+        }
+      }) / 10;
+    console.log(`playYear avg: ${ms.toFixed(1)}ms`);
+    // 1年全体（シーズン＋ドラフト＋FA＋契約更改＋成長）は CPU 時間（JIT・GC スレッド込み）で測る。シーズン単体の50ms基準は別テスト
+    expect(ms).toBeLessThan(200);
+    expect(s.year).toBe(11);
+    expect(champs.size).toBeGreaterThan(1);
+  });
+});
+
+describe('直近シーズン成績の取得API（一軍・二軍）', () => {
+  const g = newGame('stats');
+  it('開始時は前年成績（year=0）が入る。一軍の主力は一軍成績、育成は二軍成績のみ', () => {
+    expect(g.lastSeasonStats.year).toBe(0);
+    for (const t of g.teams) {
+      const ft = selectFirstTeam(t);
+      for (const p of [...ft.lineup, ...ft.rotation]) {
+        const s = getLastSeasonStats(g, p.id);
+        expect(s.first?.kind).toBe(p.kind);
+        expect(s.first?.level).toBe('first');
+        expect(s.farm).toBeNull();
+      }
+      for (const p of t.players) {
+        if (p.squad !== 'development') continue;
+        const s = getLastSeasonStats(g, p.id);
+        expect(s.first).toBeNull();
+        expect(s.farm?.kind).toBe(p.kind);
+        expect(s.farm?.level).toBe('farm');
+      }
+    }
+  });
+  it('一軍出場が少ない選手（打数・投球回が閾値未満）には一軍が少なければ二軍も付く', () => {
+    const r = simulateSeason(g.teams, 1, createRng('farm'));
+    for (const [id, l] of Object.entries(r.batting)) expect(id in r.farmBatting).toBe(l.ab < STATS.farm.minAb);
+    for (const [id, l] of Object.entries(r.pitching)) expect(id in r.farmPitching).toBe(l.ip < STATS.farm.minIp);
+    // 一軍に出ていない選手は全員二軍成績を持つ
+    for (const t of g.teams) for (const p of t.players) {
+      if (!(p.id in r.batting) && !(p.id in r.pitching)) expect(p.id in r.farmBatting || p.id in r.farmPitching).toBe(true);
+    }
+    // 二軍成績は FA 登録日数・表彰に影響しない（farm のみの選手は登録日数が増えない）
+    const teams = applyServiceDays(g.teams, r);
+    for (const t of teams) for (const p of t.players) {
+      const before = g.teams.flatMap((x) => x.players).find((x) => x.id === p.id)!;
+      if (!(p.id in r.batting) && !(p.id in r.pitching)) expect(p.faRights.serviceDays).toBe(before.faRights.serviceDays);
+    }
+  });
+  it('二軍成績は同一シードで再現し、新人（未所属）は成績なし', () => {
+    expect(simulateSeason(g.teams, 1, createRng('farm2'))).toEqual(simulateSeason(g.teams, 1, createRng('farm2')));
+    expect(getLastSeasonStats(g, 'nobody')).toEqual({ first: null, farm: null });
+  });
+  it('シーズン後は当年成績（一軍・二軍）に置き換わり、再現性がある', () => {
+    const r = playSeason(g);
+    expect(r.state.lastSeasonStats.year).toBe(1);
+    expect(r.state.lastSeasonStats.batting).toEqual(r.season.batting);
+    expect(r.state.lastSeasonStats.farmBatting).toEqual(r.season.farmBatting);
+    expect(r.state.lastSeasonStats.farmPitching).toEqual(r.season.farmPitching);
+    const y = playYear(g);
+    expect(y.state.lastSeasonStats.year).toBe(1);
+  });
+});

@@ -1,0 +1,490 @@
+import { CONTRACTS, DEVELOPMENT, DRAFT_FLOW, PLAYER_DEFAULTS, RENEWAL, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY } from '../data/balance';
+import { validateTransaction, type Violation } from './constraints';
+import { calcOverall, calcPotentialOverall, marketSalary } from './player';
+import { cloneRng, nextInt, nextNormal, shuffle, type RngState } from './rng';
+import type { Retirement } from './offseason';
+import type { BattingLine, GameState, PitchingLine, PoolEntry, Player, SeasonResult, Team } from './types';
+
+/** 成績の参照元（SeasonResult または GameState.lastSeasonStats） */
+export type StatsLike = Pick<SeasonResult, 'batting' | 'pitching'> & Partial<Pick<SeasonResult, 'farmBatting' | 'farmPitching'>>;
+
+const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+const roundSal = (v: number): number => Math.round(v / SALARY.roundTo) * SALARY.roundTo;
+
+/** 一軍・二軍の成績の参照元の型（二軍は省略可） */
+type StatsSource = Pick<SeasonResult, 'batting' | 'pitching'> & Partial<Pick<SeasonResult, 'farmBatting' | 'farmPitching'>>;
+
+function lineScore(p: Player, src: { b?: BattingLine; p?: PitchingLine }): number {
+  const c = CONTRACTS.perf;
+  if (p.kind === 'batter') {
+    const b = src.b;
+    if (!b || b.ab === 0) return 0;
+    return (b.avg - c.batterAvgBase) * c.batterAvg + b.hr * c.batterHr + b.sb * c.batterSb;
+  }
+  const l = src.p;
+  if (!l) return 0;
+  return (c.pitcherEraBase - l.era) * c.pitcherEra + l.wins * c.pitcherWin + l.saves * c.pitcherSave + l.holds * c.pitcherHold;
+}
+
+/**
+ * 成績に基づく評価補正（成績がなければ 0）。一軍成績 + 二軍成績 × CONTRACTS.perf.farmWeight（一軍より低い重み）を
+ * ±clamp に収める。二軍成績がある選手（育成・一軍出場が少ない選手）も評価に反映される。
+ */
+export function performanceScore(p: Player, season: StatsSource | undefined): number {
+  const c = CONTRACTS.perf;
+  if (!season) return 0;
+  const first = lineScore(p, { b: season.batting[p.id], p: season.pitching[p.id] });
+  const farm = lineScore(p, { b: season.farmBatting?.[p.id], p: season.farmPitching?.[p.id] });
+  return clamp(first + farm * c.farmWeight, -c.clamp, c.clamp);
+}
+
+/**
+ * 新人の保護（自動の契約判断のみ。AI球団・autoPlayerTeam の processTeamContracts が対象。
+ * プレイヤーの手動操作 releasePlayer / renewPlayer / convertToDevelopment には適用しない）：
+ * ドラフト入団（draftYear）後 DRAFT_FLOW.rookieProtectionOffseasons 回のオフは戦力外にしない。
+ * year は現在の state.year（オフ中は advanceYear 後の年度）。残りのオフ数（今のオフを含む）を返す。0 なら保護なし。
+ * 入団した年度のうちは満期の3回が残っている（3）。
+ */
+export function rookieProtectionLeft(p: Player, year: number): number {
+  if (p.draftYear === undefined) return 0;
+  const n = DRAFT_FLOW.rookieProtectionOffseasons;
+  if (year <= p.draftYear) return n;
+  return Math.max(0, p.draftYear + n - year + 1);
+}
+
+export function isRookieProtected(p: Player, year: number): boolean {
+  return rookieProtectionLeft(p, year) > 0;
+}
+
+/** 保護中の契約満了選手を自動更改（現年俸ベース。予算に収まらなければ現年俸のまま） */
+function autoRenewProtected(team: Team, year: number): { team: Team; renewed: string[] } {
+  let cur = team;
+  const renewed: string[] = [];
+  for (const p of team.players) {
+    if (p.contract.yearsLeft !== 0 || !isRookieProtected(p, year)) continue;
+    const raised = roundSal(p.contract.salary * DRAFT_FLOW.protectedRenewFactor);
+    const rate = (salary: number): Player => ({ ...p, contract: { salary, yearsLeft: DRAFT_FLOW.protectedRenewYears } });
+    const next = validateTransaction(cur, { replace: [rate(raised)] }).length === 0 ? rate(raised) : rate(p.contract.salary);
+    cur = { ...cur, players: cur.players.map((x) => (x.id === p.id ? next : x)) };
+    renewed.push(p.id);
+  }
+  return { team: cur, renewed };
+}
+
+/** 継続評価値：総合力 + 成績 + 若手の伸びしろ − 高齢のペナルティ */
+export function keepScore(p: Player, season?: StatsLike): number {
+  const overall = calcOverall(p);
+  const youth = p.age <= CONTRACTS.youthAge ? Math.max(0, calcPotentialOverall(p) - overall) * CONTRACTS.youthPotentialWeight : 0;
+  const old = Math.max(0, p.age - CONTRACTS.agePenaltyStart) * CONTRACTS.agePenaltyPerYear;
+  return overall + performanceScore(p, season) + youth - old;
+}
+
+/** 契約更改を行うか（AI判断） */
+export function shouldRenew(p: Player, season?: StatsLike): boolean {
+  if (p.squad === 'development') {
+    return p.age <= CONTRACTS.developmentKeepMaxAge && calcPotentialOverall(p) >= CONTRACTS.developmentKeepPotential;
+  }
+  return keepScore(p, season) >= CONTRACTS.keepThreshold;
+}
+
+function renewYears(rng: RngState, p: Player): number {
+  if (p.squad === 'development') return nextInt(rng, CONTRACTS.developmentRenewYears.min, CONTRACTS.developmentRenewYears.max);
+  const band = CONTRACTS.renewYears.find((b) => p.age <= b.maxAge)!;
+  return nextInt(rng, band.min, band.max);
+}
+
+/** 更改の希望年俸（相場 + 成績の一部、ばらつき） */
+export function desiredSalary(rng: RngState, p: Player, season?: StatsLike): number {
+  if (p.squad === 'development') return p.contract.salary;
+  const eff = calcOverall(p) + performanceScore(p, season) * CONTRACTS.salaryPerfWeight;
+  return Math.max(SALARY.min, roundSal(marketSalary(eff) * Math.exp(nextNormal(rng, 0, CONTRACTS.salaryNoiseSd))));
+}
+
+export interface TeamContractResult {
+  team: Team;
+  renewed: string[];
+  released: PoolEntry[];
+}
+
+/**
+ * 1球団の契約満了選手（yearsLeft === 0）を AI と同じ判断で処理する。
+ * 更改：希望年俸で constraints 検証→通らなければ減額して再検証→それでも通らなければ戦力外。
+ * 戦力外：自由契約プールへ。入力 team は変更しない。
+ */
+export function processTeamContracts(rng: RngState, team: Team, year: number, season?: StatsLike): TeamContractResult {
+  // 新人の保護中は自動更改（戦力外にしない）。残りを通常の判断で処理する
+  const auto = autoRenewProtected(team, year + 1);
+  team = auto.team;
+  const expired = team.players.filter((p) => p.contract.yearsLeft === 0);
+  // 評価の高い選手から順に更改（予算が尽きたら下位が戦力外になる）
+  const ordered = [...expired].sort((a, b) => keepScore(b, season) - keepScore(a, season) || (a.id < b.id ? -1 : 1));
+  let cur = team;
+  const renewed: string[] = [...auto.renewed];
+  const released: PoolEntry[] = [];
+  for (const p of ordered) {
+    let ok = false;
+    if (shouldRenew(p, season)) {
+      const want = desiredSalary(rng, p, season);
+      const years = renewYears(rng, p);
+      for (const f of CONTRACTS.fallbackSalaryFactors) {
+        let salary = Math.max(p.squad === 'development' ? DEVELOPMENT.minSalary : SALARY.min, roundSal(want * f));
+        if (p.squad === 'development') salary = clamp(salary, DEVELOPMENT.minSalary, DEVELOPMENT.maxSalary);
+        const next: Player = { ...p, contract: { salary, yearsLeft: years } };
+        if (validateTransaction(cur, { replace: [next] }).length === 0) {
+          cur = { ...cur, players: cur.players.map((x) => (x.id === p.id ? next : x)) };
+          renewed.push(p.id);
+          ok = true;
+          break;
+        }
+      }
+    }
+    if (!ok) {
+      cur = { ...cur, players: cur.players.filter((x) => x.id !== p.id) };
+      released.push({ player: p, fromTeamId: team.id, releasedYear: year, offseasons: 0, score: keepScore(p, season) });
+    }
+  }
+  return { team: cur, renewed, released };
+}
+
+export interface SigningRecord {
+  teamId: string;
+  playerId: string;
+  salary: number;
+  years: number;
+}
+
+/** プール選手の要求（これ以上を提示すれば獲得できる） */
+export function poolAsking(p: Player): { salary: number; years: number } {
+  if (p.squad === 'development') return { salary: p.contract.salary, years: 1 };
+  const salary = Math.max(SALARY.min, roundSal(marketSalary(calcOverall(p)) * CONTRACTS.poolAskingFactor));
+  return { salary, years: p.age <= 27 ? 2 : 1 };
+}
+
+/** プール選手の育成契約での要求（支配下相場 × DEVELOPMENT.salaryFactor、育成年俸の範囲内） */
+export function poolAskingDevelopment(p: Player): { salary: number; years: number } {
+  if (p.squad === 'development') return { salary: p.contract.salary, years: 1 };
+  const salary = clamp(roundSal(marketSalary(calcOverall(p)) * DEVELOPMENT.salaryFactor), DEVELOPMENT.minSalary, DEVELOPMENT.maxSalary);
+  return { salary, years: 1 };
+}
+
+export interface SignOffer {
+  salary: number;
+  years: number;
+  /** 契約区分。省略時は選手の現在の区分。'development' なら育成契約で獲得する（元球団でも可。支配下は元球団だと拒否） */
+  squad?: 'regular' | 'development';
+}
+
+export interface SignResult {
+  ok: boolean;
+  state: GameState;
+  reason?: 'not_found' | 'not_in_pool' | 'offer_too_low' | 'constraint' | 'former_team';
+  violations?: Violation[];
+}
+
+/**
+ * 自由契約プールから獲得する（プレイヤー・AI共通の入口）。
+ * 提示年俸が要求未満なら拒否。枠・予算は constraints.validateTransaction で検証。
+ * 自球団が自由契約にした選手（fromTeamId が自球団）は、プールにいる間は支配下では獲得できない（育成契約は可。offer.squad）
+ * （戦力外にして更改より安く再獲得する抜け道の防止。AI・プレイヤー共通）。
+ */
+export function signFromPool(state: GameState, teamId: string, playerId: string, offer: SignOffer): SignResult {
+  const team = state.teams.find((t) => t.id === teamId);
+  if (!team) return { ok: false, state, reason: 'not_found' };
+  const entry = state.freeAgentPool.find((e) => e.player.id === playerId);
+  if (!entry) return { ok: false, state, reason: 'not_in_pool' };
+  const squad = offer.squad ?? entry.player.squad;
+  if (entry.fromTeamId === teamId && squad === 'regular') return { ok: false, state, reason: 'former_team' };
+  const ask = squad === 'development' ? poolAskingDevelopment(entry.player) : poolAsking(entry.player);
+  if (offer.salary < ask.salary || offer.years < 1) return { ok: false, state, reason: 'offer_too_low' };
+  if (squad === 'development' && offer.salary > DEVELOPMENT.maxSalary) return { ok: false, state, reason: 'offer_too_low' };
+  const signed: Player = { ...entry.player, squad, yearsWithTeam: 0, contract: { salary: offer.salary, yearsLeft: Math.floor(offer.years) } };
+  const violations = validateTransaction(team, { add: [signed] });
+  if (violations.length > 0) return { ok: false, state, reason: 'constraint', violations };
+  return {
+    ok: true,
+    state: {
+      ...state,
+      teams: state.teams.map((t) => (t.id === teamId ? { ...t, players: [...t.players, signed] } : t)),
+      freeAgentPool: state.freeAgentPool.filter((e) => e.player.id !== playerId),
+    },
+  };
+}
+
+/** 不足しているポジション・役割か（補強ボーナス用） */
+function hasNeed(team: Team, p: Player): boolean {
+  const reg = team.players.filter((x) => x.squad === 'regular');
+  if (p.kind === 'batter') {
+    const n = reg.filter((x) => x.kind === 'batter' && x.position === p.position).length;
+    return n < ROSTER_COMPOSITION.batters[p.position];
+  }
+  const n = reg.filter((x) => x.kind === 'pitcher' && x.pitcherRole === p.pitcherRole).length;
+  return n < ROSTER_COMPOSITION.pitchers[p.pitcherRole];
+}
+
+/** AI球団がプールから獲得する（空き枠・予算の範囲内。プレイヤー球団は対象外） */
+export function runAiPoolSigning(state: GameState, rng: RngState): { state: GameState; signings: SigningRecord[] } {
+  let cur = state;
+  const signings: SigningRecord[] = [];
+  const order = shuffle(rng, state.teams.filter((t) => t.id !== state.playerTeamId).map((t) => t.id));
+  for (const teamId of order) {
+    for (let n = 0; n < CONTRACTS.aiPoolSignMax; n++) {
+      const team = cur.teams.find((t) => t.id === teamId)!;
+      const regularCount = team.players.filter((p) => p.squad === 'regular').length;
+      const devCount = team.players.length - regularCount;
+      const candidates = cur.freeAgentPool
+        .filter((e) => (e.player.squad === 'regular' ? regularCount < ROSTER_LIMIT : devCount < ROSTER_COMPOSITION.developmentMin))
+        .map((e) => ({ e, v: e.score + (hasNeed(team, e.player) ? CONTRACTS.poolNeedBonus : 0) }))
+        .filter((x) => x.e.player.squad === 'development' || x.v >= CONTRACTS.poolSignMinScore)
+        .sort((a, b) => b.v - a.v || (a.e.player.id < b.e.player.id ? -1 : 1));
+      let done = false;
+      for (const c of candidates) {
+        const ask = poolAsking(c.e.player);
+        const r = signFromPool(cur, teamId, c.e.player.id, ask);
+        if (r.ok) {
+          cur = r.state;
+          signings.push({ teamId, playerId: c.e.player.id, salary: ask.salary, years: ask.years });
+          done = true;
+          break;
+        }
+      }
+      if (!done) break;
+    }
+  }
+  return { state: cur, signings };
+}
+
+/** プールの経過処理：1オフ経過。上限を超えた選手は引退扱いで消える */
+export function agePool(state: GameState): { state: GameState; retired: Retirement[] } {
+  const kept: PoolEntry[] = [];
+  const retired: Retirement[] = [];
+  for (const e of state.freeAgentPool) {
+    const n = e.offseasons + 1;
+    if (n > CONTRACTS.poolMaxOffseasons) retired.push({ player: e.player, teamId: e.fromTeamId, year: state.year - 1 });
+    else kept.push({ ...e, offseasons: n });
+  }
+  return { state: { ...state, freeAgentPool: kept }, retired };
+}
+
+export interface ContractPhaseResult {
+  state: GameState;
+  renewed: string[];
+  released: PoolEntry[];
+  signings: SigningRecord[];
+  /** プールで売れ残って引退扱いになった選手 */
+  poolRetired: Retirement[];
+}
+
+/**
+ * オフの契約フェーズ（advanceYear の後に呼ぶ。state.year は翌年度、season は終えたシーズンの結果）：
+ *   1. AI球団の契約満了選手を更改／戦力外（プレイヤー球団は autoPlayerTeam が true のときだけ同じ判断を適用）
+ *   2. AI球団がプールから獲得（今年の戦力外 + 持ち越し）
+ *   3. プールの経過処理（売れ残りは引退扱い）
+ * 入力 state は変更しない。
+ */
+export function runContractPhase(
+  state: GameState,
+  season: SeasonResult | undefined,
+  opts: { autoPlayerTeam?: boolean } = {},
+): ContractPhaseResult {
+  const rng = cloneRng(state.rng);
+  const seasonYear = state.year - 1;
+  const renewed: string[] = [];
+  const released: PoolEntry[] = [];
+  const teams = state.teams.map((t) => {
+    if (t.id === state.playerTeamId && !opts.autoPlayerTeam) return t; // 手動操作では新人保護は適用しない
+    const r = processTeamContracts(rng, t, seasonYear, season);
+    renewed.push(...r.renewed);
+    released.push(...r.released);
+    return r.team;
+  });
+  let cur: GameState = { ...state, teams, freeAgentPool: [...state.freeAgentPool, ...released] };
+  const ai = runAiPoolSigning(cur, rng);
+  const aged = agePool(ai.state);
+  cur = { ...aged.state, rng: { s: rng.s } };
+  return { state: cur, renewed, released, signings: ai.signings, poolRetired: aged.retired };
+}
+
+/**
+ * プレイヤー球団の契約満了者だけを AI と同じ判断（processTeamContracts：新人保護を含む）で処理する（おまかせ用）。
+ * チームの差し替え・自由契約プールへの追加・rng 更新まで完結する。season 省略時は state.lastSeasonStats の成績を使う。
+ * 入力 state は変更しない。AI 球団・FA市場には触らない。
+ */
+export function autoRenewPlayerTeam(state: GameState, season?: StatsLike): { state: GameState; renewed: string[]; released: PoolEntry[] } {
+  const rng = cloneRng(state.rng);
+  const team = state.teams.find((t) => t.id === state.playerTeamId)!;
+  const r = processTeamContracts(rng, team, state.year - 1, season ?? state.lastSeasonStats);
+  return {
+    state: {
+      ...state,
+      teams: state.teams.map((t) => (t.id === team.id ? r.team : t)),
+      freeAgentPool: [...state.freeAgentPool, ...r.released],
+      rng: { s: rng.s },
+    },
+    renewed: r.renewed,
+    released: r.released,
+  };
+}
+
+/* ===== プレイヤー球団向けの契約更改（企画書4-4） ===== */
+
+export interface RenewalDemand {
+  salary: number;
+  years: number;
+}
+
+/** 選手の更改希望（決定的。成績・能力に基づく相場。育成は現年俸） */
+export function renewalDemand(p: Player, stats?: StatsLike): RenewalDemand {
+  if (p.squad === 'development') return { salary: p.contract.salary, years: 1 };
+  const eff = calcOverall(p) + performanceScore(p, stats) * CONTRACTS.salaryPerfWeight;
+  const salary = Math.max(SALARY.min, roundSal(marketSalary(eff)));
+  const band = CONTRACTS.renewYears.find((b) => p.age <= b.maxAge)!;
+  return { salary, years: band.max };
+}
+
+/**
+ * 受諾ライン：提示額/希望額がこれ以上なら合意。
+ * お金重視は厳しく、チーム愛は甘い。在籍年数が長い功労者ほど減俸を受け入れ、モチベーションが低いほど厳しい。
+ */
+export function renewalAcceptRatio(p: Player): number {
+  const r = RENEWAL;
+  let t = r.acceptBase;
+  if (p.personality === 'money') t += r.moneyExtra;
+  if (p.personality === 'loyal') t -= r.loyalDiscount;
+  t -= Math.min(r.tenureDiscountMax, p.yearsWithTeam * r.tenureDiscountPerYear);
+  t += (PLAYER_DEFAULTS.morale - p.morale) * r.moralePerPoint;
+  return clamp(t, r.acceptMin, r.acceptMax);
+}
+
+export interface RenewOffer {
+  salary: number;
+  years: number;
+}
+
+export interface RenewResult {
+  ok: boolean;
+  state: GameState;
+  /** signed=合意 / held=保留（提示が受諾ライン未満。モチベ低下、契約満了のまま） */
+  outcome: 'signed' | 'held' | 'not_found' | 'not_expired' | 'bad_offer' | 'constraint';
+  demand?: RenewalDemand;
+  /** 提示額/希望額 */
+  ratio?: number;
+  acceptRatio?: number;
+  violations?: Violation[];
+}
+
+function locate(state: GameState, playerId: string): { team: Team; player: Player } | null {
+  for (const team of state.teams) {
+    const player = team.players.find((p) => p.id === playerId);
+    if (player) return { team, player };
+  }
+  return null;
+}
+
+function replaceIn(state: GameState, teamId: string, next: Player): GameState {
+  return { ...state, teams: state.teams.map((t) => (t.id === teamId ? { ...t, players: t.players.map((p) => (p.id === next.id ? next : p)) } : t)) };
+}
+
+/** 契約満了の選手（既定はプレイヤー球団）。契約更改画面の対象一覧 */
+export function unresolvedContracts(state: GameState, teamId: string = state.playerTeamId): Player[] {
+  return state.teams.find((t) => t.id === teamId)?.players.filter((p) => p.contract.yearsLeft === 0) ?? [];
+}
+
+/**
+ * 年俸・年数を指定して契約更改する（契約満了の選手のみ）。決定的（再提示で乱数を引き直せない）。
+ * 受諾ライン未満は「保留」：モチベーションが下がり、契約満了のまま残る（FA宣言確率が上がる）。
+ * 枠・予算は constraints で検証（超過する提示は 'constraint' で何も変わらない）。
+ */
+export function renewPlayer(state: GameState, playerId: string, offer: RenewOffer): RenewResult {
+  const loc = locate(state, playerId);
+  if (!loc) return { ok: false, state, outcome: 'not_found' };
+  const { team, player } = loc;
+  if (player.contract.yearsLeft !== 0) return { ok: false, state, outcome: 'not_expired' };
+  const years = Math.floor(offer.years);
+  if (years < 1 || years > RENEWAL.maxYears || offer.salary < SALARY.min) return { ok: false, state, outcome: 'bad_offer' };
+  const demand = renewalDemand(player, state.lastSeasonStats);
+  const ratio = offer.salary / demand.salary;
+  const acceptRatio = renewalAcceptRatio(player);
+  const dev = player.squad === 'development';
+  if (dev && (offer.salary < DEVELOPMENT.minSalary || offer.salary > DEVELOPMENT.maxSalary)) return { ok: false, state, outcome: 'bad_offer', demand };
+  const signed: Player = { ...player, contract: { salary: offer.salary, yearsLeft: years } };
+  const violations = validateTransaction(team, { replace: [signed] });
+  if (violations.length > 0) return { ok: false, state, outcome: 'constraint', demand, ratio, acceptRatio, violations };
+  if (ratio < acceptRatio) {
+    const held = { ...player, morale: Math.max(0, player.morale - RENEWAL.holdMoralePenalty) };
+    return { ok: false, state: replaceIn(state, team.id, held), outcome: 'held', demand, ratio, acceptRatio };
+  }
+  const cut = offer.salary < player.contract.salary * 0.9;
+  const next = cut ? { ...signed, morale: Math.max(0, signed.morale - RENEWAL.cutMoralePenalty) } : signed;
+  return { ok: true, state: replaceIn(state, team.id, next), outcome: 'signed', demand, ratio, acceptRatio };
+}
+
+/** 戦力外通告：選手を球団から外し、自由契約プールへ（他球団が獲得できる）。契約満了でなくても可 */
+export interface ReleaseResult {
+  ok: boolean;
+  state: GameState;
+  reason?: 'not_found';
+  /** 違約金（万円。契約が残っている選手を切ったとき。現行は0）。予算から引かれている */
+  penalty?: number;
+}
+
+/** 残り年俸（万円）＝年俸 × 残り契約年数。契約満了（残り0年）なら0 */
+export function remainingSalary(p: Player): number {
+  return p.contract.salary * p.contract.yearsLeft;
+}
+
+/** 契約が残っている選手を戦力外にしたときの違約金（万円）。CONTRACTS.releasePenaltyRatio × 残り年俸（現行は0＝ペナルティなし） */
+export function releasePenalty(p: Player): number {
+  return Math.round(remainingSalary(p) * CONTRACTS.releasePenaltyRatio);
+}
+
+/**
+ * 選手を球団から外して自由契約プールへ入れる（プレイヤー・AI 共通の入口）。違約金があれば球団の予算から引く（フック）。
+ * 新人保護の判定はここでは行わない（自動処理側で行う）。
+ */
+export function moveToPool(state: GameState, teamId: string, player: Player, releasedYear: number = state.year - 1): { state: GameState; entry: PoolEntry; penalty: number } {
+  const penalty = releasePenalty(player);
+  const entry: PoolEntry = {
+    player: { ...player, contract: { ...player.contract, yearsLeft: 0 } },
+    fromTeamId: teamId,
+    releasedYear,
+    offseasons: 0,
+    score: keepScore(player, state.lastSeasonStats),
+  };
+  return {
+    penalty,
+    entry,
+    state: {
+      ...state,
+      teams: state.teams.map((t) =>
+        t.id === teamId ? { ...t, budget: Math.max(0, t.budget - penalty), players: t.players.filter((p) => p.id !== player.id) } : t,
+      ),
+      freeAgentPool: [...state.freeAgentPool, entry],
+    },
+  };
+}
+
+export function releasePlayer(state: GameState, playerId: string): ReleaseResult {
+  const loc = locate(state, playerId);
+  if (!loc) return { ok: false, state, reason: 'not_found' };
+  const r = moveToPool(state, loc.team.id, loc.player);
+  return { ok: true, state: r.state, penalty: r.penalty };
+}
+
+/**
+ * 育成契約へ切り替える（契約満了の支配下選手が対象）。育成の年俸範囲内で提示。
+ * 支配下枠は空くが、モチベーションが下がる。育成上限・予算は constraints で検証。
+ */
+export function convertToDevelopment(state: GameState, playerId: string, offer: RenewOffer): RenewResult {
+  const loc = locate(state, playerId);
+  if (!loc) return { ok: false, state, outcome: 'not_found' };
+  const { team, player } = loc;
+  if (player.contract.yearsLeft !== 0 || player.squad !== 'regular') return { ok: false, state, outcome: 'not_expired' };
+  const years = Math.floor(offer.years);
+  if (years < 1 || years > RENEWAL.maxYears || offer.salary < DEVELOPMENT.minSalary || offer.salary > DEVELOPMENT.maxSalary) {
+    return { ok: false, state, outcome: 'bad_offer' };
+  }
+  const next: Player = { ...player, squad: 'development', morale: Math.max(0, player.morale - RENEWAL.toDevelopmentMoralePenalty), contract: { salary: offer.salary, yearsLeft: years } };
+  const violations = validateTransaction(team, { replace: [next] });
+  if (violations.length > 0) return { ok: false, state, outcome: 'constraint', violations };
+  return { ok: true, state: replaceIn(state, team.id, next), outcome: 'signed' };
+}

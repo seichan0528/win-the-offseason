@@ -1,0 +1,307 @@
+import { useEffect, useMemo, useState } from 'react';
+import { FA, ROSTER_LIMIT, SALARY } from '../data/balance';
+import { summarizeRoster, type Violation } from '../sim/constraints';
+import {
+  faOfferInterest, openFaMarket, listFaMarket, submitFaOffer, withdrawFaOffer,
+  type FaInterest, type FaMarketRow,
+} from '../sim/fa';
+import { poolAsking, poolAskingDevelopment, signFromPool } from '../sim/contracts';
+import { finishFaPhase } from '../sim/offseasonFlow';
+import { calcOverall, rankFromOverall } from '../sim/player';
+import { getLastSeasonStats } from '../sim/season';
+import type { PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from '../sim/types';
+import { FlashOverlay, type Flash } from './DraftScreen';
+import { formatMoney, playerLabel, roleLabel, statLines, teamName } from './format';
+import { RankBadge } from './RankBadge';
+
+const INTEREST_LABEL: Record<FaInterest, string> = { high: '脈あり：高', medium: '脈あり：中', low: '脈あり：低' };
+const interestText = (i: FaInterest) => `${i === 'high' ? '◎' : i === 'medium' ? '○' : '△'} ${INTEREST_LABEL[i]}`;
+const VIO: Record<Violation['code'], string> = {
+  roster_over: `支配下枠が上限（${ROSTER_LIMIT}人）を超えます`,
+  development_over: '育成枠が上限を超えます',
+  payroll_over: '年俸総額が予算を超えます',
+  budget_over_cap: '予算の上限を超えます',
+};
+const STEP = 500;
+
+interface Outcome { player: Player; result: 'won' | 'lost' | 'stayed' | 'free'; to?: string }
+
+export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState; onSync: (g: GameState) => void; onFront: () => void; onFinish: (g: GameState) => void }) {
+  const [gs, setGs] = useState<GameState>(() => (game.fa ? game : openFaMarket(game)));
+  const [view, setView] = useState<'fa' | 'pool'>('fa');
+  const [poolId, setPoolId] = useState<string | null>(null);
+  const [pform, setPform] = useState({ salary: 0, years: 1, squad: 'regular' as 'regular' | 'development' });
+  const [pmsg, setPmsg] = useState<string | null>(null);
+  const [poolSigned, setPoolSigned] = useState<string[]>([]);
+  useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [selId, setSelId] = useState<string | null>(null);
+  const [form, setForm] = useState<{ salary: number; years: number; promise: FaPromise }>({ salary: 0, years: 1, promise: 'none' });
+  const [outcomes, setOutcomes] = useState<{ list: Outcome[]; next: GameState; pool: string[] } | null>(null);
+  const [flash, setFlash] = useState<Flash | null>(null);
+
+  const me = gs.playerTeamId;
+  const rows = useMemo(() => listFaMarket(gs), [gs]);
+  const myTeam = gs.teams.find((t) => t.id === me)!;
+  const sum = summarizeRoster(myTeam.players);
+  const offered = rows.filter((r) => r.myOffer);
+  const offeredTotal = offered.reduce((s, r) => s + (r.myOffer?.salary ?? 0), 0);
+  const sel = rows.find((r) => r.player.id === selId) ?? null;
+
+  const header = (
+    <div className="card">
+      <div className="row between small"><span>年俸総額 / 予算</span><strong>{formatMoney(sum.payroll)} / {formatMoney(myTeam.budget)}</strong></div>
+      <div className="row between small"><span>支配下</span><strong>{sum.regularCount}/{ROSTER_LIMIT}人 ／ 育成 {sum.developmentCount}人</strong></div>
+      {offered.length > 0 && <div className="row between small"><span>提示中 {offered.length}人</span><strong>合計 {formatMoney(offeredTotal)}</strong></div>}
+    </div>
+  );
+
+  if (outcomes) {
+    return (
+      <section className="screen">
+        {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
+        <h2>FA交渉の結果</h2>
+        <ul className="list">
+          {outcomes.list.length === 0 && outcomes.pool.length === 0 && <li className="card muted">提示・獲得はありませんでした</li>}
+          {outcomes.pool.map((n, i) => <li key={`p${i}`} className="card"><strong>{n}</strong><div className="small">自由契約から獲得</div></li>)}
+          {outcomes.list.map((o) => (
+            <li key={o.player.id} className="card player">
+              <RankBadge rank={rankFromOverall(calcOverall(o.player))} />
+              <div className="grow">
+                <strong>{playerLabel(o.player)}</strong>
+                <div className="small">
+                  {o.result === 'won' ? '獲得成功' : o.result === 'lost' ? `他球団へ（${o.to}）` : o.result === 'stayed' ? '宣言残留（チームに残りました）' : 'どの球団とも合意せず自由契約'}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="sticky-bar">
+          <button type="button" className="btn primary" onClick={() => onFinish(outcomes.next)}>契約更改へ</button>
+        </div>
+      </section>
+    );
+  }
+
+  const finish = (noBid = false) => {
+    const base: GameState = noBid && gs.fa ? { ...gs, fa: { ...gs.fa, offers: gs.fa.offers.filter((o) => o.teamId !== me) } } : gs;
+    const entries = new Map(rows.map((r) => [r.player.id, r.player] as const));
+    const mine = rows.filter((r) => r.ownPlayer || (!noBid && r.myOffer)).map((r) => r.player.id);
+    const fin = finishFaPhase(base);
+    const r = { ...fin.fa, state: fin.state };
+    const signs = new Map<string, FaSigning>(r.signings.map((s) => [s.playerId, s] as const));
+    const list: Outcome[] = mine.map((id) => {
+      const s = signs.get(id);
+      const player = entries.get(id) as Player;
+      if (s && s.teamId === me) return { player, result: 'won' as const };
+      if (s) return { player, result: 'lost' as const, to: teamName(r.state.teams, s.teamId) };
+      if (r.stayedAfterDeclaring.includes(id)) return { player, result: 'stayed' as const };
+      return { player, result: 'free' as const };
+    });
+    const won = list.filter((o) => o.result === 'won').length;
+    const stayed = list.filter((o) => o.result === 'stayed').length;
+    setOutcomes({ list, next: r.state, pool: poolSigned });
+    setFlash({
+      title: list.length === 0 ? '交渉終了' : won > 0 ? `${won}人を獲得！` : '獲得ならず…',
+      lines: list.length ? [`獲得 ${won}人${stayed ? ` ／ 宣言残留 ${stayed}人` : ''}`] : [],
+      tone: won > 0 ? 'win' : list.length ? 'lose' : undefined,
+    });
+  };
+
+  const poolRows: PoolEntry[] = [...gs.freeAgentPool].sort((a, b) => b.score - a.score || (a.player.id < b.player.id ? -1 : 1));
+  const poolSel = poolRows.find((e) => e.player.id === poolId) ?? null;
+  if (poolSel) {
+    const p = poolSel.player;
+    const former = poolSel.fromTeamId === me;
+    const squad = former ? "development" : pform.squad;
+    const ask = squad === "development" ? poolAskingDevelopment(p) : poolAsking(p);
+    const salary = Math.max(pform.salary, ask.salary);
+    const sign = () => {
+      const r = signFromPool(gs, me, p.id, { salary, years: pform.years, squad });
+      if (r.ok) {
+        setGs(r.state);
+        setPoolSigned([...poolSigned, playerLabel(p)]);
+        setFlash({ title: "契約成立", lines: [playerLabel(p)], tone: "win" });
+        setPoolId(null);
+        setPmsg(null);
+      } else {
+        setPmsg(r.reason === "former_team" ? "自分が自由契約にした選手は、支配下では獲得できません（育成のみ）" : r.reason === "offer_too_low" ? "年俸が要求に届いていません" : r.reason === "constraint" ? "枠・予算の都合で獲得できません：" + (r.violations ?? []).map((v) => VIO[v.code]).join(" ／ ") : "獲得できません");
+      }
+    };
+    return (
+      <section className="screen tall">
+        {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
+        {header}
+        <div className="card player">
+          <RankBadge rank={rankFromOverall(calcOverall(p))} />
+          <div className="grow">
+            <strong>{playerLabel(p)}</strong>
+            <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目 ／ {roleLabel(p)} ／ 元 {teamName(gs.teams, poolSel.fromTeamId)}</div>
+            {statLines(getLastSeasonStats(gs, p.id)).map((l, i) => <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>)}
+            <div className="small">要求 {formatMoney(ask.salary)} ／ {ask.years}年</div>
+          </div>
+        </div>
+        <div className="card">
+          <div className="muted small">契約区分</div>
+          <div className="tabs">
+            <button type="button" disabled={former} className={squad === "regular" ? "active" : ""} aria-pressed={squad === "regular"} onClick={() => setPform({ ...pform, squad: "regular", salary: poolAsking(p).salary })}>支配下</button>
+            <button type="button" className={squad === "development" ? "active" : ""} aria-pressed={squad === "development"} onClick={() => setPform({ ...pform, squad: "development", salary: poolAskingDevelopment(p).salary })}>育成</button>
+          </div>
+          {former && <div className="muted small">自分が自由契約にした選手は育成契約のみ可能です。</div>}
+        </div>
+        <div className="card">
+          <div className="muted small">年俸</div>
+          <div className="row between">
+            <button type="button" className="btn" onClick={() => setPform({ ...pform, salary: Math.max(ask.salary, salary - 100) })}>－</button>
+            <strong>{formatMoney(salary)}</strong>
+            <button type="button" className="btn" onClick={() => setPform({ ...pform, salary: salary + 100 })}>＋</button>
+          </div>
+          <div className="muted small">年数</div>
+          <div className="tabs">
+            {[1, 2, 3].map((y) => <button key={y} type="button" aria-pressed={pform.years === y} className={pform.years === y ? "active" : ""} onClick={() => setPform({ ...pform, years: y })}>{y}年</button>)}
+          </div>
+        </div>
+        <div className="sticky-bar col">
+          {pmsg && <div className="over small" role="alert">{pmsg}</div>}
+          <div className="row"><button type="button" className="btn grow" onClick={() => { setPoolId(null); setPmsg(null); }}>戻る</button></div>
+          <button type="button" className="btn primary" onClick={sign}>この条件で契約する</button>
+        </div>
+      </section>
+    );
+  }
+
+  if (sel) {
+    const offer: FaOffer = { teamId: me, playerId: sel.player.id, salary: form.salary, years: form.years, promise: form.promise };
+    const interest = faOfferInterest(gs, offer);
+    const trial = submitFaOffer(gs, offer);
+    const vio = trial.violations ?? [];
+    const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
+    const clampSalary = (v: number) => Math.min(SALARY.max, Math.max(SALARY.min, Math.round(v / SALARY.roundTo) * SALARY.roundTo));
+    return (
+      <section className="screen tall">
+        {header}
+        <div className="card player">
+          <RankBadge rank={rankFromOverall(calcOverall(sel.player))} />
+          <div className="grow">
+            <strong>{playerLabel(sel.player)}</strong>
+            <div className="muted small">{sel.player.age}歳 ／ プロ{sel.player.proYears}年目 ／ {roleLabel(sel.player)} ／ 元 {teamName(gs.teams, sel.fromTeamId)}</div>
+            <div className="small">希望 {formatMoney(sel.ask.salary)} ／ {sel.ask.years}年 ／ 他球団の関心 {sel.interest}球団</div>
+          </div>
+        </div>
+
+        <div className="card">
+          <div className="muted small">年俸</div>
+          <div className="row between">
+            <button type="button" className="btn" aria-label="年俸を下げる" onClick={() => set({ salary: clampSalary(form.salary - STEP) })}>－</button>
+            <strong>{formatMoney(form.salary)}</strong>
+            <button type="button" className="btn" aria-label="年俸を上げる" onClick={() => set({ salary: clampSalary(form.salary + STEP) })}>＋</button>
+          </div>
+          <input
+            type="range" className="slider" aria-label="年俸" min={SALARY.min} max={Math.max(sel.ask.salary * 2, SALARY.min + 1000)} step={SALARY.roundTo}
+            value={form.salary} onChange={(e) => set({ salary: clampSalary(Number(e.target.value)) })}
+          />
+        </div>
+        <div className="card">
+          <div className="muted small">契約年数</div>
+          <div className="tabs">
+            {Array.from({ length: FA.maxYears }, (_, i) => i + 1).map((y) => (
+              <button key={y} type="button" aria-pressed={form.years === y} className={form.years === y ? 'active' : ''} onClick={() => set({ years: y })}>{y}年</button>
+            ))}
+          </div>
+        </div>
+        <div className="card">
+          <div className="muted small">起用の約束</div>
+          <div className="tabs">
+            <button type="button" aria-pressed={form.promise === 'none'} className={form.promise === 'none' ? 'active' : ''} onClick={() => set({ promise: 'none' })}>なし</button>
+            <button type="button" aria-pressed={form.promise === 'starter'} className={form.promise === 'starter' ? 'active' : ''} onClick={() => set({ promise: 'starter' })}>レギュラー保証</button>
+          </div>
+        </div>
+        <div className={`card interest-${interest}`} role="status">
+          <strong>{interestText(interest)}</strong>
+          <div className="muted small">今のチーム状況では、高い条件を示さないと来てくれにくいです。</div>
+        </div>
+
+        <div className="sticky-bar col">
+          {vio.length > 0 && <div className="over small" role="alert">提示できません：{vio.map((v) => VIO[v.code]).join(' ／ ')}</div>}
+          <div className="row">
+            <button type="button" className="btn grow" onClick={() => setSelId(null)}>戻る</button>
+            {sel.myOffer && (
+              <button type="button" className="btn grow" onClick={() => { setGs(withdrawFaOffer(gs, me, sel.player.id)); setSelId(null); }}>提示を取り下げる</button>
+            )}
+          </div>
+          <button type="button" className="btn primary" disabled={!trial.ok} onClick={() => { setGs(trial.state); setSelId(null); }}>
+            {sel.myOffer ? '条件を更新して提示' : 'この条件で提示'}
+          </button>
+        </div>
+      </section>
+    );
+  }
+
+  const open = (r: FaMarketRow) => {
+    const o = r.myOffer;
+    setForm(o ? { salary: o.salary, years: o.years, promise: o.promise } : { salary: r.ask.salary, years: r.ask.years, promise: 'none' });
+    setSelId(r.player.id);
+  };
+
+  return (
+    <section className="screen tall">
+      {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
+      <header>
+        <div className="muted small">{game.year}年目 オフ FA・自由契約</div>
+        <h2>FA市場</h2>
+      </header>
+      {header}
+      <p className="notice">今のチーム状況では、高い条件が必要です。気になる選手を選んで条件を出しましょう。</p>
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={view === "fa"} className={view === "fa" ? "active" : ""} onClick={() => setView("fa")}>FA選手（{rows.length}）</button>
+        <button role="tab" aria-selected={view === "pool"} className={view === "pool" ? "active" : ""} onClick={() => setView("pool")}>自由契約（{poolRows.length}）</button>
+      </div>
+      {view === "pool" && (
+        <ul className="list">
+          {poolRows.length === 0 && <li className="card muted">自由契約の選手はいません</li>}
+          {poolRows.map((e) => {
+            const ask = poolAsking(e.player);
+            return (
+              <li key={e.player.id}>
+                <button type="button" className="card cand" onClick={() => { const former = e.fromTeamId === me; setPform({ salary: former ? poolAskingDevelopment(e.player).salary : ask.salary, years: ask.years, squad: former ? "development" : "regular" }); setPmsg(null); setPoolId(e.player.id); }}>
+                  <RankBadge rank={rankFromOverall(calcOverall(e.player))} />
+                  <span className="grow">
+                    <strong>{playerLabel(e.player)}</strong>
+                    <span className="muted small block">{e.player.age}歳 ／ プロ{e.player.proYears}年目 ／ {roleLabel(e.player)} ／ 元 {teamName(gs.teams, e.fromTeamId)}</span>
+                    {statLines(getLastSeasonStats(gs, e.player.id)).map((l, i) => <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>)}
+                    <span className="small block">要求 {formatMoney(ask.salary)}／{ask.years}年</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <ul className="list" hidden={view !== "fa"}>
+        {rows.length === 0 && <li className="card muted">FA宣言した選手はいません</li>}
+        {rows.map((r) => (
+          <li key={r.player.id}>
+            <button type="button" className={`card cand${r.myOffer ? ' selected' : ''}`} onClick={() => open(r)}>
+              <RankBadge rank={rankFromOverall(calcOverall(r.player))} />
+              <span className="grow">
+                <strong>{playerLabel(r.player)}</strong>
+                <span className="muted small block">{r.player.age}歳 ／ プロ{r.player.proYears}年目 ／ {roleLabel(r.player)} ／ 元 {teamName(gs.teams, r.fromTeamId)}</span>
+                {statLines(getLastSeasonStats(gs, r.player.id)).map((l, i) => (
+                  <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>
+                ))}
+                <span className="small block">希望 {formatMoney(r.ask.salary)}／{r.ask.years}年 ／ 他球団の関心 {r.interest}</span>
+                {r.myOffer && r.myInterest && (
+                  <span className="small block"><strong>提示済み {formatMoney(r.myOffer.salary)}／{r.myOffer.years}年 {interestText(r.myInterest)}</strong></span>
+                )}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="sticky-bar wrap">
+        <button type="button" className="btn" onClick={onFront}>フロントへ</button>
+        <button type="button" className="btn" onClick={() => finish(true)}>入札せず締め切る</button>
+        <button type="button" className="btn primary" onClick={() => finish()}>交渉を締め切る</button>
+      </div>
+    </section>
+  );
+}

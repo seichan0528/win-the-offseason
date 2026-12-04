@@ -1,0 +1,41 @@
+import { generateLeague, startGame } from '../src/sim/team';
+import { runAutoDraft } from '../src/sim/draftFlow';
+import { openFaMarket } from '../src/sim/fa';
+import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease } from '../src/sim/offseasonFlow';
+import type { GameState, SeasonResult } from '../src/sim/types';
+
+/** テスト用：固定の球団（既定 team-3）を選んで開始する（開始時ドラフトは未実施の状態） */
+export function newGame(seed: string, teamId = 'team-3'): GameState {
+  return startGame(generateLeague(seed), teamId);
+}
+
+/**
+ * fn の CPU 時間（ms。user+system）。並列テスト実行中にワーカーが待たされても、実処理時間だけを測れる。
+ * 速度テスト用：壁時計では他テストとの競合で揺らぐため、CPU時間の最小値で判定する。
+ */
+export function cpuMs(fn: () => void): number {
+  // tsconfig に node 型を入れていないので最小限の型で参照する
+  type Usage = { user: number; system: number };
+  const proc = (globalThis as unknown as { process: { cpuUsage(prev?: Usage): Usage } }).process;
+  const t0 = proc.cpuUsage();
+  fn();
+  const d = proc.cpuUsage(t0);
+  return (d.user + d.system) / 1000;
+}
+
+/** 副作用のない fn を n 回実行したときの CPU 時間の最小値（ms）。並列実行時のキャッシュ競合・GC による外れ値を除く */
+export function cpuMsBest(fn: () => void, n = 5): number {
+  let best = Infinity;
+  for (let i = 0; i < n; i++) best = Math.min(best, cpuMs(fn));
+  return best;
+}
+
+/** 新しい流れ（戦力外 → ドラフト → FA＋自由契約 → 契約更改 → 次のシーズンへ）を、プレイヤー球団も含めて全自動で通す */
+export function autoOffseason(state: GameState, season?: SeasonResult): GameState {
+  const auto = { autoPlayerTeam: true };
+  const adv = advanceToRelease(state).state;
+  const rel = finishRelease(adv, auto).state;
+  const drafted = runAutoDraft(rel, season).state;
+  const opened = openFaMarket(drafted, auto);
+  return finishOffseason(finishFaPhase(opened, auto).state, auto).state;
+}

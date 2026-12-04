@@ -1,0 +1,80 @@
+import type { PlayerSeasonStats, PitcherRole, Player, Rank } from '../sim/types';
+
+export const ROLE_LABEL: Record<PitcherRole, string> = {
+  starter: '先発',
+  reliever: '中継ぎ',
+  closer: '抑え',
+};
+
+export const POSITION_LABEL: Record<string, string> = {
+  P: '投', C: '捕', '1B': '一', '2B': '二', '3B': '三', SS: '遊', LF: '左', CF: '中', RF: '右',
+};
+
+export const RANK_ORDER: readonly Rank[] = ['S', 'A', 'B', 'C', 'D', 'E', 'F', 'G'];
+
+/** 万円 -> 「12.3億円」「4,500万円」 */
+export function formatMoney(man: number): string {
+  if (Math.abs(man) >= 10000) return `${(man / 10000).toFixed(1)}億円`;
+  return `${man.toLocaleString('ja-JP')}万円`;
+}
+
+export function playerLabel(p: Player): string {
+  return `${p.name.family} ${p.name.given}`;
+}
+
+export function roleLabel(p: Player): string {
+  return p.kind === 'pitcher' ? ROLE_LABEL[p.pitcherRole] : POSITION_LABEL[p.position] ?? p.position;
+}
+
+import type { PlayerSeasonLine, SeasonReach, Team } from '../sim/types';
+
+export const REACH_LABEL: Record<SeasonReach, string> = {
+  missedPostseason: 'ポストシーズン進出ならず',
+  csFirst: 'CSファーストステージ敗退',
+  csFinal: 'CSファイナル敗退',
+  japanSeries: '日本シリーズ敗退',
+  champion: '日本一',
+};
+
+export const fmtAvg = (v: number): string => v.toFixed(3).replace(/^0/, '');
+export const fmtPct = fmtAvg;
+
+export function fmtStats(v: PlayerSeasonStats | PlayerSeasonLine | null): string {
+  if (!v) return '成績 —';
+  if (!('kind' in v)) {
+    const parts = [v.first && fmtStats(v.first), v.farm && `二軍 ${fmtStats(v.farm)}`].filter(Boolean);
+    return parts.length ? parts.join(' ／ ') : '成績 —';
+  }
+  const s = v;
+  if (s.kind === 'batter') {
+    return `${s.games}試合 打率${fmtAvg(s.avg)} ${s.hr}本 ${s.rbi}点 ${s.sb}盗`;
+  }
+  return `${s.games}登板 ${s.wins}勝${s.losses}敗 ${s.saves}S ${s.holds}H 防${s.era.toFixed(2)} ${s.ip.toFixed(1)}回`;
+}
+
+export function findPlayer(teams: readonly Team[], id: string | null): Player | undefined {
+  if (!id) return undefined;
+  for (const t of teams) {
+    const p = t.players.find((x) => x.id === id);
+    if (p) return p;
+  }
+  return undefined;
+}
+
+export function teamName(teams: readonly Team[], id: string): string {
+  return teams.find((t) => t.id === id)?.name ?? id;
+}
+
+export interface StatLine { label: string | null; text: string }
+
+/** 前年成績の表示行。一軍は1行、二軍は「二軍」ラベル付き。両方あれば1行ずつ */
+export function statLines(v: PlayerSeasonStats): StatLine[] {
+  const out: StatLine[] = [];
+  if (v.first) out.push({ label: null, text: fmtStats(v.first) });
+  if (v.farm) out.push({ label: '二軍', text: fmtStats(v.farm) });
+  return out.length ? out : [{ label: null, text: '前年成績 —' }];
+}
+
+export const ORIGIN_LABEL: Record<string, string> = {
+  highschool: '高校', university: '大学', corporate: '社会人', independent: '独立', pro: 'プロ',
+};
