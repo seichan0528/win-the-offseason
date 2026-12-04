@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CONTRACTS, ROSTER_LIMIT } from '../src/data/balance';
+import { CONTRACTS, DEVELOPMENT, ROSTER_LIMIT } from '../src/data/balance';
 import { summarizeRoster, teamBudget, validateTeam } from '../src/sim/constraints';
-import { moveToPool, offseasonPenalties, releasePenalty, releasePlayer } from '../src/sim/contracts';
+import { moveToPool, offseasonPenalties, releasePenalty, releasePlayer, releaseSlots, releaseToDevelopment } from '../src/sim/contracts';
 import { aiReleaseCandidates, advanceToRelease, finishRelease, finishRelease2 } from '../src/sim/offseasonFlow';
 import { playSeason } from '../src/sim/year';
 import { autoOffseason, newGame } from './helpers';
@@ -147,3 +147,89 @@ function autoOffseasonFrom(state: GameState, season: SeasonResult): GameState {
   const d = runAutoDraft(rel, season).state;
   return finishOffseason(finishFaPhase(openFaMarket(finishRelease2(d, auto).state, auto), auto).state, auto).state;
 }
+
+describe('戦力外の人数上限・育成再契約', () => {
+  const s0 = advanceToRelease(g0).state;
+  const mine = (s: GameState) => team(s, s.playerTeamId);
+  const regs = mine(s0).players.filter((p) => p.squad === 'regular');
+
+  it('残り枠：段階ごとに 上限 − 戦力外の人数（育成再契約を含む）。上限に達すると拒否され、段階が変わるとリセット', () => {
+    expect(releaseSlots(s0)).toEqual({ active: true, limit: CONTRACTS.releaseLimit, used: 0, remaining: CONTRACTS.releaseLimit });
+    let s = s0;
+    for (let i = 0; i < CONTRACTS.releaseLimit; i++) {
+      const r = i % 2 === 0 ? releasePlayer(s, regs[i]!.id) : releaseToDevelopment(s, regs[i]!.id);
+      expect(r.ok).toBe(true);
+      s = r.state;
+      expect(releaseSlots(s).used).toBe(i + 1);
+    }
+    expect(releaseSlots(s).remaining).toBe(0);
+    const over = releasePlayer(s, regs[CONTRACTS.releaseLimit]!.id);
+    expect(over.ok).toBe(false);
+    expect(over.reason).toBe('limit');
+    expect(over.state).toBe(s);
+    expect(releaseToDevelopment(s, regs[CONTRACTS.releaseLimit]!.id).reason).toBe('limit');
+    // 第一次を締め切るとリセット（第二次は別枠）
+    const drafted = { ...finishRelease(s, {}).state, phase: 'release2' as const };
+    expect(releaseSlots(drafted).used).toBe(0);
+    expect(releasePlayer(drafted, regs[CONTRACTS.releaseLimit]!.id).ok).toBe(true);
+  });
+  it('育成再契約：支配下枠が空き、育成枠を使う。プールを経由せず、違約金なし、モチベ低下は軽め、年俸は育成の範囲', () => {
+    const p = regs.find((x) => x.contract.yearsLeft >= 2)!;
+    const before = summarizeRoster(mine(s0).players);
+    const r = releaseToDevelopment(s0, p.id);
+    expect(r.ok).toBe(true);
+    const q = mine(r.state).players.find((x) => x.id === p.id)!;
+    expect(q.squad).toBe('development');
+    expect(q.contract.yearsLeft).toBe(CONTRACTS.devReSignYears);
+    expect(q.contract.salary).toBeGreaterThanOrEqual(DEVELOPMENT.minSalary);
+    expect(q.contract.salary).toBeLessThanOrEqual(DEVELOPMENT.maxSalary);
+    expect(q.morale).toBe(p.morale - CONTRACTS.devReSignMoralePenalty);
+    const after = summarizeRoster(mine(r.state).players);
+    expect(after.regularCount).toBe(before.regularCount - 1);
+    expect(after.developmentCount).toBe(before.developmentCount + 1);
+    expect(r.state.freeAgentPool.some((e) => e.player.id === p.id)).toBe(false);
+    expect(mine(r.state).deadMoney).toEqual(mine(s0).deadMoney);
+    expect(releaseSlots(r.state).used).toBe(1);
+    // 提示の指定
+    const custom = releaseToDevelopment(s0, p.id, { salary: 400, years: 3 });
+    expect(mine(custom.state).players.find((x) => x.id === p.id)!.contract).toEqual({ salary: 400, yearsLeft: 3 });
+  });
+  it('拒否：戦力外の段階以外、育成選手、年俸が範囲外、育成上限超過', () => {
+    const p = regs[0]!;
+    expect(releaseToDevelopment({ ...s0, phase: 'contracts' }, p.id).reason).toBe('wrong_phase');
+    expect(releaseToDevelopment(s0, 'zzz').reason).toBe('not_found');
+    expect(releaseToDevelopment(s0, p.id, { salary: 1 }).reason).toBe('bad_offer');
+    expect(releaseToDevelopment(s0, p.id, { salary: DEVELOPMENT.maxSalary + 50 }).reason).toBe('bad_offer');
+    const dev = mine(s0).players.find((x) => x.squad === 'development')!;
+    expect(releaseToDevelopment(s0, dev.id).reason).toBe('not_regular');
+    const filler = Array.from({ length: DEVELOPMENT.maxCount }, (_, i) => ({ ...dev, id: `dv${i}` }));
+    const full: GameState = { ...s0, teams: s0.teams.map((t) => (t.id === s0.playerTeamId ? { ...t, players: [...t.players, ...filler] } : t)) };
+    const r = releaseToDevelopment(full, p.id);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toBe('constraint');
+  });
+  it('AI：戦力外の代わりに、若くて潜在のある選手は育成で再契約する。人数上限も守る', () => {
+    const ai = s0.teams.find((t) => t.id !== s0.playerTeamId)!;
+    const youngs = ai.players.filter((p) => p.squad === 'regular').slice(0, 3);
+    const mk = (p: Player): Player => {
+      const w = JSON.parse(JSON.stringify(p)) as Player;
+      w.age = 21;
+      for (const k of Object.keys(w.abilities) as (keyof typeof w.abilities)[]) (w.abilities as unknown as Record<string, number>)[k] = 1;
+      for (const k of Object.keys(w.potential) as (keyof typeof w.potential)[]) (w.potential as unknown as Record<string, number>)[k] = 70;
+      w.draftYear = undefined;
+      w.contract = { salary: 500, yearsLeft: 0 };
+      w.faRights = { serviceDays: 0, acquired: false };
+      return w;
+    };
+    const ys = youngs.map(mk);
+    const st = patch(s0, ai.id, (p) => ys.find((y) => y.id === p.id) ?? p);
+    const r = finishRelease(st, {});
+    expect(r.toDevelopment.length).toBeGreaterThan(0);
+    for (const id of r.toDevelopment) {
+      expect(team(r.state, ai.id).players.find((x) => x.id === id)!.squad).toBe('development');
+      expect(r.state.freeAgentPool.some((e) => e.player.id === id)).toBe(false);
+    }
+    for (const t of r.state.teams) expect(r.released.filter((e) => e.fromTeamId === t.id).length + 0).toBeLessThanOrEqual(CONTRACTS.releaseLimit);
+    expect(r.state.releaseCount).toEqual({});
+  });
+});

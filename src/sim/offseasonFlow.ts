@@ -12,13 +12,14 @@
  * 各段階の入力 state は変更しない。
  */
 import { CONTRACTS, PLAYER_DEFAULTS } from '../data/balance';
-import { calcOverall, marketSalary } from './player';
+import { calcOverall, calcPotentialOverall, marketSalary } from './player';
 import {
   agePool,
   isRookieProtected,
   keepScore,
-  moveToPool,
   penaltyOf,
+  releasePlayer,
+  releaseToDevelopment,
   processTeamContracts,
   runAiPoolSigning,
   unresolvedContracts,
@@ -50,7 +51,7 @@ export interface AdvanceToReleaseResult {
  */
 export function advanceToRelease(state: GameState): AdvanceToReleaseResult {
   if (state.phase !== 'summary') return { state, retired: [], expiredContracts: [] };
-  if (isInitial(state)) return { state: { ...state, phase: 'release' }, retired: [], expiredContracts: [] };
+  if (isInitial(state)) return { state: { ...state, phase: 'release', releaseCount: {} }, retired: [], expiredContracts: [] };
   const rng = cloneRng(state.rng);
   const retired: Retirement[] = [];
   const expiredContracts: ExpiredContract[] = [];
@@ -72,7 +73,7 @@ export function advanceToRelease(state: GameState): AdvanceToReleaseResult {
     const deadMoney = (team.deadMoney ?? []).map((d) => ({ ...d, yearsLeft: d.yearsLeft - 1 })).filter((d) => d.yearsLeft > 0);
     return { ...team, players: kept, deadMoney };
   });
-  return { state: { ...state, teams, year: state.year + 1, rng: { s: rng.s }, phase: 'release' }, retired, expiredContracts };
+  return { state: { ...state, teams, year: state.year + 1, rng: { s: rng.s }, phase: 'release', releaseCount: {} }, retired, expiredContracts };
 }
 
 /**
@@ -135,20 +136,33 @@ export interface FinishReleaseResult {
   state: GameState;
   /** この段階で AI（autoPlayerTeam ならプレイヤー球団も）が戦力外にして自由契約プールへ入った選手 */
   released: PoolEntry[];
+  /** 戦力外にする代わりに育成選手として再契約した選手のID（若くて潜在のある選手。自由契約プールには入らない） */
+  toDevelopment: string[];
 }
 
 function aiRelease(state: GameState, stage: 'first' | 'second', opts: { autoPlayerTeam?: boolean }, next: GameState['phase']): FinishReleaseResult {
   let cur = state;
   const released: PoolEntry[] = [];
+  const toDevelopment: string[] = [];
   for (const t of state.teams) {
     if (t.id === state.playerTeamId && !opts.autoPlayerTeam) continue;
     for (const p of aiReleaseCandidates(state, t.id, stage)) {
-      const r = moveToPool(cur, t.id, p);
+      // 若くて潜在のある選手は、戦力外にする代わりに育成で再契約（プールを経由しない）
+      if (p.squad === 'regular' && p.age <= CONTRACTS.aiCut.devMaxAge && calcPotentialOverall(p) >= CONTRACTS.developmentKeepPotential) {
+        const d = releaseToDevelopment(cur, p.id);
+        if (d.ok) {
+          cur = d.state;
+          toDevelopment.push(p.id);
+          continue;
+        }
+      }
+      const r = releasePlayer(cur, p.id); // 上限（CONTRACTS.releaseLimit）に達していれば拒否される
+      if (!r.ok) continue;
       cur = r.state;
-      released.push(r.entry);
+      released.push(cur.freeAgentPool[cur.freeAgentPool.length - 1]!);
     }
   }
-  return { state: { ...cur, phase: next }, released };
+  return { state: { ...cur, phase: next, releaseCount: {} }, released, toDevelopment };
 }
 
 /**
@@ -156,7 +170,7 @@ function aiRelease(state: GameState, stage: 'first' | 'second', opts: { autoPlay
  * 実施して自由契約プールへ入れる。プレイヤー球団は autoPlayerTeam のときだけ同じ判断を適用（手動なら releasePlayer で選んだ結果のまま。0人でもよい）。
  */
 export function finishRelease(state: GameState, opts: { autoPlayerTeam?: boolean } = {}): FinishReleaseResult {
-  if (state.phase !== 'release') return { state, released: [] };
+  if (state.phase !== 'release') return { state, released: [], toDevelopment: [] };
   return aiRelease(state, 'first', opts, 'draft');
 }
 
@@ -165,7 +179,7 @@ export function finishRelease(state: GameState, opts: { autoPlayerTeam?: boolean
  * プレイヤーは第一次と同様に releasePlayer で切る（0人でもよい）。第二次で切った選手もその年の自由契約プールに入り、FA段階で獲得できる。
  */
 export function finishRelease2(state: GameState, opts: { autoPlayerTeam?: boolean } = {}): FinishReleaseResult {
-  if (state.phase !== 'release2') return { state, released: [] };
+  if (state.phase !== 'release2') return { state, released: [], toDevelopment: [] };
   return aiRelease(state, 'second', opts, 'fa');
 }
 

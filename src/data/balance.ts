@@ -439,7 +439,14 @@ export const CONTRACTS = {
    * 違約金（年俸×残り年数×releasePenaltyRatio）が maxPenalty を超える選手は切らない（高額長期契約は切りにくい）。
    * 第二次（ドラフト後）：ドラフトで支配下が rosterTarget 人を超えたら評価の低い順に（契約満了者を除く）、年俸総額が予算を超えていれば年俸の高い低評価の選手を、合計で最大 maxSecond 人。
    */
-  aiCut: { threshold: 40, minAge: 28, overpaidRatio: 1.5, maxFirst: 2, rosterTarget: 68, maxSecond: 3, maxPenalty: 4000 },
+  /**
+   * 戦力外の段階（第一次・第二次それぞれ）の1球団あたりの上限人数（プレイヤー・AI共通。戦力外＋育成再契約の合計）。
+   * 育成再契約：支配下の選手を戦力外にして育成選手として同じ球団と再契約する（プールを経由しない・違約金なし）。年数・モチベ低下は仮置き。
+   */
+  releaseLimit: 10,
+  devReSignYears: 2,
+  devReSignMoralePenalty: 5,
+  aiCut: { devMaxAge: 24, threshold: 40, minAge: 28, overpaidRatio: 1.5, maxFirst: 2, rosterTarget: 68, maxSecond: 3, maxPenalty: 4000 },
   /**
    * 契約が残っている選手を戦力外にしたときの違約金（ユーザー決定）。今季分は含めず、残り契約年数ぶんの年俸（年俸 × 残り年数 × ratio）を
    * 一括で翌シーズンの使える予算から差し引く。契約満了で切る場合は0。

@@ -175,6 +175,8 @@ export interface GameState {
    * playSeason は 'ready' から呼ぶ（強制はしない）。
    */
   phase: OffseasonPhase;
+  /** 戦力外の段階（release / release2）で、球団ごとに戦力外にした人数（育成再契約を含む。段階の切り替えで空になる） */
+  releaseCount: Record<string, number>;
   /** 開始前の球団史（year -1=2年前の日本一、0=前年の最下位）。シーズンのまとめ・負けた原因の分析で「優勝 → 主力流出 → 最下位」の流れを示す */
   preHistory: PreHistoryEntry[];
   /** オーナー評価・ゲーム進行状態 */

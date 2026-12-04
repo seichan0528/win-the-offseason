@@ -422,7 +422,7 @@ export function renewPlayer(state: GameState, playerId: string, offer: RenewOffe
 export interface ReleaseResult {
   ok: boolean;
   state: GameState;
-  reason?: 'not_found';
+  reason?: 'not_found' | 'limit';
   /** 違約金の内訳（契約が残っている選手を切ったとき total>0。翌シーズンの使える予算から一括で引かれる） */
   penalty?: ReleasePenaltyInfo;
 }
@@ -505,11 +505,77 @@ export function moveToPool(state: GameState, teamId: string, player: Player, rel
   };
 }
 
+/** 戦力外の段階（第一次・第二次）か */
+const isReleaseStage = (state: GameState): boolean => state.phase === 'release' || state.phase === 'release2';
+
+export interface ReleaseSlots {
+  /** 戦力外の段階（release / release2）か。それ以外の段階では上限なし（remaining は limit のまま） */
+  active: boolean;
+  limit: number;
+  /** この段階で戦力外にした人数（育成再契約を含む） */
+  used: number;
+  /** あと何人切れるか */
+  remaining: number;
+}
+
+/** UI 用：戦力外の段階の残り枠（あと何人切れるか）。既定はプレイヤー球団 */
+export function releaseSlots(state: GameState, teamId: string = state.playerTeamId): ReleaseSlots {
+  const limit = CONTRACTS.releaseLimit;
+  const used = isReleaseStage(state) ? (state.releaseCount[teamId] ?? 0) : 0;
+  return { active: isReleaseStage(state), limit, used, remaining: Math.max(0, limit - used) };
+}
+
+const bumpCount = (state: GameState, teamId: string): GameState =>
+  isReleaseStage(state) ? { ...state, releaseCount: { ...state.releaseCount, [teamId]: (state.releaseCount[teamId] ?? 0) + 1 } } : state;
+
+/**
+ * 戦力外にする（契約の残りに関わらず可）。自由契約プールへ入り、契約が残っていれば違約金（releasePenalty）。
+ * 戦力外の段階（release / release2）では、1球団あたり CONTRACTS.releaseLimit 人まで（育成再契約と合計）。超えると reason='limit' で拒否する。
+ */
 export function releasePlayer(state: GameState, playerId: string): ReleaseResult {
   const loc = locate(state, playerId);
   if (!loc) return { ok: false, state, reason: 'not_found' };
+  if (releaseSlots(state, loc.team.id).remaining <= 0 && isReleaseStage(state)) return { ok: false, state, reason: 'limit' };
   const r = moveToPool(state, loc.team.id, loc.player);
-  return { ok: true, state: r.state, penalty: r.penalty };
+  return { ok: true, state: bumpCount(r.state, loc.team.id), penalty: r.penalty };
+}
+
+export interface ReleaseToDevelopmentResult {
+  ok: boolean;
+  state: GameState;
+  reason?: 'not_found' | 'not_regular' | 'wrong_phase' | 'limit' | 'bad_offer' | 'constraint';
+  violations?: Violation[];
+}
+
+/**
+ * 育成再契約（NPB の「自由契約 → 育成で再契約」）：戦力外の段階（release / release2）で、支配下の選手を戦力外にして
+ * 同じ球団と育成選手として再契約する。契約の残りの有無を問わない。
+ *   ・支配下枠が空き、育成枠を使う（育成上限・予算は constraints で検証）。
+ *   ・年俸の既定は poolAskingDevelopment（育成の範囲内）、契約年数の既定は CONTRACTS.devReSignYears（仮置き）。
+ *   ・違約金なし（同一球団での契約切替で、残り年俸との差額も発生しない）。自由契約プールは経由しない（他球団に取られない）。
+ *   ・モチベーション低下は軽め（CONTRACTS.devReSignMoralePenalty）。戦力外の人数上限（releasePlayer と合計）に数える。
+ * 契約更改段階の convertToDevelopment は「契約満了者の育成切替」で、役割が異なる。
+ */
+export function releaseToDevelopment(state: GameState, playerId: string, offer?: { salary?: number; years?: number }): ReleaseToDevelopmentResult {
+  const loc = locate(state, playerId);
+  if (!loc) return { ok: false, state, reason: 'not_found' };
+  const { team, player } = loc;
+  if (!isReleaseStage(state)) return { ok: false, state, reason: 'wrong_phase' };
+  if (player.squad !== 'regular') return { ok: false, state, reason: 'not_regular' };
+  if (releaseSlots(state, team.id).remaining <= 0) return { ok: false, state, reason: 'limit' };
+  const ask = poolAskingDevelopment(player);
+  const salary = offer?.salary ?? ask.salary;
+  const years = Math.floor(offer?.years ?? CONTRACTS.devReSignYears);
+  if (years < 1 || salary < DEVELOPMENT.minSalary || salary > DEVELOPMENT.maxSalary) return { ok: false, state, reason: 'bad_offer' };
+  const next: Player = {
+    ...player,
+    squad: 'development',
+    morale: Math.max(0, player.morale - CONTRACTS.devReSignMoralePenalty),
+    contract: { salary, yearsLeft: years },
+  };
+  const violations = validateTransaction(team, { replace: [next] });
+  if (violations.length > 0) return { ok: false, state, reason: 'constraint', violations };
+  return { ok: true, state: bumpCount(replaceIn(state, team.id, next), team.id) };
 }
 
 /**

@@ -423,7 +423,7 @@ export function autoPlayerAction(d: DraftState): DraftState {
 /** ドラフト終了後の GameState（乱数状態も引き継ぐ）。未完了なら例外 */
 export function finishDraft(d: DraftState): GameState {
   if (d.phase !== 'done') throw new Error('draft is not finished');
-  return { ...d.game, phase: 'release2', rng: { s: d.rng.s } };
+  return { ...d.game, phase: 'release2', releaseCount: {}, rng: { s: d.rng.s } };
 }
 
 /** プレイヤーも含め全球団おまかせでドラフトを最後まで実施 */

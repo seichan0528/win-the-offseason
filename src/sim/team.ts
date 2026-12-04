@@ -364,6 +364,7 @@ export function startGame(league: League, teamId: string): GameState {
     lastSeasonRecords: prev.final,
     preHistory,
     phase: 'summary',
+    releaseCount: {},
     owner: initialOwnerState(),
     fa: null,
   };
