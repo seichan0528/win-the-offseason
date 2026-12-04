@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { DEVELOPMENT, RENEWAL, ROSTER_LIMIT, SALARY } from '../data/balance';
-import { summarizeRoster, type Violation } from '../sim/constraints';
+import { type Violation } from '../sim/constraints';
 import {
-  autoRenewPlayerTeam, convertToDevelopment, releasePlayer, renewalAcceptRatio, renewalDemand, renewPlayer, unresolvedContracts,
+  autoRenewPlayerTeam, convertToDevelopment, releasePenalty, releasePlayer, renewalAcceptRatio, renewalDemand, renewPlayer, unresolvedContracts,
 } from '../sim/contracts';
 import { finishOffseason } from '../sim/offseasonFlow';
 import { calcOverall, rankFromOverall } from '../sim/player';
@@ -10,6 +10,7 @@ import { getLastSeasonStats } from '../sim/season';
 import type { GameState, SeasonResult } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { formatMoney, playerLabel, roleLabel, statLines } from './format';
+import { BudgetInfo } from './BudgetInfo';
 import { RankBadge } from './RankBadge';
 
 const VIO: Record<Violation['code'], string> = {
@@ -32,18 +33,10 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
   const [confirmCut, setConfirmCut] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
-  const me = gs.playerTeamId;
-  const myTeam = gs.teams.find((t) => t.id === me)!;
-  const sum = summarizeRoster(myTeam.players);
   const list = unresolvedContracts(gs);
   const sel = list.find((p) => p.id === selId) ?? null;
 
-  const header = (
-    <div className="card">
-      <div className="row between small"><span>年俸総額 / 予算</span><strong className={sum.payroll > myTeam.budget ? 'over' : ''}>{formatMoney(sum.payroll)} / {formatMoney(myTeam.budget)}</strong></div>
-      <div className="row between small"><span>支配下</span><strong>{sum.regularCount}/{ROSTER_LIMIT}人 ／ 育成 {sum.developmentCount}人</strong></div>
-    </div>
-  );
+  const header = <BudgetInfo game={gs} />;
 
   const auto = () => {
     const fin = finishOffseason(autoRenewPlayerTeam(gs, season).state, { autoPlayerTeam: true });
@@ -137,6 +130,7 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
 
         <div className="sticky-bar col">
           {msg && <div className="over small" role="alert">{msg}</div>}
+          {confirmCut && <div className="over small" role="alert">{(releasePenalty(gs, sel.id)?.total ?? 0) > 0 ? `違約金 ${formatMoney(releasePenalty(gs, sel.id)!.total)}（翌シーズンの予算から一括控除）` : '違約金なし（契約満了）'}</div>}
           <div className="row">
             <button type="button" className="btn grow" onClick={back}>戻る</button>
             {sel.squad === 'regular' && <button type="button" className="btn grow" onClick={toDev}>育成契約へ</button>}

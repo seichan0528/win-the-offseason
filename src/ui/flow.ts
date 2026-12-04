@@ -5,7 +5,7 @@
 import { autoRenewPlayerTeam } from '../sim/contracts';
 import { finishDraft, type DraftState } from '../sim/draftFlow';
 import { openFaMarket } from '../sim/fa';
-import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease } from '../sim/offseasonFlow';
+import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease, finishRelease2 } from '../sim/offseasonFlow';
 import type { Retirement, ExpiredContract } from '../sim/offseason';
 import type { GameState, PoolEntry, SeasonResult } from '../sim/types';
 
@@ -23,9 +23,15 @@ export function enterDraft(g: GameState, auto = false): { game: GameState; relea
   return { game: r.state, released: r.released };
 }
 
-/** ドラフト → FA市場を開く */
-export function enterFa(d: DraftState): GameState {
-  return openFaMarket(finishDraft(d), {});
+/** ドラフト → 第二次戦力外 */
+export function enterRelease2(d: DraftState): GameState {
+  return finishDraft(d);
+}
+
+/** 第二次戦力外 → FA市場を開く（auto: 自球団もおまかせで戦力外を決める） */
+export function enterFa(g: GameState, auto = false): { game: GameState; released: PoolEntry[] } {
+  const r = finishRelease2(g, { autoPlayerTeam: auto });
+  return { game: openFaMarket(r.state, {}), released: r.released };
 }
 
 /** FA・自由契約 → 契約更改（auto: 自球団の入札・契約更改もおまかせ） */

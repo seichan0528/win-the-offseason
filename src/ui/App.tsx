@@ -8,7 +8,7 @@ import { ContractScreen } from './ContractScreen';
 import { DraftScreen } from './DraftScreen';
 import { EndingScreen } from './EndingScreen';
 import { FaScreen } from './FaScreen';
-import { enterDraft, enterFa, enterRelease } from './flow';
+import { enterDraft, enterFa, enterRelease2, enterRelease } from './flow';
 import { HomeScreen } from './HomeScreen';
 import { ReleaseScreen } from './ReleaseScreen';
 import { newSeed } from './seed';
@@ -88,11 +88,27 @@ function App() {
               start={d}
               onSync={(draft) => patch({ draft })}
               onFront={goHome}
-              onFinish={(done) => advance({ game: enterFa(done), note: null })}
+              onFinish={(done) => advance({ game: enterRelease2(done), note: null })}
             />
           </>
         );
       }
+      case 'release2':
+        return (
+          <>
+            {note}
+            <ReleaseScreen
+              key={`rel2${g.year}`}
+              game={g}
+              stage="second"
+              retired={[]}
+              expired={[]}
+              onSync={(game) => patch({ game })}
+              onFront={goHome}
+              onFinish={(game, auto) => advance({ game: enterFa(game, auto).game, note: null })}
+            />
+          </>
+        );
       case 'fa':
         return (
           <FaScreen

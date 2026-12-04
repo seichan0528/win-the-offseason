@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ROSTER_LIMIT } from '../data/balance';
-import { summarizeRoster, type Violation } from '../sim/constraints';
+import { type Violation } from '../sim/constraints';
 import {
   advanceDraft, checkSigning, pendingAction, submitBid, submitPick, type DraftState,
 } from '../sim/draftFlow';
 import { calcOverall, calcPotentialOverall, rankFromOverall } from '../sim/player';
 import type { GameState, Player, Rank } from '../sim/types';
 import { ORIGIN_LABEL, formatMoney, playerLabel, roleLabel, teamName } from './format';
+import { BudgetInfo } from './BudgetInfo';
 import { RankBadge } from './RankBadge';
 
 /** 潜在のぼかし。選手IDから決まる固定のずれ（±3）を加え、±5の幅で表示する（真値は出さない） */
@@ -61,8 +62,6 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   const me = d.game.playerTeamId;
   const pend = pendingAction(d);
   const cand = useMemo(() => new Map(d.candidates.map((c) => [c.id, c] as const)), [d.candidates]);
-  const myTeam = d.game.teams.find((t) => t.id === me)!;
-  const sum = summarizeRoster(myTeam.players);
   const squad = pend.kind === 'pick' ? pend.phase : 'regular';
   const nameOf = (id: string) => { const c = cand.get(id); return c ? playerLabel(c) : id; };
   const teamOf = (id: string) => teamName(d.game.teams, id);
@@ -181,10 +180,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         <div className="muted small">{game.year}年目 オフ ドラフト会議</div>
         <h2>{title}</h2>
       </header>
-      <div className="card">
-        <div className="row between small"><span>支配下</span><strong>{sum.regularCount}/{ROSTER_LIMIT}人 ／ 育成 {sum.developmentCount}人</strong></div>
-        <div className="row between small"><span>年俸総額 / 予算</span><strong>{formatMoney(sum.payroll)} / {formatMoney(myTeam.budget)}</strong></div>
-      </div>
+      <BudgetInfo game={d.game} />
 
       <div className="tabs" role="tablist">
         {([['all', '全て'], ['pitcher', '投手'], ['batter', '野手']] as [Tab, string][]).map(([k, l]) => (

@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ROSTER_LIMIT } from '../data/balance';
-import { summarizeRoster } from '../sim/constraints';
-import { releasePlayer } from '../sim/contracts';
+import { releasePenalty, releasePlayer } from '../sim/contracts';
 import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
 import type { GameState } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { formatMoney, playerLabel, roleLabel, statLines } from './format';
+import { BudgetInfo } from './BudgetInfo';
 import { RankBadge } from './RankBadge';
+
+const penaltyText = (total: number) => (total > 0 ? `違約金 ${formatMoney(total)}（翌シーズンの予算から一括で引かれます）` : '違約金なし（契約満了）');
 
 interface Props {
   game: GameState;
@@ -33,7 +34,6 @@ export function ReleaseScreen({ game, stage = 'first', retired = [], expired = [
 
   const me = gs.playerTeamId;
   const team = gs.teams.find((t) => t.id === me)!;
-  const sum = summarizeRoster(team.players);
   const expiredSet = new Set(expired.map((e) => e.playerId));
   const myRetired = retired.filter((r) => r.teamId === me);
   const rows = useMemo(
@@ -50,7 +50,7 @@ export function ReleaseScreen({ game, stage = 'first', retired = [], expired = [
     if (!r.ok) return;
     setGs(r.state);
     setConfirmId(null);
-    setFlash({ title: '戦力外通告', lines: [`${playerLabel(p)}（${p.age}歳）は自由契約になりました`], tone: 'lose' });
+    setFlash({ title: '戦力外通告', lines: [`${playerLabel(p)}（${p.age}歳）は自由契約になりました`, r.penalty && r.penalty.total > 0 ? `違約金 ${formatMoney(r.penalty.total)}` : '違約金なし'], tone: 'lose' });
   };
 
   return (
@@ -60,10 +60,7 @@ export function ReleaseScreen({ game, stage = 'first', retired = [], expired = [
         <div className="muted small">{gs.year}年目 オフ</div>
         <h2>{second ? '第二次戦力外' : '戦力外の選択'}</h2>
       </header>
-      <div className="card">
-        <div className="row between small"><span>年俸総額 / 予算</span><strong className={sum.payroll > team.budget ? 'over' : ''}>{formatMoney(sum.payroll)} / {formatMoney(team.budget)}</strong></div>
-        <div className="row between small"><span>支配下</span><strong>{sum.regularCount}/{ROSTER_LIMIT}人 ／ 育成 {sum.developmentCount}人</strong></div>
-      </div>
+      <BudgetInfo game={gs} />
       {myRetired.length > 0 && (
         <div className="card">
           <strong>引退（{myRetired.length}人）</strong>
@@ -88,10 +85,13 @@ export function ReleaseScreen({ game, stage = 'first', retired = [], expired = [
               <div className="muted small">年俸 {formatMoney(p.contract.salary)} ／ 残り{p.contract.yearsLeft}年</div>
               {statLines(getLastSeasonStats(gs, p.id)).map((l, i) => <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>)}
               {confirmId === p.id ? (
+                <>
+                <div className="small over">{penaltyText(releasePenalty(gs, p.id)?.total ?? 0)}</div>
                 <div className="row">
                   <button type="button" className="btn grow danger-btn" onClick={() => cut(p.id)}>本当に戦力外（取り消し不可）</button>
                   <button type="button" className="btn" onClick={() => setConfirmId(null)}>やめる</button>
                 </div>
+                </>
               ) : (
                 <button type="button" className="btn" onClick={() => setConfirmId(p.id)}>戦力外にする</button>
               )}

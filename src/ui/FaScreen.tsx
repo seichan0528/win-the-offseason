@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { FA, ROSTER_LIMIT, SALARY } from '../data/balance';
-import { summarizeRoster, type Violation } from '../sim/constraints';
+import { type Violation } from '../sim/constraints';
 import {
   faOfferInterest, openFaMarket, listFaMarket, submitFaOffer, withdrawFaOffer,
   type FaInterest, type FaMarketRow,
@@ -12,6 +12,7 @@ import { getLastSeasonStats } from '../sim/season';
 import type { PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { formatMoney, playerLabel, roleLabel, statLines, teamName } from './format';
+import { BudgetInfo } from './BudgetInfo';
 import { RankBadge } from './RankBadge';
 
 const INTEREST_LABEL: Record<FaInterest, string> = { high: '脈あり：高', medium: '脈あり：中', low: '脈あり：低' };
@@ -41,18 +42,15 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
 
   const me = gs.playerTeamId;
   const rows = useMemo(() => listFaMarket(gs), [gs]);
-  const myTeam = gs.teams.find((t) => t.id === me)!;
-  const sum = summarizeRoster(myTeam.players);
   const offered = rows.filter((r) => r.myOffer);
   const offeredTotal = offered.reduce((s, r) => s + (r.myOffer?.salary ?? 0), 0);
   const sel = rows.find((r) => r.player.id === selId) ?? null;
 
   const header = (
-    <div className="card">
-      <div className="row between small"><span>年俸総額 / 予算</span><strong>{formatMoney(sum.payroll)} / {formatMoney(myTeam.budget)}</strong></div>
-      <div className="row between small"><span>支配下</span><strong>{sum.regularCount}/{ROSTER_LIMIT}人 ／ 育成 {sum.developmentCount}人</strong></div>
-      {offered.length > 0 && <div className="row between small"><span>提示中 {offered.length}人</span><strong>合計 {formatMoney(offeredTotal)}</strong></div>}
-    </div>
+    <BudgetInfo
+      game={gs}
+      extra={offered.length > 0 && <div className="row between small"><span>提示中 {offered.length}人</span><strong>合計 {formatMoney(offeredTotal)}</strong></div>}
+    />
   );
 
   if (outcomes) {

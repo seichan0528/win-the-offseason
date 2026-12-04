@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { calcOverall, playerRank } from '../sim/player';
-import { summarizeRoster } from '../sim/constraints';
+import { summarizeRoster, teamBudget } from '../sim/constraints';
 import { getLastSeasonStats } from '../sim/season';
 import { formerStarsOf } from '../sim/team';
 import { offseasonReady } from '../sim/year';
@@ -44,7 +44,8 @@ function sortValue(game: GameState, p: Player, k: SortKey): number | null {
 export function HomeScreen({ game, onPlay, onStep, onQuit }: { game: GameState; onPlay: () => void; onStep: () => void; onQuit: () => void }) {
   const team = game.teams.find((t) => t.id === game.playerTeamId)!;
   const sum = useMemo(() => summarizeRoster(team.players), [team]);
-  const over = sum.payroll - team.budget;
+  const budget = teamBudget(team);
+  const over = sum.payroll - budget;
   const [tab, setTab] = useState<'pitcher' | 'batter'>('pitcher');
   const [sortKey, setSortKey] = useState<SortKey>('overall');
   const options = SORTS.filter((s) => !s.stat || s.stat === tab);
@@ -84,7 +85,8 @@ export function HomeScreen({ game, onPlay, onStep, onQuit }: { game: GameState; 
       </div>
 
       <div className={`card budget${over > 0 ? ' danger' : ''}`}>
-        <div className="row between"><span>予算</span><strong>{formatMoney(team.budget)}</strong></div>
+        <div className="row between"><span>使える予算</span><strong>{formatMoney(budget)}</strong></div>
+        {budget !== team.budget && <div className="muted small">予算 {formatMoney(team.budget)} − 違約金 {formatMoney(team.budget - budget)}</div>}
         <div className="row between"><span>年俸総額</span><strong>{formatMoney(sum.payroll)}</strong></div>
         {over > 0 ? (
           <div className="over" role="alert">⚠ 予算を {formatMoney(over)} 超過しています</div>
