@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoRenewPlayerTeam, offseasonPenalties, releasePenalty, releasePlayer, renewPlayer, renewalDemand, unresolvedContracts } from '../src/sim/contracts';
+import { releaseSlots, releaseToDevelopment, autoRenewPlayerTeam, offseasonPenalties, releasePenalty, releasePlayer, renewPlayer, renewalDemand, unresolvedContracts } from '../src/sim/contracts';
 import { advanceDraft, pendingAction, startDraft, submitBid, submitPick, type DraftState } from '../src/sim/draftFlow';
 import { listFaMarket } from '../src/sim/fa';
 import { offseasonReady, playSeason } from '../src/sim/year';
@@ -97,5 +97,22 @@ describe('UI遷移（開始 → 1年目 → 2年目オフ → 2年目）', () =>
     expect(offseasonPenalties(r.state).newTotal).toBe(info.total);
     g = enterFa(enterRelease2(advanceDraft(startDraft(enterDraft(r.state).game), { autoPlayer: true }))).game;
     expect(g.phase).toBe('fa');
+  });
+  it('育成再契約：支配下から育成へ（違約金なし）。上限に達すると limit', () => {
+    let g = enterRelease(newGame('uiflow4')).game;
+    const me = () => g.teams.find((x) => x.id === g.playerTeamId)!;
+    const before = me().players.filter((p) => p.squad === 'regular').length;
+    expect(releaseSlots(g).remaining).toBe(releaseSlots(g).limit);
+    const target = me().players.find((p) => p.squad === 'regular')!;
+    const r = releaseToDevelopment(g, target.id);
+    expect(r.ok).toBe(true);
+    g = r.state;
+    expect(me().players.find((p) => p.id === target.id)!.squad).toBe('development');
+    expect(me().players.filter((p) => p.squad === 'regular').length).toBe(before - 1);
+    expect(offseasonPenalties(g).newTotal).toBe(0);
+    expect(releaseSlots(g).used).toBe(1);
+    const e = enterDraft(g);
+    expect(Array.isArray(e.toDevelopment)).toBe(true);
+    expect(e.game.phase).toBe('draft');
   });
 });

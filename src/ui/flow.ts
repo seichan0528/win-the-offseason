@@ -18,9 +18,9 @@ export function enterRelease(g: GameState): { game: GameState } & ReleaseEntry {
 }
 
 /** 戦力外 → ドラフト（auto: 自球団もおまかせで戦力外を決める） */
-export function enterDraft(g: GameState, auto = false): { game: GameState; released: PoolEntry[] } {
+export function enterDraft(g: GameState, auto = false): { game: GameState; released: PoolEntry[]; toDevelopment: string[] } {
   const r = finishRelease(g, { autoPlayerTeam: auto });
-  return { game: r.state, released: r.released };
+  return { game: r.state, released: r.released, toDevelopment: r.toDevelopment };
 }
 
 /** ドラフト → 第二次戦力外 */

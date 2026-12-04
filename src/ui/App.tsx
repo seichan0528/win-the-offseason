@@ -72,7 +72,7 @@ function App() {
               onFront={goHome}
               onFinish={(game, auto) => {
                 const e = enterDraft(game, auto);
-                advance({ game: e.game, note: `他球団の戦力外 ${e.released.filter((x) => x.fromTeamId !== game.playerTeamId).length}人が自由契約になりました。` });
+                advance({ game: e.game, note: `他球団の戦力外 ${e.released.filter((x) => x.fromTeamId !== game.playerTeamId).length}人が自由契約に、${e.toDevelopment.length}人が育成再契約になりました。` });
               }}
             />
           </>
