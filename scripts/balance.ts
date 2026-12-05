@@ -56,6 +56,8 @@ interface Stats {
   rivalStr: number[];
   payroll: number[];
   budget: number[];
+  aiPayRatio: number[];
+  aiPayroll: number[];
 }
 
 function runOne(d: Difficulty, strat: StrategyId, i: number, st: Stats): void {
@@ -86,6 +88,10 @@ function runOne(d: Difficulty, strat: StrategyId, i: number, st: Stats): void {
       st.rivalStr[y - 1]! += others.reduce((a, b) => a + b, 0) / others.length;
       st.payroll[y - 1]! += mine.players.reduce((a, p) => a + p.contract.salary, 0);
       st.budget[y - 1]! += mine.budget;
+      const ai = s.teams.filter((t) => t.id !== s.playerTeamId);
+      const pr = ai.map((t) => t.players.reduce((a, p) => a + p.contract.salary, 0));
+      st.aiPayroll[y - 1]! += pr.reduce((a, b) => a + b, 0) / ai.length;
+      st.aiPayRatio[y - 1]! += pr.reduce((a, v, k) => a + v / ai[k]!.budget, 0) / ai.length;
     }
     if (r.evaluation.achieved) st.achieved[y - 1]!++;
     if (r.evaluation.rank === 1) pennant = true;
@@ -147,6 +153,8 @@ for (const d of diffs) {
       rivalStr: new Array<number>(YEARS).fill(0),
       payroll: new Array<number>(YEARS).fill(0),
       budget: new Array<number>(YEARS).fill(0),
+      aiPayRatio: new Array<number>(YEARS).fill(0),
+      aiPayroll: new Array<number>(YEARS).fill(0),
     };
     for (let i = 0; i < n; i++) runOne(d, strat, i, st);
     if (!quiet) {
@@ -171,6 +179,7 @@ for (const d of diffs) {
       console.log(`  初日本一の年別分布(%): ${ch.map((v) => ((v / n) * 100).toFixed(1)).join(' ')}`);
       console.log(`  Aクラス初到達の年別分布(%)（最後=未到達）: ${st.aFirst.map((v) => ((v / n) * 100).toFixed(1)).join(' ')}　平均到達年: ${avg(st.aFirst.slice(0, YEARS).flatMap((v, k) => new Array<number>(v).fill(k + 1)))}`);
       void cum;
+      console.log(`  他球団の年俸総額(億): ${per(st.aiPayroll, 10000)}　対予算比: ${per(st.aiPayRatio, 1, 2)}`);
       console.log(`  各年の解任数: ${st.fireAt.join(' ')}\n`);
     }
     table.push(

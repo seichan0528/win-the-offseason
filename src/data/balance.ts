@@ -584,7 +584,7 @@ export const CONTRACTS = {
   /** プール選手を獲得する最低評価値 */
   poolSignMinScore: 48,
   /** AI球団が1オフに獲得する人数の上限 */
-  aiPoolSignMax: 1,
+  aiPoolSignMax: 3,
   /** 評価値への補正：不足ポジション・役割の補強ボーナス */
   poolNeedBonus: 4,
   /** プールに残れるオフ数（これを超えたら引退扱い） */
@@ -850,7 +850,7 @@ export const FA = {
   },
   /** AI球団の入札 */
   ai: {
-    maxBids: 3,
+    maxBids: 4,
     offerFactorMin: 0.9,
     offerFactorMax: 1.15,
     /** 入札する最低の評価値（keepScore） */
