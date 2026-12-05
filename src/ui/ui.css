@@ -107,23 +107,19 @@ input[type=text], .field input:not([type=radio]), select {
 .dept-top { border-color: #1565c0; background: rgba(21,101,192,.12); } .dept-top .dept-tier, .dept-top .dept-rank { color: #1565c0; }
 .dept-low { border-color: var(--danger); background: var(--danger-bg); } .dept-low .dept-tier, .dept-low .dept-rank { color: var(--danger); }
 @media (prefers-color-scheme: dark) { .dept-top .dept-tier, .dept-top .dept-rank { color: #7fb0ff; } .dept-top { border-color: #6ea0ff; } }
-.cand-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
-.cand-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cand-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: stretch; }
 .cand-head { font-weight: 700; font-size: .9rem; text-align: center; }
-.card.cand-sq { display: flex; flex-direction: column; gap: 3px; align-items: stretch; aspect-ratio: 1 / 1; overflow: hidden;
-  padding: 6px; min-height: 0; font-size: .7rem; cursor: pointer; }
+.card.cand-sq { display: flex; flex-direction: column; gap: 3px; align-items: stretch; padding: 6px; min-height: 0; min-width: 0; font-size: .7rem; cursor: pointer; }
 .card.cand-sq.ng { opacity: .6; }
 .sq-top { gap: 4px; align-items: center; }
 .sq-name { font-size: .78rem; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
 .sq-meta { font-size: .68rem; }
 .card.cand-sq .scout { font-size: .66rem; }
 .card.cand-sq .scout { line-height: 1.25; }
-.card.cand-sq .scout { max-height: 5em; overflow: hidden; }
 .card.cand-sq .rank-small { width: 24px; height: 24px; font-size: .75rem; }
 .team-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .card.team-sq { aspect-ratio: 1 / 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
   gap: 4px; padding: 4px; min-height: 0; cursor: pointer; font-size: .8rem; overflow: hidden; }
 .card.team-sq .team-city { font-size: .75rem; color: var(--muted); }
 .card.team-sq .team-nick { font-size: .95rem; font-weight: 800; overflow-wrap: anywhere; }
-.sel-panel { max-height: 28vh; overflow-y: auto; }
 .card.cand-sq.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent); }

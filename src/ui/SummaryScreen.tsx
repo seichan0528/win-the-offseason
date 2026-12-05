@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { analyzeSeason } from '../sim/analysis';
 import type { GameState, SeasonResult } from '../sim/types';
-import { formatMoney } from './format';
 
 const DEPT_SHORT: Record<string, string> = { batting: '打撃', power: '長打', rotation: '先発', bullpen: '救援', defense: '守備', strength: '総合戦力' };
 
@@ -20,13 +19,8 @@ export function SummaryScreen({ game, season, onNext, onFront }: { game: GameSta
 
       {intro && a.story && <div className="banner lose story">{a.story}</div>}
 
-      {intro && <div className="notice"><strong>最初のオフで戦力を一気に作り変えよう</strong><br />FA・自由契約・ドラフトで即戦力を狙えます。予算にも補強の余地があります。</div>}
-
       <div className="card">
         <div className="row between"><span>{intro ? '前年の成績' : '今季の成績'}</span><strong>{a.rank}位 ／ {a.wins}勝{a.losses}敗</strong></div>
-        {intro && (
-          <div className="muted small">予算 {formatMoney(me.budget)} ／ ここから日本一を目指します。まずは戦力を整えましょう。</div>
-        )}
       </div>
 
       <div className="card">

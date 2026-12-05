@@ -74,7 +74,6 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   }, [d.remaining, cand, sort]);
   const total = cols.pitchers.length + cols.batters.length;
 
-  const selP = sel && d.remaining.includes(sel) ? (cand.get(sel) as Player) : null;
   const violations = (id: string): Violation[] => (pend.kind === 'done' ? [] : checkSigning(d, me, id, squad));
   const selVio = sel && d.remaining.includes(sel) ? violations(sel) : [];
   const selOk = !!sel && d.remaining.includes(sel) && selVio.length === 0;
@@ -177,7 +176,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
     : pend.kind === 'pick' && pend.phase === 'development' ? `${nameOf(sel)} を育成で指名` : `${nameOf(sel)} を指名`;
 
   return (
-    <section className="screen taller">
+    <section className="screen tall">
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
         <div className="muted small">{game.year}年目 オフ ドラフト会議</div>
@@ -195,41 +194,35 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
       </label>
 
       <div className="cand-grid">
-        {([["投手", cols.pitchers], ["野手", cols.batters]] as [string, Player[]][]).map(([title, list]) => (
-          <div key={title} className="cand-col">
-            <div className="cand-head">{title}（{list.length}）</div>
-            {list.map((p) => {
-              const ng = violations(p.id).length > 0;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`card cand-sq${vetClass(p)}${p.id === sel ? " selected" : ""}${ng ? " ng" : ""}`}
-                  aria-pressed={p.id === sel}
-                  onClick={() => setSel(p.id)}
-                >
-                  <span className="row sq-top">
-                    <RankBadge rank={rankFromOverall(calcOverall(p))} small />
-                    <strong className="sq-name">{playerLabel(p)}</strong>
-                  </span>
-                  <span className="muted sq-meta">{ORIGIN_LABEL[p.origin]} ／ {p.age}歳 ／ {roleLabel(p)}</span>
-                  <ScoutLine p={p} />
-                  {ng && <span className="over sq-meta">指名不可</span>}
-                </button>
-              );
-            })}
-          </div>
-        ))}
+        <div className="cand-head">投手（{cols.pitchers.length}）</div>
+        <div className="cand-head">野手（{cols.batters.length}）</div>
+        {Array.from({ length: Math.max(cols.pitchers.length, cols.batters.length) }, (_, i) => [cols.pitchers[i], cols.batters[i]] as const).flatMap(([x, y], i) =>
+          [x, y].map((p, k) => {
+            if (!p) return <div key={`e${i}-${k}`} />;
+            const ng = violations(p.id).length > 0;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                className={`card cand-sq${vetClass(p)}${p.id === sel ? " selected" : ""}${ng ? " ng" : ""}`}
+                aria-pressed={p.id === sel}
+                onClick={() => setSel(p.id)}
+              >
+                <span className="row sq-top">
+                  <RankBadge rank={rankFromOverall(calcOverall(p))} small />
+                  <strong className="sq-name">{playerLabel(p)}</strong>
+                </span>
+                <span className="muted sq-meta">{ORIGIN_LABEL[p.origin]} ／ {p.age}歳 ／ {roleLabel(p)}</span>
+                <ScoutLine p={p} />
+                {ng && <span className="over sq-meta">指名不可</span>}
+              </button>
+            );
+          }),
+        )}
       </div>
 
       <div className="sticky-bar col">
         {sel && selVio.length > 0 && <div className="over small" role="alert">指名できません：{reasonText(selVio)}</div>}
-        {selP && (
-          <div className="card sel-panel small">
-            <strong>{playerLabel(selP)}</strong>（{ORIGIN_LABEL[selP.origin]}／{selP.age}歳／{roleLabel(selP)}）
-            <ScoutLine p={selP} />
-          </div>
-        )}
         <div className="row">
           <button type="button" className="btn" onClick={onFront}>フロントへ</button>
           <button type="button" className="btn grow" onClick={auto}>おまかせ指名</button>
