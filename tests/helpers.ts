@@ -38,3 +38,25 @@ export function autoOffseason(state: GameState, season?: SeasonResult): GameStat
   const opened = openFaMarket(finishRelease(drafted, auto).state, auto);
   return finishOffseason(finishFaPhase(opened, auto).state, auto).state;
 }
+
+/**
+ * マシンの混み具合の目安（1以上）。固定の計算（3千万回の加算。空いているマシンで約30ms）の CPU 時間との比。
+ * 他のプロセスが CPU を使っていて全体が遅いとき、速度テストの上限をその分だけ緩めるために使う（空いていれば1）。
+ */
+let slowdownCache: number | undefined;
+export function machineSlowdown(): number {
+  if (slowdownCache !== undefined) return slowdownCache;
+  let best = Infinity;
+  for (let k = 0; k < 3; k++) {
+    best = Math.min(
+      best,
+      cpuMs(() => {
+        let x = 0;
+        for (let i = 0; i < 3e7; i++) x += i;
+        if (x < 0) throw new Error('unreachable');
+      }),
+    );
+  }
+  slowdownCache = Math.min(10, Math.max(1, best / 30));
+  return slowdownCache;
+}

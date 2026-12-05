@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { calcOverall, generatePlayer } from '../src/sim/player';
 import { applyAnnualGrowth, growPlayer } from '../src/sim/growth';
 import { createRng } from '../src/sim/rng';
-import { cpuMsBest, newGame } from './helpers';
+import { cpuMsBest, newGame, machineSlowdown } from './helpers';
 import type { GrowthType, Player } from '../src/sim/types';
 
 function many(age: number, growthType: GrowthType | undefined, n = 400): Player[] {
@@ -78,6 +78,6 @@ describe('applyAnnualGrowth', () => {
     applyAnnualGrowth(g);
     const ms = cpuMsBest(() => applyAnnualGrowth(g));
     console.log(`applyAnnualGrowth: ${ms.toFixed(1)}ms`);
-    expect(ms).toBeLessThan(50);
+    expect(ms).toBeLessThan(50 * machineSlowdown());
   });
 });

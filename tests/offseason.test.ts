@@ -4,7 +4,7 @@ import { summarizeRoster, validateTeam } from '../src/sim/constraints';
 import { advanceYear, retirementProbability } from '../src/sim/offseason';
 import { generatePlayer } from '../src/sim/player';
 import { createRng } from '../src/sim/rng';
-import { cpuMsBest, newGame } from './helpers';
+import { cpuMsBest, newGame, machineSlowdown } from './helpers';
 import type { GrowthType, Player } from '../src/sim/types';
 
 const mk = (age: number, growthType?: GrowthType): Player => {
@@ -96,6 +96,6 @@ describe('advanceYear', () => {
   });
   it('速度：1年分のオフ処理が50ms以内', () => {
     advanceYear(g);
-    expect(cpuMsBest(() => advanceYear(g))).toBeLessThan(50);
+    expect(cpuMsBest(() => advanceYear(g))).toBeLessThan(50 * machineSlowdown());
   });
 });

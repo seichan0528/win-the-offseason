@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DRAFT } from '../src/data/balance';
+import { DRAFT, SCOUTING, STARTING } from '../src/data/balance';
+import { SCOUT_QUOTES } from '../src/data/scouting';
+import { scoutingReport } from '../src/sim/scouting';
 import { allocateCounts, generateDraftCandidates } from '../src/sim/draft';
 import { calcOverall, calcPotentialOverall } from '../src/sim/player';
 import { createRng } from '../src/sim/rng';
@@ -61,5 +63,52 @@ describe('ドラフト候補の階層（SS/S/A/B/C）', () => {
   });
   it('SS は1年目から一軍トップクラスの現在能力（ほとんどの球団の主力より上）', () => {
     for (const p of tier('SS')) expect(calcOverall(p)).toBeGreaterThanOrEqual(68);
+  });
+});
+
+describe('ドラフト候補の分布（1ドラフト約100人）と寸評の一致', () => {
+  const many = (opts: Parameters<typeof generateDraftCandidates>[2], n: number) =>
+    Array.from({ length: n }, (_, i) => generateDraftCandidates(createRng(`dist${i}`), 1, opts).candidates);
+  const count = (ds: ReturnType<typeof many>, f: (o: number) => boolean) => ds.reduce((s, d) => s + d.filter((p) => f(calcOverall(p))).length, 0) / ds.length;
+
+  it('現在総合力：ランクS〜Aが5〜7人、ランクBが約20人。全員がランクD（45）以上。開始時は即戦力がさらに多い', () => {
+    const normal = many({}, 120);
+    const sa = count(normal, (o) => o >= 75);
+    const b = count(normal, (o) => o >= 65 && o < 75);
+    expect(sa).toBeGreaterThanOrEqual(5);
+    expect(sa).toBeLessThanOrEqual(7.5);
+    expect(b).toBeGreaterThan(16);
+    expect(b).toBeLessThan(24);
+    for (const d of normal) for (const p of d) expect(calcOverall(p)).toBeGreaterThanOrEqual(DRAFT.minOverall);
+    const start = many({ tierBoost: STARTING.draftBoost }, 120);
+    expect(count(start, (o) => o >= 75)).toBeGreaterThan(sa + 2);
+    for (const d of start) for (const p of d) expect(calcOverall(p)).toBeGreaterThanOrEqual(DRAFT.minOverall);
+  });
+  it('寸評は将来の伸びと約60%一致する（伸びしろ大→「数年後が楽しみ」系、小→「完成度」「即戦力」系）。残りは見誤り', () => {
+    const grow = new Set(SCOUT_QUOTES.growing.map((x) => `「${x}」`));
+    let big = 0;
+    let bigOk = 0;
+    let small = 0;
+    let smallOk = 0;
+    for (const d of many({}, 60)) {
+      for (const p of d) {
+        const gap = calcPotentialOverall(p) - calcOverall(p);
+        const truth = gap >= SCOUTING.bigGap || (p.growthType === 'late' && gap >= SCOUTING.smallGap + 2) ? 'big' : gap <= SCOUTING.smallGap && p.growthType !== 'late' ? 'small' : 'mid';
+        const g = grow.has(scoutingReport(p).quote);
+        if (truth === 'big') {
+          big++;
+          if (g) bigOk++;
+        } else if (truth === 'small') {
+          small++;
+          if (!g) smallOk++;
+        }
+      }
+    }
+    expect(big).toBeGreaterThan(300);
+    expect(small).toBeGreaterThan(300);
+    expect(bigOk / big).toBeGreaterThan(0.52);
+    expect(bigOk / big).toBeLessThan(0.68);
+    expect(smallOk / small).toBeGreaterThan(0.52);
+    expect(smallOk / small).toBeLessThan(0.68);
   });
 });

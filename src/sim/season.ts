@@ -1,7 +1,9 @@
-import { FA_RIGHTS, LEAGUE, SEASON, STATS } from '../data/balance';
+import { ABSENCE, FA_RIGHTS, LEAGUE, SEASON, STATS } from '../data/balance';
+import { INJURY_PARTS } from '../data/injuries';
 import { calcOverall } from './player';
-import { nextFloat, nextNormal, shuffle, type RngState } from './rng';
+import { nextFloat, nextInt, nextNormal, shuffle, type RngState } from './rng';
 import type {
+  Absence,
   Batter,
   BatterPosition,
   BattingLine,
@@ -173,7 +175,7 @@ function standings(teams: readonly Team[], wins: readonly number[], losses: read
 const r1 = (v: number): number => Math.round(v * 10) / 10;
 const round = Math.round;
 
-function batterLine(rng: RngState, b: Batter, starter: boolean): BattingLine {
+export function batterLine(rng: RngState, b: Batter, starter: boolean): BattingLine {
   const c = STATS.batter;
   const a = b.abilities;
   const games = starter
@@ -222,7 +224,7 @@ function pitcherEra(rng: RngState, p: Pitcher): number {
   return clamp(c.eraBase - (base - 50) * c.eraPerAbility + nextNormal(rng, 0, c.eraNoiseSd), c.eraMin, c.eraMax);
 }
 
-function pitcherLine(rng: RngState, p: Pitcher, role: 'starter' | 'reliever' | 'closer', teamPct: number, teamWins: number): PitchingLine {
+export function pitcherLine(rng: RngState, p: Pitcher, role: 'starter' | 'reliever' | 'closer', teamPct: number, teamWins: number): PitchingLine {
   const c = STATS.pitcher;
   const era = pitcherEra(rng, p);
   if (role === 'starter') {
@@ -317,12 +319,12 @@ export function simulateSeason(teams: readonly Team[], year: number, rng: RngSta
   while (monthly.length < SEASON.months) monthly.push(standings(teams, wins, losses));
   const final = monthly[monthly.length - 1] as StandingRow[];
 
-  const { batting, pitching, farmBatting, farmPitching } = generateTeamStats(teams, final.map((r) => r.pct), wins, rng);
+  const { batting, pitching, farmBatting, farmPitching, absences } = generateTeamStats(teams, final.map((r) => r.pct), wins, rng);
 
   const strength: Record<string, number> = {};
   teams.forEach((t, i) => (strength[t.id] = strengths[i] as number));
   const awards = { east: buildAwards(teams, final, batting, pitching, 'east'), west: buildAwards(teams, final, batting, pitching, 'west') };
-  return { year, monthly, final, batting, pitching, farmBatting, farmPitching, awards, strength };
+  return { year, monthly, final, batting, pitching, farmBatting, farmPitching, absences, awards, strength };
 }
 
 /** 一軍に登録された選手の登録日数を加算（FA権の取得判定も更新）。入力は変更しない */
@@ -356,11 +358,13 @@ export function generateTeamStats(
   pitching: Record<string, PitchingLine>;
   farmBatting: Record<string, BattingLine>;
   farmPitching: Record<string, PitchingLine>;
+  absences: Record<string, Absence>;
 } {
   const batting: Record<string, BattingLine> = {};
   const pitching: Record<string, PitchingLine> = {};
   const farmBatting: Record<string, BattingLine> = {};
   const farmPitching: Record<string, PitchingLine> = {};
+  const absences: Record<string, Absence> = {};
   teams.forEach((t, i) => {
     const ft = selectFirstTeam(t);
     const pct = pcts[i] as number;
@@ -373,6 +377,19 @@ export function generateTeamStats(
     // 二軍成績：一軍の出場がない／少ない選手（育成を含む）。総合力ベース＋ランダムで、一軍用の生成値を縮小する
     const f = STATS.farm;
     for (const p of t.players) {
+      // 一軍に入らない選手の一部は前年の出場なし（故障・育成で出場機会なし）：二軍成績も付けず、理由を残す
+      if (!(p.id in batting) && !(p.id in pitching)) {
+        const u = nextFloat(rng);
+        if (u < ABSENCE.injuryRate) {
+          const part = INJURY_PARTS[nextInt(rng, 0, INJURY_PARTS.length - 1)] as string;
+          absences[p.id] = { kind: 'injury', part, label: `${part}のけが` };
+          continue;
+        }
+        if (p.squad === 'development' && u < ABSENCE.injuryRate + ABSENCE.developmentNoPlayRate) {
+          absences[p.id] = { kind: 'development_noplay', label: '出場機会なし（育成）' };
+          continue;
+        }
+      }
       if (p.kind === 'batter') {
         if ((batting[p.id]?.ab ?? 0) < f.minAb) farmBatting[p.id] = scaleBatting(batterLine(rng, p, true), f.batterRatio);
       } else if ((pitching[p.id]?.ip ?? 0) < f.minIp) {
@@ -380,7 +397,7 @@ export function generateTeamStats(
       }
     }
   });
-  return { batting, pitching, farmBatting, farmPitching };
+  return { batting, pitching, farmBatting, farmPitching, absences };
 }
 
 /**

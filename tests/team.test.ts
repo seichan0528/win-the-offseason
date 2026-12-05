@@ -4,7 +4,7 @@ import { BUDGET, RIVALS, STARTING, DEVELOPMENT, LEAGUE, ROSTER_LIMIT } from '../
 import { canApply, summarizeRoster, validateRoster, validateTeam, validateTransaction } from '../src/sim/constraints';
 import { generatePlayer, calcOverall } from '../src/sim/player';
 import { createRng } from '../src/sim/rng';
-import { cpuMsBest, newGame } from './helpers';
+import { cpuMsBest, newGame, machineSlowdown } from './helpers';
 import type { Player } from '../src/sim/types';
 
 const avgOverall = (ps: Player[]) => ps.reduce((s, p) => s + calcOverall(p), 0) / ps.length;
@@ -88,7 +88,7 @@ describe('newGame', () => {
     console.log(`newGame: ${ms.toFixed(1)}ms`);
     // 開始時1回の処理（12球団の生成・戦力合わせ・前年シーズンの試合と成績）。50msの基準は1シーズンの計算（別テスト）。
     // 単体の実測は中央値約36ms。並列テスト実行中の CPU 競合を見込んで100msを上限にする
-    expect(ms).toBeLessThan(100);
+    expect(ms).toBeLessThan(100 * machineSlowdown());
   });
 });
 

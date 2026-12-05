@@ -70,8 +70,13 @@ export function autoSignPlayerTeam(state: GameState): GameState {
     const room = teamBudget(team) - payrollOf(team) - pendingSalary;
     type Cand = { kind: 'pool' | 'fa'; player: Player; cost: number; score: number; delta: number };
     let best: Cand | null = null;
+    // 一軍の最低ライン（これより低い選手は戦力値を上げない）：野手は先発野手、投手は先発・救援の最低の総合力
+    const ft = selectFirstTeam({ ...team, players: hyp });
+    const minBat = Math.min(...ft.lineup.map(calcOverall));
+    const minPit = Math.min(...[...ft.rotation, ...ft.bullpen].map(calcOverall));
     const consider = (kind: Cand['kind'], player: Player, cost: number): void => {
       if (skip.has(player.id) || cost > room) return;
+      if (calcOverall(player) <= (player.kind === 'batter' ? minBat : minPit)) return;
       const delta = teamStrength({ ...team, players: [...hyp, { ...player, squad: 'regular' }] }) - base;
       if (delta < cfg.minGain) return;
       const score = (delta * 10000) / (cost + 2000);

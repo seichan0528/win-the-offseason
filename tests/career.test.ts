@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest';
+import { ABSENCE, CAREER } from '../src/data/balance';
+import { INJURY_PARTS } from '../src/data/injuries';
+import { absenceReason, applySeasonCareerHighs, careerHigh, seasonScore } from '../src/sim/career';
+import { calcOverall } from '../src/sim/player';
+import { playSeason } from '../src/sim/year';
+import { newGame } from './helpers';
+import type { BattingLine, GameState } from '../src/sim/types';
+
+const g = newGame('career');
+const all = (s: GameState) => s.teams.flatMap((t) => t.players);
+
+describe('前年に出場がなかった理由（absenceReason）', () => {
+  it('成績のある選手には付かない。出場なしの選手には故障（部位つき）か育成の出場機会なしの理由が付く。決定的', () => {
+    let injuries = 0;
+    let noPlay = 0;
+    let withStats = 0;
+    for (const p of all(g)) {
+      const s = g.lastSeasonStats;
+      const has = p.id in s.batting || p.id in s.pitching || p.id in s.farmBatting || p.id in s.farmPitching;
+      const r = absenceReason(g, p.id);
+      if (has) {
+        withStats++;
+        expect(r).toBeNull();
+      } else {
+        expect(r).not.toBeNull();
+        if (r!.kind === 'injury') {
+          injuries++;
+          expect(INJURY_PARTS.some((part) => r!.label === `${part}のけが`)).toBe(true);
+          expect(r!.part).toBeDefined();
+        } else if (r!.kind === 'development_noplay') {
+          noPlay++;
+          expect(p.squad).toBe('development');
+        }
+      }
+    }
+    expect(withStats).toBeGreaterThan(500);
+    expect(injuries).toBeGreaterThan(0);
+    expect(noPlay).toBeGreaterThan(0);
+    // 一軍の選手（成績のある選手）には付けない：故障は一軍に入らない選手の一部だけ
+    expect(injuries / all(g).length).toBeLessThan(ABSENCE.injuryRate * 2);
+    expect(absenceReason(g, 'zzz')).toBeNull();
+  });
+  it('新人（今回のドラフトで入団）は「新人（入団前）」', () => {
+    const base = playSeason(g).state;
+    const rookie = { ...all(base)[0]!, id: 'newbie', draftYear: base.year + 1 };
+    const st: GameState = { ...base, year: base.year + 1, teams: base.teams.map((t, i) => (i === 0 ? { ...t, players: [...t.players, rookie] } : t)) };
+    expect(absenceReason(st, 'newbie')).toEqual({ kind: 'rookie', label: '新人（入団前）' });
+  });
+  it('シーズン後も同様（成績がない選手に理由が付く）。再現性がある', () => {
+    const y = playSeason(g);
+    const s = y.state.lastSeasonStats;
+    for (const p of all(y.state)) {
+      const has = p.id in s.batting || p.id in s.pitching || p.id in s.farmBatting || p.id in s.farmPitching;
+      if (!has && p.draftYear !== y.state.year) expect(absenceReason(y.state, p.id)).not.toBeNull();
+    }
+    expect(playSeason(g).season.absences).toEqual(y.season.absences);
+  });
+});
+
+describe('自由契約プールの選手の出場なし', () => {
+  it('開始時の自由契約プールの即戦力には前年成績がある（出場あり）', () => {
+    expect(g.freeAgentPool.length).toBeGreaterThan(0);
+    for (const e of g.freeAgentPool) {
+      const s = g.lastSeasonStats;
+      expect(e.player.id in s.batting || e.player.id in s.pitching).toBe(true);
+      expect(absenceReason(g, e.player.id)).toBeNull();
+    }
+  });
+  it('ランクS・Aの選手で、プールにいて出場なしなら、必ず「けが」（部位つき・決定的）。Bより下は理由なしにはならない（その他）', () => {
+    const star = all(g).find((p) => calcOverall(p) >= 75)!;
+    const low = all(g).find((p) => calcOverall(p) < 60 && p.squad === 'regular')!;
+    const mk = (p: typeof star, id: string) => ({ ...p, id });
+    const st: GameState = {
+      ...g,
+      freeAgentPool: [
+        { player: mk(star, 'poolStar'), fromTeamId: 'team-1', releasedYear: 0, offseasons: 0, score: 60 },
+        { player: mk(low, 'poolLow'), fromTeamId: 'team-1', releasedYear: 0, offseasons: 0, score: 40 },
+      ],
+    };
+    const a = absenceReason(st, 'poolStar')!;
+    expect(a.kind).toBe('injury');
+    expect(INJURY_PARTS.some((part) => a.label === `${part}のけが`)).toBe(true);
+    expect(absenceReason(st, 'poolStar')).toEqual(a);
+    expect(absenceReason(st, 'poolLow')?.kind).not.toBe('injury'); // B 以下はプールだけでは故障にならない（従来どおり）
+  });
+});
+
+describe('キャリアハイ', () => {
+  it('開始時、プロ2年目以上の一軍級の支配下には過去のベストシーズンがある（決定的）。それ以外は null', () => {
+    let n = 0;
+    for (const p of all(g)) {
+      const c = careerHigh(g, p.id);
+      const eligible = p.squad === 'regular' && p.proYears >= 2 && calcOverall(p) >= CAREER.minOverall;
+      if (eligible) {
+        expect(c).not.toBeNull();
+        n++;
+        expect(c!.kind).toBe(p.kind);
+        expect(c!.year).toBeLessThanOrEqual(0);
+        expect(c!.year).toBeGreaterThan(-CAREER.maxSeasons);
+        expect(Object.is(c!.year, -0)).toBe(false);
+        if (c!.kind === 'batter') {
+          const b = c!.line as BattingLine;
+          expect(b.avg).toBeGreaterThan(0.1);
+          expect(b.avg).toBeLessThan(0.45);
+          expect(b.ab).toBeGreaterThanOrEqual(CAREER.minAb);
+        }
+      } else if (c) {
+        // 対象外の選手がキャリアハイを持つのは、前年（year=0）の一軍成績がある場合だけ
+        expect(c.year).toBe(0);
+        expect(p.id in g.lastSeasonStats.batting || p.id in g.lastSeasonStats.pitching).toBe(true);
+      }
+    }
+    expect(n).toBeGreaterThan(300);
+    expect(careerHigh(g, 'zzz')).toBeNull();
+    expect(newGame('career').teams).toEqual(g.teams); // 再現性
+  });
+  it('能力の高い選手ほどキャリアハイの評価が高い（現実味のある範囲）', () => {
+    const sc = (p: ReturnType<typeof all>[number]) => (p.careerHigh ? seasonScore(p.careerHigh.kind, p.careerHigh.line) : null);
+    const batters = all(g).filter((p) => p.kind === 'batter' && p.careerHigh);
+    const top = batters.filter((p) => calcOverall(p) >= 70).map(sc).filter((x): x is number => x !== null && isFinite(x));
+    const low = batters.filter((p) => calcOverall(p) < 55).map(sc).filter((x): x is number => x !== null && isFinite(x));
+    expect(top.length).toBeGreaterThan(5);
+    expect(low.length).toBeGreaterThan(5);
+    expect(top.reduce((a, b) => a + b, 0) / top.length).toBeGreaterThan(low.reduce((a, b) => a + b, 0) / low.length);
+  });
+  it('シーズン終了時に、今季の成績がキャリアハイを上回れば更新される。下回れば更新されない', () => {
+    const p = all(g).find((x) => x.kind === 'batter' && x.careerHigh)!;
+    const better: BattingLine = { games: 143, ab: 550, hits: 220, hr: 60, rbi: 160, sb: 40, avg: 0.4 };
+    const worse: BattingLine = { games: 60, ab: 160, hits: 30, hr: 0, rbi: 5, sb: 0, avg: 0.19 };
+    const up = applySeasonCareerHighs(g.teams, { [p.id]: better }, {}, 1);
+    expect(up.flatMap((t) => t.players).find((x) => x.id === p.id)!.careerHigh).toEqual({ year: 1, kind: 'batter', line: better });
+    const same = applySeasonCareerHighs(g.teams, { [p.id]: worse }, {}, 1);
+    expect(same.flatMap((t) => t.players).find((x) => x.id === p.id)!.careerHigh).toEqual(p.careerHigh);
+    // 打数が少ないシーズンは対象外
+    const few = applySeasonCareerHighs(g.teams, { [p.id]: { ...better, ab: 20 } }, {}, 1);
+    expect(few.flatMap((t) => t.players).find((x) => x.id === p.id)!.careerHigh).toEqual(p.careerHigh);
+  });
+  it('playSeason で更新され、一軍成績を残した選手は1年目以降のキャリアハイを持つ', () => {
+    const y = playSeason(g);
+    const star = all(y.state).find((p) => p.kind === 'batter' && (y.season.batting[p.id]?.ab ?? 0) >= CAREER.minAb)!;
+    const c = careerHigh(y.state, star.id)!;
+    expect(c).not.toBeNull();
+    expect(seasonScore('batter', c.line)).toBeGreaterThanOrEqual(seasonScore('batter', y.season.batting[star.id]!));
+  });
+});

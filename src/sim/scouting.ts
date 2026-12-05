@@ -73,14 +73,21 @@ export function scoutingReport(p: Player): ScoutingReport {
   const second = top.slice(1).find((k) => k !== best && (seen[k] as number) >= SCOUTING.positiveMin);
   if (second && traits.length < 3) traits.push(pickOf(rng, SCOUT_POSITIVE[second as keyof typeof SCOUT_POSITIVE]));
 
-  // 評価コメント
+  // 評価コメント：将来の伸び（潜在−現在の差、成長型）と quoteAccuracy の確率で一致する。残りは見誤り（逆の方向のコメント）
+  const gap = calcPotentialOverall(p) - calcOverall(p);
+  const truth: 'big' | 'small' | 'mid' =
+    gap >= SCOUTING.bigGap || (p.growthType === 'late' && gap >= SCOUTING.smallGap + 2) ? 'big' : gap <= SCOUTING.smallGap && p.growthType !== 'late' ? 'small' : 'mid';
+  const ready = seenCurrent >= SCOUTING.immediateMin ? SCOUT_QUOTES.immediate : SCOUT_QUOTES.polished;
   let list: readonly string[];
-  if (seenCurrent >= SCOUTING.immediateMin) list = SCOUT_QUOTES.immediate;
-  else if (seenPotential - seenCurrent >= SCOUTING.growingGap || p.growthType === 'late') list = SCOUT_QUOTES.growing;
-  else if (seenCurrent >= SCOUTING.polishedMin || (p.growthType === 'early' && seenCurrent >= SCOUTING.polishedMin - 8)) list = SCOUT_QUOTES.polished;
-  else if (p.personality === 'balanced' || p.personality === 'loyal' || p.personality === 'ambitious' || p.personality === 'money') {
-    list = nextInt(rng, 0, 2) === 0 ? SCOUT_QUOTES[p.personality] : SCOUT_QUOTES.fallback;
-  } else list = SCOUT_QUOTES.fallback;
+  if (truth === 'mid') {
+    if (seenCurrent >= SCOUTING.immediateMin) list = SCOUT_QUOTES.immediate;
+    else if (p.personality === 'balanced' || p.personality === 'loyal' || p.personality === 'ambitious' || p.personality === 'money') {
+      list = nextInt(rng, 0, 2) === 0 ? SCOUT_QUOTES[p.personality] : SCOUT_QUOTES.fallback;
+    } else list = SCOUT_QUOTES.fallback;
+  } else {
+    const right = nextFloat(rng) < SCOUTING.quoteAccuracy;
+    list = (truth === 'big') === right ? SCOUT_QUOTES.growing : ready;
+  }
   const quote = `「${pickOf(rng, list)}」`;
   // 覚醒の素質を「確実」には示さない：素質持ちに低確率で、素質なしにもごく稀に、匂わせの一言が混ざる
   const hint = p.hiddenCeiling !== undefined ? AWAKENING.hint.withTalent : AWAKENING.hint.without;

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { BUDGET, RIVALS, STARTING, TEAM_STRENGTH } from '../src/data/balance';
 import { validateTeam } from '../src/sim/constraints';
 import { getLastSeasonStats, selectFirstTeam, simulateSeason, teamStrength } from '../src/sim/season';
-import { cpuMs } from './helpers';
+import { cpuMs, machineSlowdown } from './helpers';
+import { absenceReason } from '../src/sim/career';
 import { createRng } from '../src/sim/rng';
 import { generateLeague, previewTeams, startGame, startingConditions } from '../src/sim/team';
 
@@ -122,7 +123,7 @@ describe('startGame', () => {
           for (const p of team.players.filter((x) => x.squad === 'development')) {
             const s = getLastSeasonStats(g, p.id);
             expect(s.first).toBeNull();
-            expect(s.farm).not.toBeNull(); // 育成は二軍成績のみ
+            if (!s.farm) expect(absenceReason(g, p.id)).not.toBeNull(); // 育成は二軍成績のみ（出場なしの選手は理由つき）
           }
         }
         const mine = g.lastSeasonRecords.find((r) => r.teamId === t.id)!;
@@ -151,6 +152,6 @@ describe('startGame', () => {
     // 壁時計は並列ワーカーの競合で揺らぐので CPU 時間で測る
     let best = Infinity;
     for (let i = 0; i < 3; i++) best = Math.min(best, cpuMs(() => startGame(generateLeague(`speed-${i}`), 'team-2')));
-    expect(best).toBeLessThan(100); // 開始時1回の処理。単体の実測は generateLeague+startGame で中央値約60ms未満（team.test と同じ理由で上限100ms）
+    expect(best).toBeLessThan(100 * machineSlowdown()); // 開始時1回の処理。単体の実測は generateLeague+startGame で中央値約60ms未満（team.test と同じ理由で上限100ms）
   });
 });

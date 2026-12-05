@@ -88,6 +88,8 @@ interface PlayerBase {
   yearsWithTeam: number;
   /** プロ何年目（ドラフト入団1年目のシーズンが1。advanceYear で+1。移籍・自由契約でも継続。yearsWithTeam とは別） */
   proYears: number;
+  /** キャリアハイ（過去のシーズンの一軍成績のベスト。career.ts）。未設定は記録なし */
+  careerHigh?: CareerHigh;
   /** ドラフト候補の真の階層（SS/S/A/B/C）。スカウト未実装のため UI ではぼかして表示する。候補以外は undefined */
   draftTier?: DraftTier;
   /** ドラフト入団した年度（state.year）。新人保護の判定用。開始時の選手・移籍者は undefined */
@@ -257,6 +259,8 @@ export interface SeasonResult {
   /** 二軍成績（一軍出場がない／少ない選手。育成を含む）。表彰・FA登録日数・オーナー評価には使わない */
   farmBatting: Record<string, BattingLine>;
   farmPitching: Record<string, PitchingLine>;
+  /** 出場がなかった選手の理由（SeasonStats.absences と同じ） */
+  absences: Record<string, Absence>;
   awards: Record<LeagueId, LeagueAwards>;
   /** チームの戦力値（teamId → 戦力） */
   strength: Record<string, number>;
@@ -298,6 +302,24 @@ export interface PoolEntry {
 }
 
 /** 年度別の個人成績（playerId → 成績）。一軍出場なし（育成・二軍）の選手はキーがない */
+/** キャリアハイ（過去のシーズンの一軍成績のベスト） */
+export interface CareerHigh {
+  /** そのシーズンの年度（開始前の過去は 0 以下） */
+  year: number;
+  kind: 'batter' | 'pitcher';
+  /** 打者は BattingLine、投手は PitchingLine */
+  line: BattingLine | PitchingLine;
+}
+
+/** 出場しなかった理由 */
+export interface Absence {
+  kind: 'injury' | 'development_noplay';
+  /** 表示用（例：右肘のけが / 出場機会なし（育成）） */
+  label: string;
+  /** 故障の部位（injury のとき） */
+  part?: string;
+}
+
 export interface SeasonStats {
   /** シーズン年度。開始前（成績なし）は 0 */
   year: number;
@@ -306,6 +328,8 @@ export interface SeasonStats {
   /** 二軍成績（SeasonResult.farmBatting / farmPitching と同じ） */
   farmBatting: Record<string, BattingLine>;
   farmPitching: Record<string, PitchingLine>;
+  /** 前年に出場がなかった選手の理由（一軍・二軍とも成績がない選手のうち、故障・育成で出場機会なし）。新人（入団前）は含まない（absenceReason が補う） */
+  absences?: Record<string, Absence>;
   /** 各リーグの MVP の選手ID（契約更改の査定用。開始時は省略） */
   mvp?: string[];
 }

@@ -1,5 +1,5 @@
 import { AWAKENING, DRAFT } from '../data/balance';
-import { generatePlayer } from './player';
+import { calcOverall, generatePlayer } from './player';
 import { nextFloat, nextInt, pickWeighted, shuffle, type RngState } from './rng';
 import type { AgeOrigin, DraftTier, GrowthType, Player } from './types';
 
@@ -36,6 +36,17 @@ export interface DraftCandidates {
   nextPlayerId: number;
 }
 
+/** 全候補の現在総合力は最低でもランクD（45）：下回る候補は能力を引き上げる（潜在は能力を下回らないようにする） */
+function floorCandidate(p: Player): Player {
+  let cur = p;
+  for (let i = 0; i < 40 && calcOverall(cur) < DRAFT.minOverall; i++) {
+    const abilities = Object.fromEntries(Object.entries(cur.abilities).map(([k, v]) => [k, Math.min(100, (v as number) + 1)]));
+    const potential = Object.fromEntries(Object.entries(cur.potential).map(([k, v]) => [k, Math.max(v as number, abilities[k] as number)]));
+    cur = { ...cur, abilities, potential } as unknown as Player;
+  }
+  return cur;
+}
+
 /**
  * ドラフト候補を生成（指名・抽選・スカウトは含まない）。並びはシャッフル済み。
  * 候補ごとに階層（SS/S/A/B/C。DRAFT.tiers の weight で抽選）を決め、階層ごとの潜在・現在能力のレンジ、出身区分、成長型で生成する。
@@ -57,7 +68,7 @@ export function generateDraftCandidates(
     const growthType = pickWeighted(rng, (Object.keys(cfg.growth) as GrowthType[]).map((k) => ({ value: k, weight: cfg.growth[k] })));
     const talent = nextFloat(rng) < AWAKENING.prob[tier];
     const hidden = talent ? nextInt(rng, AWAKENING.ceiling[0], AWAKENING.ceiling[1]) : undefined;
-    const gen = (
+    const gen = floorCandidate(
       generatePlayer(rng, {
         id: `p${id++}`,
         origin,

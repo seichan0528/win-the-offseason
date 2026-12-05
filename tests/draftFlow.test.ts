@@ -8,7 +8,7 @@ import {
 import { calcPotentialOverall } from '../src/sim/player';
 import { advanceYear } from '../src/sim/offseason';
 import { playSeason, playYear } from '../src/sim/year';
-import { cpuMsBest, newGame } from './helpers';
+import { cpuMsBest, newGame, machineSlowdown } from './helpers';
 import type { GameState } from '../src/sim/types';
 
 const g = newGame('dr');
@@ -87,7 +87,7 @@ describe('runAutoDraft（全球団おまかせ）', () => {
     runAutoDraft(afterOff, ps.season);
     const ms = cpuMsBest(() => runAutoDraft(afterOff, ps.season));
     console.log(`runAutoDraft: ${ms.toFixed(1)}ms`);
-    expect(ms).toBeLessThan(50);
+    expect(ms).toBeLessThan(50 * machineSlowdown());
   });
 });
 

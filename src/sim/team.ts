@@ -17,8 +17,9 @@ import { initialOwnerState } from './owner';
 import { calcOverall, generatePlayer } from './player';
 import { chance, createRng, nextFloat, nextInt, nextNormal, shuffle, type RngState } from './rng';
 import { summarizeRoster } from './constraints';
+import { applySeasonCareerHighs, generateStartingCareerHighs } from './career';
 import { keepScore } from './contracts';
-import { selectFirstTeam, simulateSeason, teamStrength } from './season';
+import { batterLine, pitcherLine, selectFirstTeam, simulateSeason, teamStrength } from './season';
 import type { BatterPosition, GameState, PreHistoryEntry, LeagueId, PitcherRole, Player, PoolEntry, SeasonResult, Team } from './types';
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -438,6 +439,12 @@ export function startGame(league: League, teamId: string): GameState {
   const slump = STARTING.playerSlump;
   const batting = { ...prev.batting };
   const pitching = { ...prev.pitching };
+  // 開始時の自由契約プールの即戦力には、前年の成績（一軍）を生成する（いい選手が出場なしで自由契約、は不自然なため）
+  for (const e of startingPool) {
+    const p = e.player;
+    if (p.kind === 'batter') batting[p.id] = batterLine(rng, p, true);
+    else pitching[p.id] = pitcherLine(rng, p, p.pitcherRole === 'closer' ? 'closer' : p.pitcherRole === 'starter' ? 'starter' : 'reliever', 0.5, 71);
+  }
   for (const p of teamsWithEx.find((t) => t.id === teamId)!.players) {
     const o = calcOverall(p);
     if (p.squad !== 'regular' || o < slump.minOverall || o >= slump.maxOverall) continue;
@@ -454,12 +461,13 @@ export function startGame(league: League, teamId: string): GameState {
   return {
     seed: league.seed,
     year: 1,
-    teams: teamsWithEx,
+    // 開始時のプロ在籍選手の過去のベストシーズン（キャリアハイ）。前年の成績がそれを上回っていれば前年（year=0）が更新する
+    teams: applySeasonCareerHighs(generateStartingCareerHighs(rng, teamsWithEx), batting, pitching, 0),
     playerTeamId: teamId,
     rng: { s: league.rng.s },
     nextPlayerId: ids.next,
     freeAgentPool: startingPool,
-    lastSeasonStats: { year: 0, batting, pitching, farmBatting: prev.farmBatting, farmPitching: prev.farmPitching },
+    lastSeasonStats: { year: 0, batting, pitching, farmBatting: prev.farmBatting, farmPitching: prev.farmPitching, absences: prev.absences },
     lastSeasonRecords: prev.final,
     preHistory,
     phase: 'summary',

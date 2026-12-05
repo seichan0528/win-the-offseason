@@ -313,17 +313,20 @@ export const ROSTER_COMPOSITION = {
 /** ドラフト候補 */
 export const DRAFT = {
   candidateCount: 100,
+  /** 候補の現在総合力の下限（ランクD） */
+  minOverall: 45,
   /**
    * 候補の階層（候補ごとに weight で抽選）。potential / current は総合力の一様なレンジ（候補の「見込み」と入団時の現在能力）。
-   * SS：数年に1人（1ドラフトあたり約0.25人）の即戦力エース級。S：1年目から一軍戦力。A：数年で一軍定着の可能性。
-   * B：素材型（現在は低いが伸びしろ大・晩成寄り）。C：育成レベル。origin は出身区分の比率、growth は成長型の比率。
+   * SS：数年に1人（1ドラフトあたり約0.25人）の即戦力エース級。S：1年目から一軍戦力（ランクS〜A）。A：ランクBの有望株。
+   * B：素材型（ランクC。伸びしろ大・晩成寄り）。C：育成向け（ランクD。伸びしろは小さめ）。全候補の現在総合力は最低でもランクD（45）。
+   * 1ドラフト（約100人）あたり、ランクS〜Aが5〜7人、ランクBが約20人。origin は出身区分の比率、growth は成長型の比率。
    */
   tiers: {
-    SS: { weight: 0.25, potential: [92, 99], current: [78, 86], origin: { highschool: 10, university: 50, corporate: 30, independent: 10 }, growth: { early: 50, normal: 50, late: 0 } },
-    S: { weight: 5, potential: [78, 90], current: [60, 72], origin: { highschool: 15, university: 40, corporate: 35, independent: 10 }, growth: { early: 40, normal: 50, late: 10 } },
-    A: { weight: 20, potential: [68, 80], current: [45, 58], origin: { highschool: 30, university: 35, corporate: 20, independent: 15 }, growth: { early: 25, normal: 50, late: 25 } },
-    B: { weight: 28, potential: [62, 80], current: [30, 45], origin: { highschool: 60, university: 15, corporate: 10, independent: 15 }, growth: { early: 10, normal: 40, late: 50 } },
-    C: { weight: 46.75, potential: [35, 58], current: [25, 40], origin: { highschool: 35, university: 20, corporate: 15, independent: 30 }, growth: { early: 25, normal: 50, late: 25 } },
+    SS: { weight: 0.25, potential: [92, 99], current: [80, 88], origin: { highschool: 10, university: 50, corporate: 30, independent: 10 }, growth: { early: 50, normal: 50, late: 0 } },
+    S: { weight: 5, potential: [84, 94], current: [75, 83], origin: { highschool: 15, university: 40, corporate: 35, independent: 10 }, growth: { early: 40, normal: 50, late: 10 } },
+    A: { weight: 20, potential: [72, 86], current: [65, 74], origin: { highschool: 30, university: 35, corporate: 20, independent: 15 }, growth: { early: 25, normal: 50, late: 25 } },
+    B: { weight: 27, potential: [68, 86], current: [55, 64], origin: { highschool: 60, university: 15, corporate: 10, independent: 15 }, growth: { early: 10, normal: 40, late: 50 } },
+    C: { weight: 46.25, potential: [52, 64], current: [47, 56], origin: { highschool: 35, university: 20, corporate: 15, independent: 30 }, growth: { early: 25, normal: 50, late: 25 } },
   } as Record<DraftTier, { weight: number; potential: readonly [number, number]; current: readonly [number, number]; origin: Record<'highschool' | 'university' | 'corporate' | 'independent', number>; growth: Record<GrowthType, number> }>,
   /** 出身区分の比率（合計100にしておくと件数がそのまま人数になる） */
   originWeights: { highschool: 35, university: 30, corporate: 20, independent: 15 },
@@ -339,9 +342,13 @@ export const SCOUTING = {
   /** 高校生で現在と潜在の差がこれ以上なら「線が細い」 */
   rawGap: 22,
   /** コメント：即戦力（見立ての現在総合）/ 完成度 / 伸びしろ（潜在 − 現在） */
-  immediateMin: 60,
-  polishedMin: 48,
+  immediateMin: 70,
+  polishedMin: 58,
   growingGap: 24,
+  /** 寸評と将来の伸びの一致：潜在−現在の差が bigGap 以上（または晩成で差が大きめ）なら「伸びしろ大」、smallGap 以下（早熟・標準）なら「伸びしろ小」。寸評はその方向に quoteAccuracy の確率で一致し、残りは外れる（スカウトの見誤り）。差が中間の選手は性格などのコメント */
+  bigGap: 18,
+  smallGap: 10,
+  quoteAccuracy: 0.62,
 } as const;
 
 /** 成長処理 */
@@ -549,6 +556,30 @@ export const AUTO_MANAGER = {
   renew: { veteranYears: 6, veteranMinOverall: 48, fallbackFactors: [0.85, 0.7, 0.55] as readonly number[] },
   /** ドラフト：見える情報だけ（現在の総合力＋若さ＋不足ポジション）で即戦力寄りに選ぶ。指名する最低評価（支配下／育成）と若さの加点 */
   draft: { minRegular: 44, minDev: 30, youthAge: 21, youthBonus: 2 },
+} as const;
+
+/**
+ * 前年の出場なしの理由（故障・育成で出場機会なし）。仮置き。故障の概念を本格的に入れるのではなく、「一軍に入らない選手のうち一部が前年は出場なし」として理由を付けるだけ。
+ * 一軍の選手には付けない（成績を持つ選手に理由は付かない）。
+ */
+export const ABSENCE = {
+  /** 一軍に入らない選手が前年を故障で全休した確率 */
+  injuryRate: 0.03,
+  /** 一軍に入らない育成選手が前年に出場機会がなかった確率 */
+  developmentNoPlayRate: 0.12,
+  /** 自由契約プールの選手で、総合力がこれ以上（ランクS・A）の出場なしは、必ず「けが」（部位つき）が理由 */
+  poolStarOverall: 75,
+} as const;
+
+/** キャリアハイ（過去のベストシーズン）。開始時のプロ在籍選手の生成と、評価の最低出場。仮置き */
+export const CAREER = {
+  /** 開始時にキャリアハイを生成する選手の総合力の下限（一軍級） */
+  minOverall: 50,
+  /** 過去のシーズンを何年ぶんまで生成するか */
+  maxSeasons: 8,
+  /** ベストシーズンの対象とする最低の打数・投球回（出場が少ないシーズンは対象外） */
+  minAb: 150,
+  minIp: 30,
 } as const;
 
 /** 契約更改・戦力外・自由契約プール（AI球団の判断。仮置き） */
