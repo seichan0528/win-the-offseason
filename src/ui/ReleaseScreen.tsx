@@ -132,7 +132,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
               <strong>{playerLabel(p)}</strong>
               {(expiredSet.has(p.id) || p.contract.yearsLeft === 0) && <span className="tag">契約満了</span>}
               <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目{careerLabel(p) ? ` ／ ${careerLabel(p)}` : ''} ／ {roleLabel(p)} ／ {p.squad === 'regular' ? '支配下' : '育成'}</div>
-              <div className="muted small">年俸 {formatMoney(p.contract.salary)} ／ 残り{p.contract.yearsLeft}年{penalty.total > 0 ? ` ／ 切ると違約金 ${formatMoney(penalty.total)}` : " ／ 違約金なし"}</div>
+              <div className="muted small">年俸 {formatMoney(p.contract.salary)} ／ 残り{p.contract.yearsLeft}年{penalty.total > 0 ? ` ／ 違約金 ${formatMoney(penalty.total)}` : " ／ 違約金なし"}</div>
               {playerLines(gs, p.id).map((l, i) => <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>)}
               {selected.has(p.id) && <div className="small"><strong>✓ 選択中（タップで解除）</strong></div>}
             </div>
