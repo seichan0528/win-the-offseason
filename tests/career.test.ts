@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { ABSENCE, CAREER } from '../src/data/balance';
 import { INJURY_PARTS } from '../src/data/injuries';
 import { moveManyToPool } from '../src/sim/contracts';
-import { absenceReason, applySeasonCareerHighs, careerHigh, seasonScore } from '../src/sim/career';
+import { openFaMarket } from '../src/sim/fa';
+import { findPlayerAnywhere, absenceReason, applySeasonCareerHighs, careerHigh, seasonScore } from '../src/sim/career';
 import { calcOverall } from '../src/sim/player';
 import { playSeason } from '../src/sim/year';
 import { newGame } from './helpers';
@@ -119,6 +120,44 @@ describe('自由契約プールの選手の出場なし', () => {
     expect(INJURY_PARTS.some((part) => a.label === `${part}のけが`)).toBe(true);
     expect(absenceReason(st, 'poolStar')).toEqual(a);
     expect(absenceReason(st, 'poolLow')?.kind).not.toBe('injury'); // B 以下はプールだけでは故障にならない（従来どおり）
+  });
+});
+
+describe('FA市場・自由契約プールの選手のキャリアハイ・出場なしの理由', () => {
+  it('開始時の自由契約プールの即戦力（プロ2年目以上）にも、一軍または二軍のキャリアハイがある', () => {
+    let n = 0;
+    for (const e of g.freeAgentPool) {
+      if (e.player.proYears < 2) continue;
+      n++;
+      const c = careerHigh(g, e.player.id);
+      expect(c).not.toBeNull();
+      expect(c!.level).toBe('first'); // 即戦力級（支配下・総合力35以上）は一軍のキャリアハイ
+      expect(c!.kind).toBe(e.player.kind);
+    }
+    expect(n).toBeGreaterThan(0);
+  });
+  it('FA市場に出た選手も、キャリアハイと出場なしの理由を引ける（球団所属時の記録を保持）', () => {
+    const opened = openFaMarket(g);
+    expect(opened.fa!.entries.length).toBeGreaterThan(0);
+    for (const e of opened.fa!.entries) {
+      // 市場に出た選手は teams にいない
+      expect(opened.teams.some((t) => t.players.some((p) => p.id === e.player.id))).toBe(false);
+      const before = careerHigh(g, e.player.id); // 球団所属時
+      expect(before).not.toBeNull();
+      expect(careerHigh(opened, e.player.id)).toEqual(before);
+      expect(findPlayerAnywhere(opened, e.player.id)?.id).toBe(e.player.id);
+    }
+  });
+  it('戦力外・売れ残りでプールに入った選手もキャリアハイを保持。findPlayerAnywhere は球団・FA市場・プールの順に探す', () => {
+    const star = all(g).find((p) => p.careerHigh)!;
+    const owner = g.teams.find((t) => t.players.some((x) => x.id === star.id))!;
+    const r = moveManyToPool(g, owner.id, [star], g.year);
+    expect(r.state.teams.some((t) => t.players.some((p) => p.id === star.id))).toBe(false);
+    expect(careerHigh(r.state, star.id)).toEqual(careerHigh(g, star.id));
+    expect(findPlayerAnywhere(r.state, star.id)?.id).toBe(star.id);
+    expect(absenceReason(r.state, star.id)).not.toBeUndefined();
+    expect(findPlayerAnywhere(g, 'zzz')).toBeUndefined();
+    expect(careerHigh(g, 'zzz')).toBeNull();
   });
 });
 

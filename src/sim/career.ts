@@ -29,15 +29,24 @@ export type CareerHighResult = CareerHigh & { level: 'first' | 'farm' };
  * 選手の過去のベストシーズン（UI 用）。一軍のキャリアハイがあれば一軍（level='first'）、なければ二軍のキャリアハイ（level='farm'）。
  * どちらもなければ null（新人など）。
  */
-export function careerHigh(state: Pick<GameState, 'teams'>, playerId: string): CareerHighResult | null {
+export function careerHigh(state: PlayerLookup, playerId: string): CareerHighResult | null {
+  const p = findPlayerAnywhere(state, playerId);
+  if (!p) return null;
+  if (p.careerHigh) return { ...p.careerHigh, level: 'first' };
+  if (p.farmCareerHigh) return { ...p.farmCareerHigh, level: 'farm' };
+  return null;
+}
+
+/** 選手を探す対象：球団に加えて、FA市場（state.fa）と自由契約プール（state.freeAgentPool）も含む */
+export type PlayerLookup = Pick<GameState, 'teams'> & Partial<Pick<GameState, 'freeAgentPool' | 'fa'>>;
+
+/** ID から選手を探す（所属球団 → FA市場 → 自由契約プールの順）。見つからなければ undefined */
+export function findPlayerAnywhere(state: PlayerLookup, playerId: string): Player | undefined {
   for (const t of state.teams) {
     const p = t.players.find((x) => x.id === playerId);
-    if (!p) continue;
-    if (p.careerHigh) return { ...p.careerHigh, level: 'first' };
-    if (p.farmCareerHigh) return { ...p.farmCareerHigh, level: 'farm' };
-    return null;
+    if (p) return p;
   }
-  return null;
+  return state.fa?.entries.find((e) => e.player.id === playerId)?.player ?? state.freeAgentPool?.find((e) => e.player.id === playerId)?.player;
 }
 
 const roleOf = (p: Extract<Player, { kind: 'pitcher' }>): 'starter' | 'reliever' | 'closer' =>
@@ -49,35 +58,35 @@ const roleOf = (p: Extract<Player, { kind: 'pitcher' }>): 'starter' | 'reliever'
  *   二軍：一軍のキャリアハイがない選手（育成・支配下とも）のうちプロ2年目以上（プロ1年目＝新人は除く）。能力から作った二軍成績（一軍用の生成値の縮小）のベスト。
  */
 export function generateStartingCareerHighs(rng: RngState, teams: readonly Team[]): Team[] {
-  return teams.map((t) => ({
-    ...t,
-    players: t.players.map((p) => {
-      if (p.proYears < 2) return p; // 新人は記録なし
-      const seasons = Math.min(p.proYears - 1, CAREER.maxSeasons);
-      const lineOf = (farm: boolean): BattingLine | PitchingLine => {
-        const raw = p.kind === 'batter' ? batterLine(rng, p, true) : pitcherLine(rng, p, roleOf(p), 0.5, 71);
-        if (!farm) return raw;
-        return p.kind === 'batter' ? scaleBatting(raw as BattingLine, STATS.farm.batterRatio) : scalePitching(raw as PitchingLine, STATS.farm.pitcherRatio);
-      };
-      const best = (farm: boolean): CareerHigh | null => {
-        let out: CareerHigh | null = null;
-        let bestScore = -Infinity;
-        for (let k = 0; k < seasons; k++) {
-          const line = lineOf(farm);
-          const score = seasonScore(p.kind, line, farm ? 'farm' : 'first');
-          if (score > bestScore) {
-            bestScore = score;
-            out = { year: 0 - k, kind: p.kind, line };
-          }
-        }
-        return out;
-      };
-      const first = p.squad === 'regular' && calcOverall(p) >= CAREER.minOverall ? best(false) : null;
-      if (first) return { ...p, careerHigh: first };
-      const farm = best(true);
-      return farm ? { ...p, farmCareerHigh: farm } : p;
-    }),
-  }));
+  return teams.map((t) => ({ ...t, players: t.players.map((p) => withStartingCareerHigh(rng, p)) }));
+}
+
+/** 1人ぶんの開始時のキャリアハイ生成（球団所属の選手にも、開始時の自由契約プールの選手にも使う。rng を消費する） */
+export function withStartingCareerHigh(rng: RngState, p: Player): Player {
+  if (p.proYears < 2) return p; // 新人は記録なし
+  const seasons = Math.min(p.proYears - 1, CAREER.maxSeasons);
+  const lineOf = (farm: boolean): BattingLine | PitchingLine => {
+    const raw = p.kind === 'batter' ? batterLine(rng, p, true) : pitcherLine(rng, p, roleOf(p), 0.5, 71);
+    if (!farm) return raw;
+    return p.kind === 'batter' ? scaleBatting(raw as BattingLine, STATS.farm.batterRatio) : scalePitching(raw as PitchingLine, STATS.farm.pitcherRatio);
+  };
+  const best = (farm: boolean): CareerHigh | null => {
+    let out: CareerHigh | null = null;
+    let bestScore = -Infinity;
+    for (let k = 0; k < seasons; k++) {
+      const line = lineOf(farm);
+      const score = seasonScore(p.kind, line, farm ? 'farm' : 'first');
+      if (score > bestScore) {
+        bestScore = score;
+        out = { year: 0 - k, kind: p.kind, line };
+      }
+    }
+    return out;
+  };
+  const first = p.squad === 'regular' && calcOverall(p) >= CAREER.minOverall ? best(false) : null;
+  if (first) return { ...p, careerHigh: first };
+  const farm = best(true);
+  return farm ? { ...p, farmCareerHigh: farm } : p;
 }
 
 /**
@@ -127,13 +136,10 @@ export function absenceReason(state: GameState, playerId: string): { kind: Absen
     const part = INJURY_PARTS[nextInt(createRng(`injury|${playerId}`), 0, INJURY_PARTS.length - 1)] as string;
     return { kind: 'injury', part, label: `${part}のけが` };
   }
-  for (const t of state.teams) {
-    const p = t.players.find((x) => x.id === playerId);
-    if (!p) continue;
-    if (p.draftYear !== undefined && p.draftYear >= state.year) return { kind: 'rookie', label: '新人（入団前）' };
-    return { kind: 'other', label: '出場なし' };
-  }
-  return null;
+  const p = findPlayerAnywhere(state, playerId);
+  if (!p) return null;
+  if (p.draftYear !== undefined && p.draftYear >= state.year) return { kind: 'rookie', label: '新人（入団前）' };
+  return { kind: 'other', label: '出場なし' };
 }
 
 const LIMITED_LABELS = ['のけがで長期離脱', 'の故障で離脱', 'を痛めて離脱'] as const;
