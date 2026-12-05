@@ -91,11 +91,11 @@ function PlayerPopup({ state, p, onClose }: { state: GameState; p: Player; onClo
         ))}
         <div className="small">
           <span className="tag">{ch ? ch.label : 'キャリアハイ'}</span>
-          {ch ? ch.text : p.proYears === 1 ? '新人（プロ1年目）' : '記録なし'}
+          {ch ? <>{ch.text} <span className="nowrap">（{ch.when}）</span></> : p.proYears === 1 ? '新人（プロ1年目）' : '記録なし'}
         </div>
       </div>
     </div>
   );
 }
 
-export const LongPressHint = () => <div className="muted small">長押しで詳細（キャリアハイなど）</div>;
+export const LongPressHint = () => <div className="lp-hint">👆 長押しで詳細（キャリアハイなど）</div>;

@@ -311,6 +311,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
               .map((x) => x.e);
             return (
               <>
+                <LongPressHint />
                 <div className="muted small">{filtered.length}人{poolSort === "perf" ? "（前年の成績が良い順。成績なしは末尾）" : ""}</div>
                 <ul className="list">
                   {filtered.length === 0 && <li className="card muted">該当する選手はいません</li>}
@@ -337,7 +338,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
           })()}
         </>
       )}
-      <LongPressHint />
+      {view === "fa" && <LongPressHint />}
       <ul className="list" hidden={view !== "fa"}>
         {rows.length === 0 && <li className="card muted">FA宣言した選手はいません</li>}
         {rows.map((r) => (
