@@ -35,6 +35,7 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
   useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
   const [mode, setMode] = useState<Mode>(null);
   const [tab, setTab] = useState<'renew' | 'dev'>('renew');
+  const [sortKey, setSortKey] = useState<'overall' | 'salary' | 'age'>('overall');
   const [form, setForm] = useState({ salary: 0, years: 1 });
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [flash, setFlash] = useState<Flash | null>(null);
@@ -185,7 +186,10 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
     );
   }
 
-  const rows = tab === 'renew' ? list : devList;
+  const key = (p: (typeof list)[number]): number => (sortKey === 'overall' ? calcOverall(p) : sortKey === 'salary' ? p.contract.salary : -p.age);
+  const rows = [...(tab === 'renew' ? list : devList)].sort(
+    (a, b) => Number(held.has(b.id)) - Number(held.has(a.id)) || key(b) - key(a) || calcOverall(b) - calcOverall(a) || (a.id < b.id ? -1 : 1),
+  );
   return (
     <section className="screen tall">
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
@@ -199,6 +203,14 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
         <button role="tab" aria-selected={tab === 'renew'} className={tab === 'renew' ? 'active' : ''} onClick={() => setTab('renew')}>更改対象（{list.length}）</button>
         <button role="tab" aria-selected={tab === 'dev'} className={tab === 'dev' ? 'active' : ''} onClick={() => setTab('dev')}>育成選手（{devList.length}）</button>
       </div>
+      <label className="sort">
+        並べ替え（保留中は上に固定）
+        <select value={sortKey} onChange={(e) => setSortKey(e.target.value as typeof sortKey)}>
+          <option value="overall">総合力順</option>
+          <option value="salary">年俸順</option>
+          <option value="age">若い順</option>
+        </select>
+      </label>
       <ul className="list">
         {rows.length === 0 && <li className="card muted">{tab === 'renew' ? '契約満了の選手はいません' : '育成選手はいません'}</li>}
         {rows.map((p) => {
