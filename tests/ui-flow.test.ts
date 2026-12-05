@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clubAppraisal, promoteToRoster, promotionOffer, releasableRoster, releaseToDevelopment, autoRenewPlayerTeam, offseasonPenalties, releasePenalty, releasePlayer, renewPlayer, unresolvedContracts } from '../src/sim/contracts';
-import { advanceDraft, pendingAction, startDraft, submitBid, submitPick, type DraftState } from '../src/sim/draftFlow';
+import { advanceDraft, autoPlayerAction, pendingAction, startDraft, submitPick, type DraftState } from '../src/sim/draftFlow';
 import { listFaMarket } from '../src/sim/fa';
 import { offseasonReady, playSeason } from '../src/sim/year';
 import { analyzeSeason } from '../src/sim/analysis';
@@ -12,7 +12,7 @@ function passDraft(d: DraftState): DraftState {
   let cur = d;
   for (let i = 0; i < 400 && pendingAction(cur).kind !== 'done'; i++) {
     const p = pendingAction(cur);
-    cur = (p.kind === 'firstRoundBid' ? submitBid(cur, null) : submitPick(cur, null)).draft;
+    cur = p.kind === 'firstRoundBid' ? autoPlayerAction(cur) : submitPick(cur, null).draft; // 1位は必ず入札（UI に「1位指名なし」はない）
   }
   return cur;
 }

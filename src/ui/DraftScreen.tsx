@@ -74,6 +74,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   }, [d.remaining, cand, sort]);
   const total = cols.pitchers.length + cols.batters.length;
 
+  const selP = sel && d.remaining.includes(sel) ? (cand.get(sel) as Player) : null;
   const violations = (id: string): Violation[] => (pend.kind === 'done' ? [] : checkSigning(d, me, id, squad));
   const selVio = sel && d.remaining.includes(sel) ? violations(sel) : [];
   const selOk = !!sel && d.remaining.includes(sel) && selVio.length === 0;
@@ -176,7 +177,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
     : pend.kind === 'pick' && pend.phase === 'development' ? `${nameOf(sel)} を育成で指名` : `${nameOf(sel)} を指名`;
 
   return (
-    <section className="screen tall">
+    <section className="screen taller">
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
         <div className="muted small">{game.year}年目 オフ ドラフト会議</div>
@@ -223,10 +224,16 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
 
       <div className="sticky-bar col">
         {sel && selVio.length > 0 && <div className="over small" role="alert">指名できません：{reasonText(selVio)}</div>}
+        {selP && (
+          <div className="card sel-panel small">
+            <strong>{playerLabel(selP)}</strong>（{ORIGIN_LABEL[selP.origin]}／{selP.age}歳／{roleLabel(selP)}）
+            <ScoutLine p={selP} />
+          </div>
+        )}
         <div className="row">
           <button type="button" className="btn" onClick={onFront}>フロントへ</button>
           <button type="button" className="btn grow" onClick={auto}>おまかせ指名</button>
-          <button type="button" className="btn grow" onClick={() => (pend.kind === 'firstRoundBid' ? bid(null) : pick(null))}>{endLabel}</button>
+          {pend.kind !== 'firstRoundBid' && <button type="button" className="btn grow" onClick={() => pick(null)}>{endLabel}</button>}
         </div>
         <button type="button" className="btn primary" disabled={!selOk} onClick={() => (pend.kind === 'firstRoundBid' ? bid(sel) : pick(sel))}>
           {actionLabel}
