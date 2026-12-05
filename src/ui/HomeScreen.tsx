@@ -118,9 +118,7 @@ export function HomeScreen({ game, awakenings = [], onAwakeningsClose, onPlay, o
         </div>
       </div>
 
-      <p className="notice">
-        {game.phase === 'ready' ? "今年の目標を確認して、シーズンを開始しましょう。" : "オフの手順：まとめ → 戦力外 → ドラフト → FA・自由契約 → 契約更改。主ボタンで現在の段階に進みます。"}
-      </p>
+      {game.phase !== 'ready' && <p className="notice">"オフの手順：まとめ → 戦力外 → ドラフト → FA・自由契約 → 契約更改。主ボタンで現在の段階に進みます。"</p>}
 
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'pitcher'} className={tab === 'pitcher' ? 'active' : ''} onClick={() => setTab('pitcher')}>投手</button>

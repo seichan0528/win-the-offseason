@@ -31,7 +31,7 @@ const BAND: Record<string, { text: string; cls: string }> = {
 
 type Mode = { kind: 'renew' | 'promote'; id: string } | null;
 
-export function ContractScreen({ game, season, onSync, onFront, onFinish }: { game: GameState; season?: SeasonResult; onSync: (g: GameState) => void; onFront: () => void; onFinish: (g: GameState, awakenings?: AwakeningRecord[]) => void }) {
+export function ContractScreen({ game, season, onSync, onFinish }: { game: GameState; season?: SeasonResult; onSync: (g: GameState) => void; onFront?: () => void; onFinish: (g: GameState, awakenings?: AwakeningRecord[]) => void }) {
   const [gs, setGs] = useState<GameState>(game);
   useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
   const [mode, setMode] = useState<Mode>(null);
@@ -179,7 +179,7 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
 
         <div className="sticky-bar col">
           {msg && <div className="over small" role="alert">{msg}</div>}
-          {!promote && <div className="small">{(releasePenalty(gs, sel.id)?.total ?? 0) > 0 ? `戦力外にした場合の違約金 ${formatMoney(releasePenalty(gs, sel.id)!.total)}（翌シーズンの予算から一括控除）` : '違約金なし（契約満了）'}</div>}
+          {!promote && <div className="small">{(releasePenalty(gs, sel.id)?.total ?? 0) > 0 ? `戦力外にした場合の違約金 ${formatMoney(releasePenalty(gs, sel.id)!.total)}` : '違約金なし（契約満了）'}</div>}
           <div className="row">
             <button type="button" className="btn grow" onClick={back}>戻る</button>
             {!promote && sel.squad === 'regular' && <button type="button" className="btn grow" onClick={toDev}>育成契約へ</button>}
@@ -242,13 +242,13 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
           );
         })}
       </ul>
-      <div className="sticky-bar wrap">
-        {msg && <div className="over small" role="alert" style={{flexBasis:"100%"}}>{msg}</div>}
-        <button type="button" className="btn" onClick={onFront}>フロントへ</button>
-        <button type="button" className="btn" onClick={auto}>おまかせ</button>
-        <button type="button" className="btn primary" disabled={list.length > 0} onClick={next}>
-          {list.length > 0 ? `あと${list.length}人の更改が必要` : 'シーズンへ（更改を終える）'}
-        </button>
+      <div className="sticky-bar col">
+        {msg && <div className="over small" role="alert">{msg}</div>}
+        {list.length > 0 && <div className="small muted">あと{list.length}人の更改が必要です</div>}
+        <div className="row">
+          <button type="button" className="btn grow" onClick={auto}>おまかせ</button>
+          <button type="button" className="btn primary" disabled={list.length > 0} onClick={next}>更改を終える</button>
+        </div>
       </div>
     </section>
   );

@@ -45,6 +45,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
   const rows = useMemo(
     () =>
       roster
+        .filter((e) => e.player.proYears > 2)
         .filter((e) => (tab === 'expired' ? e.player.contract.yearsLeft === 0 : e.player.kind === tab))
         .sort((a, b) => calcOverall(a.player) - calcOverall(b.player) || (a.player.id < b.player.id ? -1 : 1)),
     [roster, tab],
@@ -141,7 +142,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
         {bulkErr.length > 0 && <div className="over small" role="alert">{bulkErr.map((e, i) => <div key={i}>{e}</div>)}</div>}
         {errMsg && <div className="over small" role="alert">{errMsg}</div>}
         {picked.length > 0 && (
-          <div className="small">選択 {picked.length}人 ／ <strong>違約金の合計 {pickedPenalty > 0 ? formatMoney(pickedPenalty) + "（翌シーズンの予算から一括控除）" : "なし"}</strong> ／ 見込み：支配下 {after.regular}人・年俸総額 {formatMoney(after.payroll)}</div>
+          <div className="small">選択 {picked.length}人 ／ <strong>違約金の合計 {pickedPenalty > 0 ? formatMoney(pickedPenalty) : "なし"}</strong> ／ 見込み：支配下 {after.regular}人・年俸総額 {formatMoney(after.payroll)}</div>
         )}
         <button type="button" className="btn danger-btn" disabled={picked.length === 0} onClick={() => { setBulkErr([]); setErrMsg(null); bulkCut(); }}>選択した {picked.length} 人を戦力外にする</button>
         <div className="row">

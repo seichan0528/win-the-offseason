@@ -11,7 +11,7 @@ import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
 import type { PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { POSITION_LABEL, formatMoney, playerLabel, roleLabel, statLines, teamName, vetClass } from './format';
+import { POSITION_LABEL, RANK_ORDER, formatMoney, playerLabel, roleLabel, statLines, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { ExpBadge, RankBadge } from './RankBadge';
 
@@ -24,6 +24,12 @@ const VIO: Record<Violation['code'], string> = {
   budget_over_cap: '予算の上限を超えます',
 };
 const STEP = 500;
+/** FA の年俸スライダー：5000万〜10億円（万円単位） */
+const FA_SALARY_MIN = 5000;
+const FA_SALARY_MAX = 100000;
+/** 自由契約の年俸スライダー：500万〜2億5000万円 */
+const POOL_SALARY_MIN = 500;
+const POOL_SALARY_MAX = 25000;
 
 interface Outcome { player: Player; result: 'won' | 'lost' | 'stayed' | 'free'; to?: string }
 
@@ -155,8 +161,10 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
           <div className="row between">
             <button type="button" className="btn" onClick={() => setPform({ ...pform, salary: Math.max(ask.salary, salary - 100) })}>－</button>
             <strong>{formatMoney(salary)}</strong>
-            <button type="button" className="btn" onClick={() => setPform({ ...pform, salary: salary + 100 })}>＋</button>
+            <button type="button" className="btn" onClick={() => setPform({ ...pform, salary: Math.min(POOL_SALARY_MAX, salary + 100) })}>＋</button>
           </div>
+          <input type="range" className="slider" aria-label="年俸" min={POOL_SALARY_MIN} max={POOL_SALARY_MAX} step={SALARY.roundTo}
+            value={Math.min(POOL_SALARY_MAX, Math.max(POOL_SALARY_MIN, salary))} onChange={(e) => setPform({ ...pform, salary: Number(e.target.value) })} />
           <div className="muted small">年数</div>
           <div className="tabs">
             {[1, 2, 3].map((y) => <button key={y} type="button" aria-pressed={pform.years === y} className={pform.years === y ? "active" : ""} onClick={() => setPform({ ...pform, years: y })}>{y}年</button>)}
@@ -177,7 +185,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
     const trial = submitFaOffer(gs, offer);
     const vio = trial.violations ?? [];
     const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
-    const clampSalary = (v: number) => Math.min(SALARY.max, Math.max(SALARY.min, Math.round(v / SALARY.roundTo) * SALARY.roundTo));
+    const clampSalary = (v: number) => Math.min(FA_SALARY_MAX, Math.max(FA_SALARY_MIN, Math.round(v / SALARY.roundTo) * SALARY.roundTo));
     return (
       <section className="screen tall">
         {header}
@@ -198,8 +206,8 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
             <button type="button" className="btn" aria-label="年俸を上げる" onClick={() => set({ salary: clampSalary(form.salary + STEP) })}>＋</button>
           </div>
           <input
-            type="range" className="slider" aria-label="年俸" min={SALARY.min} max={Math.max(sel.ask.salary * 2, SALARY.min + 1000)} step={SALARY.roundTo}
-            value={form.salary} onChange={(e) => set({ salary: clampSalary(Number(e.target.value)) })}
+            type="range" className="slider" aria-label="年俸" min={FA_SALARY_MIN} max={FA_SALARY_MAX} step={SALARY.roundTo}
+            value={Math.min(FA_SALARY_MAX, Math.max(FA_SALARY_MIN, form.salary))} onChange={(e) => set({ salary: clampSalary(Number(e.target.value)) })}
           />
         </div>
         <div className="card">
@@ -240,7 +248,8 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
 
   const open = (r: FaMarketRow) => {
     const o = r.myOffer;
-    setForm(o ? { salary: o.salary, years: o.years, promise: o.promise } : { salary: r.ask.salary, years: r.ask.years, promise: 'none' });
+    const cl = (v: number) => Math.min(FA_SALARY_MAX, Math.max(FA_SALARY_MIN, v));
+    setForm(o ? { salary: cl(o.salary), years: o.years, promise: o.promise } : { salary: cl(r.ask.salary), years: r.ask.years, promise: 'none' });
     setSelId(r.player.id);
   };
 
@@ -252,7 +261,6 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
         <h2>FA市場</h2>
       </header>
       {header}
-      {gs.lastSeasonStats.year === 0 && <p className="notice"><strong>最初のオフ：戦力を一気に作り変えるチャンスです。</strong>FA・自由契約に即戦力がそろっています。自由契約タブは前年成績順で見つけやすくなっています。</p>}
       <p className="notice">今のチーム状況では、高い条件が必要です。気になる選手を選んで条件を出しましょう。</p>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={view === "fa"} className={view === "fa" ? "active" : ""} onClick={() => setView("fa")}>FA選手（{rows.length}）</button>
@@ -290,12 +298,13 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
               const st = getLastSeasonStats(gs, e.player.id);
               return st.first || st.farm ? performanceScore(e.player, gs.lastSeasonStats) : -Infinity;
             };
+            const rankIdx = (o: number) => RANK_ORDER.length - 1 - RANK_ORDER.indexOf(rankFromOverall(o));
             const key = (e: PoolEntry): number =>
               poolSort === "perf" ? perf(e) : poolSort === "overall" ? calcOverall(e.player) : poolSort === "age" ? -e.player.age : -poolAsking(e.player).salary;
             const filtered = poolRows
               .filter((e) => (poolKind === "all" || e.player.kind === poolKind) && (poolPos === "all" || (e.player.kind === "batter" && e.player.position === poolPos)))
               .map((e) => ({ e, k: key(e), o: calcOverall(e.player) }))
-              .sort((x, y) => (x.k === y.k ? 0 : x.k === -Infinity ? 1 : y.k === -Infinity ? -1 : y.k - x.k) || y.o - x.o || (x.e.player.id < y.e.player.id ? -1 : 1))
+              .sort((x, y) => (poolSort === "perf" ? rankIdx(y.o) - rankIdx(x.o) : 0) || (x.k === y.k ? 0 : x.k === -Infinity ? 1 : y.k === -Infinity ? -1 : y.k - x.k) || y.o - x.o || (x.e.player.id < y.e.player.id ? -1 : 1))
               .map((x) => x.e);
             return (
               <>
@@ -346,9 +355,8 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
           </li>
         ))}
       </ul>
-      <div className="sticky-bar wrap">
+      <div className="sticky-bar">
         <button type="button" className="btn" onClick={onFront}>フロントへ</button>
-        <button type="button" className="btn" onClick={() => finish(true)}>入札せず締め切る</button>
         <button type="button" className="btn primary" onClick={() => finish()}>交渉を締め切る</button>
       </div>
     </section>

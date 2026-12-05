@@ -154,7 +154,7 @@ function OwnerStage({ result, onNext, label }: { before: GameState; result: Year
   return (
     <section className="screen">
       <h2>オーナー評価</h2>
-      <div className={`banner${ev.achieved ? ' win' : ' lose'}`}>{ev.achieved ? '目標達成' : '目標未達'}</div>
+      <div className={`banner${ev.achieved ? ' win' : ' lose'}`}>{ev.achieved ? '目標達成' : '目標未達'}{!ev.achieved && ev.warning && <div className="small">⚠ 警告：連続未達 {ev.consecutiveMisses}回（解任制度は現在停止中）</div>}</div>
       <div className="card">
         <div className="muted small">目標</div>
         <strong>{ev.goal.text}</strong>
@@ -168,7 +168,6 @@ function OwnerStage({ result, onNext, label }: { before: GameState; result: Year
           <div className="small">勝利数 {ev.winsDelta >= 0 ? "+" : ""}{ev.winsDelta} ／ 順位 {ev.rankDelta >= 0 ? "+" : ""}{ev.rankDelta}（前年比。+は向上）</div>
         </div>
       )}
-      {ev.warning && <div className="card danger over" role="alert">⚠ 警告：連続未達 {ev.consecutiveMisses}回（解任制度は現在停止中）</div>}
       {ev.statusAfter === 'fired' && <div className="card danger over" role="alert">連続未達のため解任されました</div>}
       <div className="card">
         <strong>収入</strong>
