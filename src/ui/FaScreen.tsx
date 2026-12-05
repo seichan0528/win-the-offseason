@@ -13,6 +13,7 @@ import type { PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { POSITION_LABEL, RANK_ORDER, formatMoney, playerLabel, roleLabel, playerLines, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
+import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { ExpBadge, RankBadge } from './RankBadge';
 
 const INTEREST_LABEL: Record<FaInterest, string> = { high: '脈あり：高', medium: '脈あり：中', low: '脈あり：低' };
@@ -35,6 +36,7 @@ interface Outcome { player: Player; result: 'won' | 'lost' | 'stayed' | 'free'; 
 
 export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState; onSync: (g: GameState) => void; onFront: () => void; onFinish: (g: GameState) => void }) {
   const [gs, setGs] = useState<GameState>(() => (game.fa ? game : openFaMarket(game)));
+  const pp = usePlayerPopup(gs);
   const [view, setView] = useState<'fa' | 'pool'>('fa');
   const [poolId, setPoolId] = useState<string | null>(null);
   const [pform, setPform] = useState({ salary: 0, years: 1, squad: 'regular' as 'regular' | 'development' });
@@ -72,7 +74,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
           {outcomes.list.length === 0 && outcomes.pool.length === 0 && <li className="card muted">提示・獲得はありませんでした</li>}
           {outcomes.pool.map((n, i) => <li key={`p${i}`} className="card"><strong>{n}</strong><div className="small">自由契約から獲得</div></li>)}
           {outcomes.list.map((o) => (
-            <li key={o.player.id} className={`card player${vetClass(o.player)}`}>
+            <li key={o.player.id} {...pp.bind(o.player.id)} className={`lp card player${vetClass(o.player)}`}>
               <RankBadge rank={rankFromOverall(calcOverall(o.player))} />
               <div className="grow">
                 <strong>{playerLabel(o.player)}</strong>
@@ -255,6 +257,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
 
   return (
     <section className="screen tall">
+      {pp.node}
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
         <div className="muted small">{game.year}年目 オフ FA・自由契約</div>
@@ -314,7 +317,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
                   {filtered.slice(0, poolShown).map((e) => {
                     const ask = poolAsking(e.player);
                     return (
-                      <li key={e.player.id}>
+                      <li key={e.player.id} {...pp.bind(e.player.id)}>
                         <button type="button" className={`card cand${vetClass(e.player)}`} onClick={() => { const former = e.fromTeamId === me; setPform({ salary: former ? poolAskingDevelopment(e.player).salary : ask.salary, years: ask.years, squad: former ? "development" : "regular" }); setPmsg(null); setPoolId(e.player.id); }}>
                           <RankBadge rank={rankFromOverall(calcOverall(e.player))} />
                           <span className="grow">
@@ -334,10 +337,11 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
           })()}
         </>
       )}
+      <LongPressHint />
       <ul className="list" hidden={view !== "fa"}>
         {rows.length === 0 && <li className="card muted">FA宣言した選手はいません</li>}
         {rows.map((r) => (
-          <li key={r.player.id}>
+          <li key={r.player.id} {...pp.bind(r.player.id)}>
             <button type="button" className={`card cand${vetClass(r.player)}${r.myOffer ? ' selected' : ''}`} onClick={() => open(r)}>
               <RankBadge rank={rankFromOverall(calcOverall(r.player))} />
               <span className="grow">

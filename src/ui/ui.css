@@ -123,3 +123,6 @@ input[type=text], .field input:not([type=radio]), select {
 .card.team-sq .team-city { font-size: .75rem; color: var(--muted); }
 .card.team-sq .team-nick { font-size: .95rem; font-weight: 800; overflow-wrap: anywhere; }
 .card.cand-sq.selected { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent); }
+.lp { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.card.popup { position: relative; max-width: 340px; width: 100%; cursor: default; display: flex; flex-direction: column; gap: 6px; padding-right: 52px; }
+.popup-close { position: absolute; top: 4px; right: 4px; min-width: 44px; }

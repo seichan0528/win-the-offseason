@@ -11,6 +11,7 @@ import { OWNER, ROSTER_LIMIT } from '../data/balance';
 import { LEAGUE_NAMES } from '../data/names';
 import type { GameState, Player } from '../sim/types';
 import { careerLabel, formatMoney, playerLabel, roleLabel, playerLines, vetClass } from './format';
+import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
 type SortKey = 'overall' | 'age' | 'proYears' | 'salary' | 'years' | 'avg' | 'hr' | 'rbi' | 'era' | 'wins' | 'saves';
@@ -66,6 +67,7 @@ export function HomeScreen({ game, awakenings = [], onAwakeningsClose, onPlay, o
     });
   }, [game, team, tab, def]);
 
+  const pp = usePlayerPopup(game);
   const goal = game.owner.goal;
   const exp = postseasonExperience(game, game.playerTeamId);
   const ready = offseasonReady(game);
@@ -81,6 +83,7 @@ export function HomeScreen({ game, awakenings = [], onAwakeningsClose, onPlay, o
 
   return (
     <section className="screen">
+      {pp.node}
       {awLines.length > 0 && onAwakeningsClose && (
         <FlashOverlay flash={{ title: mineAw.length ? '覚醒！' : '他球団で覚醒', lines: awLines, tone: mineAw.length ? 'win' : undefined }} onClose={onAwakeningsClose} />
       )}
@@ -132,9 +135,10 @@ export function HomeScreen({ game, awakenings = [], onAwakeningsClose, onPlay, o
         </select>
       </label>
 
+      <LongPressHint />
       <ul className="list">
         {rows.map((p) => (
-          <li key={p.id} className={`card player${vetClass(p)}`}>
+          <li key={p.id} {...pp.bind(p.id)} className={`lp card player${vetClass(p)}`}>
             <RankBadge rank={playerRank(p)} />
             <div className="grow">
               <strong>{playerLabel(p)}</strong>{p.awakenedYear !== undefined && <span className="tag awaken">覚醒</span>}

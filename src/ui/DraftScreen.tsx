@@ -9,6 +9,7 @@ import { scoutingReport } from '../sim/scouting';
 import type { GameState, Player } from '../sim/types';
 import { ORIGIN_LABEL, formatMoney, playerLabel, roleLabel, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
+import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
 /** スカウト評（特徴・長所短所・コメント）。真の能力値は出さない */
@@ -54,6 +55,7 @@ export function FlashOverlay({ flash, onClose }: { flash: Flash; onClose: () => 
 
 export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: GameState; start: DraftState; onSync: (d: DraftState) => void; onFront: () => void; onFinish: (d: DraftState) => void }) {
   const [d, setD] = useState<DraftState>(start);
+  const pp = usePlayerPopup(d.game);
   useEffect(() => { onSync(d); }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sel, setSel] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>('overall');
@@ -144,12 +146,14 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
         <h2>ドラフト結果</h2>
         <p className="notice">指名した新人は {mine.length} 人です。</p>
+        {pp.node}
+        <LongPressHint />
         <ul className="list">
           {mine.length === 0 && <li className="card muted">指名はありませんでした</li>}
           {mine.map((k) => {
             const p = cand.get(k.playerId) as Player;
             return (
-              <li key={k.playerId} className={`card player${vetClass(cand.get(k.playerId) as Player)}`}>
+              <li key={k.playerId} {...pp.bind(k.playerId)} className={`lp card player${vetClass(cand.get(k.playerId) as Player)}`}>
                 <RankBadge rank={rankFromOverall(calcOverall(p))} />
                 <div className="grow">
                   <strong>{playerLabel(p)}</strong>

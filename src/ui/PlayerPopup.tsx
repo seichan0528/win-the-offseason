@@ -1,0 +1,95 @@
+import { useRef, useState, type PointerEvent, type MouseEvent } from 'react';
+import { calcOverall, rankFromOverall } from '../sim/player';
+import type { GameState, Player } from '../sim/types';
+import { careerHighLine, playerLabel, playerLines, roleLabel } from './format';
+import { RankBadge } from './RankBadge';
+
+const LONG_PRESS_MS = 500;
+const MOVE_TOLERANCE = 10;
+
+/** 市場・自由契約・ドラフト候補を含め、画面上の選手を探す */
+function findAnyPlayer(state: GameState, id: string): Player | undefined {
+  for (const t of state.teams) {
+    const p = t.players.find((x) => x.id === id);
+    if (p) return p;
+  }
+  return state.freeAgentPool.find((e) => e.player.id === id)?.player ?? state.fa?.entries.find((e) => e.player.id === id)?.player;
+}
+
+/**
+ * 長押し（約0.5秒。指が動いたらキャンセル）／右クリックで、選手の詳細ポップアップを出す共通部品。
+ * 使い方：const pp = usePlayerPopup(state); 行の要素に {...pp.bind(id)} を付け、画面に {pp.node} を置く。
+ * 通常のタップ（クリック）は従来どおり。長押しが成立したあとのクリックだけ打ち消す。
+ */
+export function usePlayerPopup(state: GameState) {
+  const [id, setId] = useState<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const fired = useRef(false);
+  const cancel = () => {
+    window.clearTimeout(timer.current);
+    start.current = null;
+  };
+
+  const bind = (pid: string) => ({
+    onPointerDown: (e: PointerEvent) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      fired.current = false;
+      start.current = { x: e.clientX, y: e.clientY };
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => {
+        fired.current = true;
+        setId(pid);
+      }, LONG_PRESS_MS);
+    },
+    onPointerMove: (e: PointerEvent) => {
+      const s = start.current;
+      if (s && Math.hypot(e.clientX - s.x, e.clientY - s.y) > MOVE_TOLERANCE) cancel();
+    },
+    onPointerUp: cancel,
+    onPointerCancel: cancel,
+    onPointerLeave: cancel,
+    onClickCapture: (e: MouseEvent) => {
+      if (fired.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        fired.current = false;
+      }
+    },
+    onContextMenu: (e: MouseEvent) => {
+      e.preventDefault();
+      cancel();
+      setId(pid);
+    },
+    className: 'lp',
+  });
+
+  const p = id ? findAnyPlayer(state, id) : undefined;
+  const node = p ? <PlayerPopup state={state} p={p} onClose={() => setId(null)} /> : null;
+  return { bind, node };
+}
+
+function PlayerPopup({ state, p, onClose }: { state: GameState; p: Player; onClose: () => void }) {
+  const ch = careerHighLine(state, p.id);
+  return (
+    <div className="overlay" role="dialog" aria-label={`${playerLabel(p)}の詳細`} onClick={onClose}>
+      <div className="card popup" onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="popup-close btn" aria-label="閉じる" onClick={onClose}>×</button>
+        <div className="row">
+          <RankBadge rank={rankFromOverall(calcOverall(p))} />
+          <strong>{playerLabel(p)}</strong>
+        </div>
+        <div className="small muted">{p.age}歳 ／ プロ{p.proYears}年目 ／ {roleLabel(p)}</div>
+        <div className="small">
+          <span className="tag">キャリアハイ</span>
+          {ch ? ch.text : '記録なし'}
+        </div>
+        {playerLines(state, p.id).map((l, i) => (
+          <div key={i} className="small">{l.label ? <span className="tag">{l.label}</span> : <span className="tag">前年</span>}{l.text}</div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export const LongPressHint = () => <div className="muted small">長押しで詳細（キャリアハイなど）</div>;

@@ -7,6 +7,7 @@ import type { GameState } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { careerLabel, formatMoney, playerLabel, roleLabel, playerLines, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
+import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
 const VIO: Record<string, string> = {
@@ -29,6 +30,7 @@ interface Props {
 /** 戦力外の選択。契約が残っていても切れるが、取り返しがつかないので画面内で2段階確認する */
 export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFront, onFinish }: Props) {
   const [gs, setGs] = useState(game);
+  const pp = usePlayerPopup(gs);
   const [tab, setTab] = useState<'expired' | 'pitcher' | 'batter'>(game.teams.find((t) => t.id === game.playerTeamId)!.players.some((p) => p.contract.yearsLeft === 0) ? 'expired' : 'pitcher');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkErr, setBulkErr] = useState<string[]>([]);
@@ -96,6 +98,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
 
   return (
     <section className="screen taller">
+      {pp.node}
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
         <div className="muted small">{gs.year}年目 オフ</div>
@@ -114,10 +117,11 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
         <button role="tab" aria-selected={tab === 'pitcher'} className={tab === 'pitcher' ? 'active' : ''} onClick={() => setTab('pitcher')}>投手</button>
         <button role="tab" aria-selected={tab === 'batter'} className={tab === 'batter' ? 'active' : ''} onClick={() => setTab('batter')}>野手</button>
       </div>
+      <LongPressHint />
       <ul className="list">
         {rows.length === 0 && <li className="card muted">該当する選手はいません</li>}
         {rows.map(({ player: p, canToDevelopment, penalty }) => (
-          <li key={p.id} className={`card player${vetClass(p)}${selected.has(p.id) ? " selected" : ""}`}>
+          <li key={p.id} {...pp.bind(p.id)} className={`lp card player${vetClass(p)}${selected.has(p.id) ? " selected" : ""}`}>
             <RankBadge rank={rankFromOverall(calcOverall(p))} />
             <div className="grow">
               <strong>{playerLabel(p)}</strong>

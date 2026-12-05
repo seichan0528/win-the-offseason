@@ -11,6 +11,7 @@ import type { GameState, SeasonResult } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { careerLabel, formatMoney, playerLabel, roleLabel, playerLines, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
+import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
 const VIO: Record<Violation['code'], string> = {
@@ -32,6 +33,7 @@ type Mode = { kind: 'renew' | 'promote'; id: string } | null;
 
 export function ContractScreen({ game, season, onSync, onFinish }: { game: GameState; season?: SeasonResult; onSync: (g: GameState) => void; onFront?: () => void; onFinish: (g: GameState, awakenings?: AwakeningRecord[]) => void }) {
   const [gs, setGs] = useState<GameState>(game);
+  const pp = usePlayerPopup(gs);
   useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
   const [mode, setMode] = useState<Mode>(null);
   const [tab, setTab] = useState<'renew' | 'dev'>('renew');
@@ -196,6 +198,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
   );
   return (
     <section className="screen tall">
+      {pp.node}
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
         <div className="muted small">{game.year}年目 オフ</div>
@@ -215,12 +218,13 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
           <option value="age">若い順</option>
         </select>
       </label>
+      <LongPressHint />
       <ul className="list">
         {rows.length === 0 && <li className="card muted">{tab === 'renew' ? '契約満了の選手はいません' : '育成選手はいません'}</li>}
         {rows.map((p) => {
           const a = tab === 'renew' ? clubAppraisal(gs, p.id) : null;
           return (
-            <li key={p.id}>
+            <li key={p.id} {...pp.bind(p.id)}>
               <button type="button" className={`card cand${vetClass(p)}`} onClick={() => (tab === 'renew' ? openRenew(p.id) : openPromote(p.id))}>
                 <RankBadge rank={rankFromOverall(calcOverall(p))} />
                 <span className="grow">
