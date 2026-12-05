@@ -147,7 +147,7 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
           <div className={`card interest-${BAND[appraisal.band]?.cls ?? 'medium'}`} role="status">
             <div className="muted small">球団査定</div>
             <strong>{BAND[appraisal.band]?.text}　{formatMoney(appraisal.salary)}／{appraisal.years}年</strong>
-            {(appraisal.mvp || (appraisal.titles ?? 0) > 0) && <div className="small"><span className="tag">査定の理由</span>{appraisal.mvp ? 'MVP ' : ''}{(appraisal.titles ?? 0) > 0 ? `タイトル${appraisal.titles}個` : ''}</div>}
+            {(appraisal.mvp || (appraisal.titles?.length ?? 0) > 0) && <div className="small"><span className="tag">査定の理由</span>{appraisal.mvp ? 'MVP ' : ''}{(appraisal.titles?.length ?? 0) > 0 ? appraisal.titles!.map((t) => t.label).join('・') : ''}</div>}
             <div className="muted small">査定どおりの提示が基本です。査定以上ならほぼ合意、まれに保留されます。</div>
           </div>
         )}
@@ -229,7 +229,7 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
                   ))}
                   <span className="small block">
                     現年俸 {formatMoney(p.contract.salary)}
-                    {a && <> → 査定 <strong>{BAND[a.band]?.text} {formatMoney(a.salary)}</strong>{a.mvp ? '（MVP）' : (a.titles ?? 0) > 0 ? `（タイトル${a.titles}個）` : ''}</>}
+                    {a && <> → 査定 <strong>{BAND[a.band]?.text} {formatMoney(a.salary)}</strong>{a.mvp ? '（MVP）' : (a.titles?.length ?? 0) > 0 ? `（${a.titles!.map((t) => t.label).join('・')}）` : ''}</>}
                     {tab === 'dev' && <> ／ <strong>支配下登録できます</strong></>}
                   </span>
                 </span>

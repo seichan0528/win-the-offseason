@@ -93,10 +93,11 @@ describe('査定の上げ幅（好成績・タイトル・MVP・低年俸の大�
     const bat = (hr: number, rbi: number, sb: number, avg: number) => ({ rival: rv, [p.id]: { games: 140, ab: 520, hits: Math.round(520 * avg), hr, rbi, sb, avg } });
     const stats = (b: Record<string, BattingLine>, mvp: string[] = []) => ({ batting: b, pitching: {}, farmBatting: {}, farmPitching: {}, mvp });
     const one = appraise(p, stats(bat(50, 100, 5, 0.25))); // 本塁打だけ首位
-    expect(one.titles).toBe(1);
+    expect(one.titles?.map((x) => x.label)).toEqual(['本塁打王']);
     expect(one.salary).toBeGreaterThanOrEqual(10000 * (1 + APPRAISAL.title.title) - 50);
     const many = appraise(p, stats({ rival: { ...rv, rbi: 5, sb: 1, avg: 0.2, hits: 120 }, [p.id]: { games: 140, ab: 520, hits: 190, hr: 50, rbi: 150, sb: 40, avg: 0.365 } }));
-    expect(many.titles).toBeGreaterThanOrEqual(3);
+    expect(many.titles!.length).toBeGreaterThanOrEqual(3);
+    expect(many.titles!.map((x) => x.label)).toEqual(expect.arrayContaining(['本塁打王', '打点王', '盗塁王']));
     expect(many.salary).toBeGreaterThan(one.salary);
     expect(many.salary).toBeLessThanOrEqual(10000 * (1 + APPRAISAL.title.maxPct) + 50);
     const mvp = appraise(p, stats({ rival: { ...rv, hr: 20 }, [p.id]: { games: 140, ab: 520, hits: 130, hr: 10, rbi: 40, sb: 3, avg: 0.25 } }, [p.id]));

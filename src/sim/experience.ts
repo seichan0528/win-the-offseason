@@ -26,14 +26,20 @@ export function experienceLabel(value: number): ExperienceLabel {
 }
 
 /** UI 用：球団の「短期決戦の経験」（値とラベル：豊富／普通／不足） */
-export function postseasonExperience(state: GameState, teamId: string): { value: number; label: ExperienceLabel } {
+export function postseasonExperience(state: GameState, teamId: string): { value: number; label: ExperienceLabel; enabled: boolean } {
   const t = state.teams.find((x) => x.id === teamId);
   const value = t ? teamExperience(t) : 0;
-  return { value, label: experienceLabel(value) };
+  return { value, label: experienceLabel(value), enabled: POSTSEASON_EXP.enabled };
 }
 
-/** 経験の差による勝率補正（A から見た値。±maxEdge） */
+/** 短期決戦の経験による勝率補正が有効か（POSTSEASON_EXP.enabled）。無効のとき UI は経験の表示を隠せる */
+export function postseasonExperienceEnabled(): boolean {
+  return POSTSEASON_EXP.enabled;
+}
+
+/** 経験の差による勝率補正（A から見た値。±maxEdge）。無効（POSTSEASON_EXP.enabled=false）のときは常に0 */
 export function experienceEdge(expA: number, expB: number): number {
+  if (!POSTSEASON_EXP.enabled) return 0;
   return clamp((expA - expB) * POSTSEASON_EXP.perPoint, -POSTSEASON_EXP.maxEdge, POSTSEASON_EXP.maxEdge);
 }
 

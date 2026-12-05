@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { POSTSEASON_EXP, SEASON } from '../src/data/balance';
+
+/** 経験補正は既定で停止中なので、補正を検証するテストの中だけ有効にする */
+function withEnabled<T>(f: () => T): T {
+  const cfg = POSTSEASON_EXP as unknown as { enabled: boolean };
+  const old = cfg.enabled;
+  cfg.enabled = true;
+  try {
+    return f();
+  } finally {
+    cfg.enabled = old;
+  }
+}
+
 import { applyPostseasonExperience, experienceEdge, experienceLabel, experienceMap, postseasonExperience, teamExperience } from '../src/sim/experience';
 import { playSeries, simulatePostseason } from '../src/sim/postseason';
 import { cloneRng, createRng } from '../src/sim/rng';
@@ -30,7 +43,7 @@ describe('短期決戦の経験（開始時）', () => {
     expect(r.label).toBe('不足');
     expect(experienceLabel(POSTSEASON_EXP.labelHigh)).toBe('豊富');
     expect(experienceLabel(POSTSEASON_EXP.labelMid)).toBe('普通');
-    expect(postseasonExperience(g, 'zzz')).toEqual({ value: 0, label: '不足' });
+    expect(postseasonExperience(g, 'zzz')).toEqual({ value: 0, label: '不足', enabled: false });
   });
 });
 
@@ -73,7 +86,20 @@ describe('経験値の増減', () => {
 });
 
 describe('短期決戦の補正', () => {
-  it('同じ戦力なら、経験の多い側が勝ち越しやすい（補正は最大 maxEdge）', () => {
+  it('停止中（既定）は補正なし：experienceEdge は0、経験を渡しても勝敗に影響しない。経験値の更新は続く', () => {
+    expect(POSTSEASON_EXP.enabled).toBe(false);
+    expect(experienceEdge(10, 0)).toBe(0);
+    expect(postseasonExperience(g, g.playerTeamId).enabled).toBe(false);
+    const season = simulateSeason(g.teams, 1, createRng('off'));
+    const exp = experienceMap(g.teams);
+    const withExp = simulatePostseason(season, createRng('r2'), exp);
+    const without = simulatePostseason(season, createRng('r2'));
+    expect(withExp.champion).toBe(without.champion);
+    expect(withExp.japanSeries.experienceEdge).toBeUndefined();
+    const a = playSeason(g);
+    expect(teamExperience(a.state.teams.find((t) => t.id === a.postseason.champion)!)).toBeGreaterThan(teamExperience(g.teams.find((t) => t.id === a.postseason.champion)!));
+  });
+  it('同じ戦力なら、経験の多い側が勝ち越しやすい（補正は最大 maxEdge。有効にしたとき）', () => withEnabled(() => {
     const strength = { A: 60, B: 60 };
     const edge = experienceEdge(10, 0);
     expect(edge).toBeGreaterThan(0);
@@ -90,8 +116,8 @@ describe('短期決戦の補正', () => {
     expect(withExp / 4000).toBeGreaterThan(without / 4000 + 0.04);
     expect(Math.abs(without / 4000 - 0.5)).toBeLessThan(0.04);
     expect(playSeries(createRng('x'), 'A', 'B', strength, 4, 0, edge).experienceEdge).toBe(edge);
-  });
-  it('補正は短期決戦だけ：ペナントレースは経験に関係なく同じ結果。経験を渡さなければ従来どおり', () => {
+  }));
+  it('補正は短期決戦だけ：ペナントレースは経験に関係なく同じ結果。経験を渡さなければ従来どおり', () => withEnabled(() => {
     const boosted = g.teams.map((t) => ({ ...t, players: t.players.map((p) => ({ ...p, postseasonExp: 12 })) }));
     expect(simulateSeason(boosted, 1, createRng('same')).final).toEqual(simulateSeason(g.teams, 1, createRng('same')).final);
     const season = simulateSeason(g.teams, 1, createRng('ps'));
@@ -103,5 +129,5 @@ describe('短期決戦の補正', () => {
     expect(withExp.experience).toBeDefined();
     expect(simulatePostseason(season, createRng('r'), exp)).toEqual(withExp);
     expect(SEASON.games).toBe(143);
-  });
+  }));
 });

@@ -479,6 +479,8 @@ export const POSTSEASON = {
  *   出場しなかった年（出場球団の控えを含む）は decay 倍に減る。上限は cap。
  */
 export const POSTSEASON_EXP = {
+  /** 一旦停止中（false）：経験値の更新・保持は続けるが、短期決戦の勝率補正はかけない。UI は postseasonExperienceEnabled() で表示の要否を判断する */
+  enabled: false,
   perPoint: 0.006,
   maxEdge: 0.07,
   gain: { csFirst: 1, csFinal: 2, japanSeries: 3, champion: 4 } as Record<'csFirst' | 'csFinal' | 'japanSeries' | 'champion', number>,

@@ -19,8 +19,8 @@ export interface ClubAppraisal {
   /** 提示する契約年数の目安 */
   years: number;
   band: AppraisalBand;
-  /** 獲得したタイトルの数（UI 表示用） */
-  titles?: number;
+  /** 獲得したタイトルの一覧（UI 表示用。例：首位打者・本塁打王。査定の計算は個数で行う） */
+  titles?: TitleInfo[];
   mvp?: boolean;
 }
 
@@ -64,49 +64,72 @@ export function performanceZ(p: Player, stats: StatsLike | undefined): number | 
   return (first ?? 0) + (farm ?? 0) * APPRAISAL.farmWeight;
 }
 
-const titleCache = new WeakMap<object, Map<string, number>>();
+/** タイトル（表彰）の種類 */
+export type TitleKey = 'avg' | 'hr' | 'rbi' | 'sb' | 'wins' | 'era' | 'saves' | 'holds';
+export interface TitleInfo {
+  key: TitleKey;
+  /** 表示名（首位打者・本塁打王・打点王・盗塁王・最多勝・最優秀防御率・最多セーブ・最優秀中継ぎ） */
+  label: string;
+}
+export const TITLE_LABEL: Record<TitleKey, string> = {
+  avg: '首位打者',
+  hr: '本塁打王',
+  rbi: '打点王',
+  sb: '盗塁王',
+  wins: '最多勝',
+  era: '最優秀防御率',
+  saves: '最多セーブ',
+  holds: '最優秀中継ぎ',
+};
+
+const titleCache = new WeakMap<object, Map<string, TitleInfo[]>>();
 
 /** タイトル保持者（全選手の中での各部門の首位。規定打席・規定投球回あり） */
 export function titleHolders(stats: StatsLike): Set<string> {
-  return new Set(titleCounts(stats).keys());
+  return new Set(titleLists(stats).keys());
 }
 
-/** 各選手が獲得したタイトルの数（部門ごとの首位。選手IDのキー） */
+/** 各選手が獲得したタイトルの数 */
 export function titleCounts(stats: StatsLike): Map<string, number> {
+  return new Map([...titleLists(stats)].map(([id, l]) => [id, l.length] as const));
+}
+
+/** 各選手が獲得したタイトルの一覧（部門ごとの首位。選手IDのキー。成績のオブジェクトごとにキャッシュ） */
+export function titleLists(stats: StatsLike): Map<string, TitleInfo[]> {
   const hit = titleCache.get(stats);
   if (hit) return hit;
-  const out = new Map<string, number>();
-  const top = <T>(items: [string, T][], better: (a: T, b: T) => boolean): void => {
+  const out = new Map<string, TitleInfo[]>();
+  const top = <T>(key: TitleKey, items: [string, T][], better: (a: T, b: T) => boolean): void => {
     let best: [string, T] | null = null;
     for (const it of items) if (!best || better(it[1], best[1])) best = it;
-    if (best) out.set(best[0], (out.get(best[0]) ?? 0) + 1);
+    if (best) out.set(best[0], [...(out.get(best[0]) ?? []), { key, label: TITLE_LABEL[key] }]);
   };
   const bats = Object.entries(stats.batting);
   const pits = Object.entries(stats.pitching);
   const qAb = SEASON.games * STATS.batter.qualifyPaPerGame;
   const qIp = SEASON.games * STATS.pitcher.qualifyIpPerGame;
-  top(bats.map(([id, b]) => [id, b.hr] as [string, number]), (a, b) => a > b);
-  top(bats.map(([id, b]) => [id, b.rbi] as [string, number]), (a, b) => a > b);
-  top(bats.map(([id, b]) => [id, b.sb] as [string, number]), (a, b) => a > b);
-  top(bats.filter(([, b]) => b.ab >= qAb).map(([id, b]) => [id, b.avg] as [string, number]), (a, b) => a > b);
-  top(pits.map(([id, l]) => [id, l.wins] as [string, number]), (a, b) => a > b);
-  top(pits.map(([id, l]) => [id, l.saves] as [string, number]), (a, b) => a > b);
-  top(pits.map(([id, l]) => [id, l.holds] as [string, number]), (a, b) => a > b);
-  top(pits.filter(([, l]) => l.ip >= qIp).map(([id, l]) => [id, l.era] as [string, number]), (a, b) => a < b);
+  top('hr', bats.map(([id, b]) => [id, b.hr] as [string, number]), (a, b) => a > b);
+  top('rbi', bats.map(([id, b]) => [id, b.rbi] as [string, number]), (a, b) => a > b);
+  top('sb', bats.map(([id, b]) => [id, b.sb] as [string, number]), (a, b) => a > b);
+  top('avg', bats.filter(([, b]) => b.ab >= qAb).map(([id, b]) => [id, b.avg] as [string, number]), (a, b) => a > b);
+  top('wins', pits.map(([id, l]) => [id, l.wins] as [string, number]), (a, b) => a > b);
+  top('saves', pits.map(([id, l]) => [id, l.saves] as [string, number]), (a, b) => a > b);
+  top('holds', pits.map(([id, l]) => [id, l.holds] as [string, number]), (a, b) => a > b);
+  top('era', pits.filter(([, l]) => l.ip >= qIp).map(([id, l]) => [id, l.era] as [string, number]), (a, b) => a < b);
   titleCache.set(stats, out);
   return out;
 }
 
-/** タイトル保持の数（各部門の首位）と MVP か */
-export function honorsOf(p: Player, stats: StatsLike | undefined): { titles: number; mvp: boolean } {
-  if (!stats) return { titles: 0, mvp: false };
-  return { titles: titleCount(stats, p.id), mvp: !!stats.mvp?.includes(p.id) };
+/** 獲得したタイトルの一覧（各部門の首位）と MVP か */
+export function honorsOf(p: Player, stats: StatsLike | undefined): { titles: TitleInfo[]; mvp: boolean } {
+  if (!stats) return { titles: [], mvp: false };
+  return { titles: titleLists(stats).get(p.id) ?? [], mvp: !!stats.mvp?.includes(p.id) };
 }
 
 export function bandOf(p: Player, stats: StatsLike | undefined): AppraisalBand {
   if (p.squad === 'development' || !stats) return 'flat';
   const h = honorsOf(p, stats);
-  if (h.titles > 0 || h.mvp) return 'bigUp';
+  if (h.titles.length > 0 || h.mvp) return 'bigUp';
   const z = performanceZ(p, stats);
   if (z === null) return 'flat';
   const t = APPRAISAL.thresholds;
@@ -124,21 +147,18 @@ export function appraise(p: Player, stats: StatsLike | undefined): ClubAppraisal
   const h = honorsOf(p, stats);
   const T = APPRAISAL.title;
   let pct = APPRAISAL.pct[band];
-  if (h.titles > 0 || h.mvp) {
-    pct = (h.titles > 0 ? T.title + T.titleExtra * (h.titles - 1) : 0) + (h.mvp ? T.mvp : 0);
+  if (h.titles.length > 0 || h.mvp) {
+    pct = (h.titles.length > 0 ? T.title + T.titleExtra * (h.titles.length - 1) : 0) + (h.mvp ? T.mvp : 0);
     pct = Math.min(T.maxPct, pct);
   }
   let salary = p.contract.salary * (1 + pct);
   if (band === 'bigUp') {
     const m = APPRAISAL.market;
     const z = Math.max(0, Math.min(m.zMax, performanceZ(p, stats) ?? 0));
-    const eff = calcOverall(p) + z * m.zToOverall + (h.titles > 0 ? m.titleBonus : 0) + (h.mvp ? m.mvpBonus : 0);
+    const eff = calcOverall(p) + z * m.zToOverall + (h.titles.length > 0 ? m.titleBonus : 0) + (h.mvp ? m.mvpBonus : 0);
     salary = Math.max(salary, Math.min(marketSalary(eff) * m.factor, p.contract.salary * m.maxMultiple));
   }
   salary = Math.min(SALARY.max, Math.max(SALARY.min, roundSal(salary)));
   return { salary, years, band, titles: h.titles, mvp: h.mvp };
 }
 
-function titleCount(stats: StatsLike, id: string): number {
-  return titleCounts(stats).get(id) ?? 0;
-}
