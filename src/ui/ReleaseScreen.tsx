@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { summarizeRoster } from '../sim/constraints';
-import { poolAskingDevelopment, releasableRoster, releasePlayer, releaseToDevelopment } from '../sim/contracts';
+import { releasableRoster, releasePlayer, releaseToDevelopment } from '../sim/contracts';
 import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import type { GameState } from '../sim/types';
@@ -134,7 +134,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
                   <button type="button" className={`btn grow${selected.has(p.id) ? " active" : ""}`} aria-pressed={selected.has(p.id)} onClick={() => toggle(p.id)}>
                     {selected.has(p.id) ? "✓ 戦力外に選択中（タップで解除）" : "戦力外に選ぶ"}
                   </button>
-                  {p.squad === "regular" && <button type="button" className="btn grow" disabled={!canToDevelopment} onClick={() => dev(p.id)}>育成で再契約（{formatMoney(poolAskingDevelopment(p).salary)}・違約金なし）</button>}
+                  {p.squad === "regular" && <button type="button" className="btn grow" disabled={!canToDevelopment} onClick={() => dev(p.id)}>育成で再契約</button>}
                 </div>
               )}
             </div>

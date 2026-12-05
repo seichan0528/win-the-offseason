@@ -126,3 +126,6 @@ input[type=text], .field input:not([type=radio]), select {
 .lp { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .card.popup { position: relative; max-width: 340px; width: 100%; cursor: default; display: flex; flex-direction: column; gap: 6px; padding-right: 52px; }
 .popup-close { position: absolute; top: 4px; right: 4px; min-width: 44px; }
+.btn-fit { font-size: .8rem; padding: 0 6px; white-space: nowrap; }
+.sticky-bar.col .row .btn.primary { flex: 1; }
+.banner-goal { text-align: left; font-weight: 600; margin-bottom: 6px; }

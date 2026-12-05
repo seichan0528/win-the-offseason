@@ -3,7 +3,7 @@ import { LEAGUE_NAMES } from '../data/names';
 import type { YearResult } from '../sim/year';
 import type { GameState, LeagueAwards, LeagueId, SeriesResult, StandingRow } from '../sim/types';
 import { experienceLabel, postseasonExperienceEnabled } from '../sim/experience';
-import { REACH_LABEL, findPlayer, fmtPct, formatMoney, playerLabel, teamName } from './format';
+import { findPlayer, fmtPct, formatMoney, playerLabel, teamName } from './format';
 
 const LEAGUES: LeagueId[] = ['east', 'west'];
 type Stage = 'season' | 'post' | 'owner';
@@ -28,15 +28,17 @@ export function YearFlow({ before, result, onDone }: Props) {
 }
 
 function Table({ rows, myId, teams }: { rows: StandingRow[]; myId: string; teams: GameState['teams'] }) {
+  // sim が引き分け（ties）を出すようになったら「分」列を表示する
+  const hasTies = rows.some((r) => (r as { ties?: number }).ties !== undefined);
   return (
     <table className="standings">
-      <thead><tr><th>順</th><th className="l">球団</th><th>勝</th><th>敗</th><th>勝率</th><th>差</th></tr></thead>
+      <thead><tr><th>順</th><th className="l">球団</th><th>勝</th><th>敗</th>{hasTies && <th>分</th>}<th>勝率</th><th>差</th></tr></thead>
       <tbody>
         {[...rows].sort((a, b) => a.rank - b.rank).map((r) => (
           <tr key={r.teamId} className={r.teamId === myId ? 'me' : ''}>
             <td>{r.rank}</td>
             <td className="l">{teamName(teams, r.teamId)}{r.teamId === myId ? ' ★' : ''}</td>
-            <td>{r.wins}</td><td>{r.losses}</td><td>{fmtPct(r.pct)}</td>
+            <td>{r.wins}</td><td>{r.losses}</td>{hasTies && <td>{(r as { ties?: number }).ties ?? 0}</td>}<td>{fmtPct(r.pct)}</td>
             <td>{r.gamesBehind === 0 ? '-' : r.gamesBehind.toFixed(1)}</td>
           </tr>
         ))}
@@ -154,13 +156,10 @@ function OwnerStage({ result, onNext, label }: { before: GameState; result: Year
   return (
     <section className="screen">
       <h2>オーナー評価</h2>
-      <div className={`banner${ev.achieved ? ' win' : ' lose'}`}>{ev.achieved ? '目標達成' : '目標未達'}{!ev.achieved && ev.warning && <div className="small">⚠ 警告：連続未達 {ev.consecutiveMisses}回（解任制度は現在停止中）</div>}</div>
-      <div className="card">
-        <div className="muted small">目標</div>
-        <strong>{ev.goal.text}</strong>
-        <div className="small">
-          {ev.wins}勝{ev.losses}敗 ／ リーグ{ev.rank}位 ／ {REACH_LABEL[ev.reached]}
-        </div>
+      <div className={`banner${ev.achieved ? ' win' : ' lose'}`}>
+        <div className="small banner-goal">目標：{ev.goal.text}</div>
+        {ev.achieved ? '目標達成' : '目標未達'}
+        {!ev.achieved && ev.warning && <div className="small">⚠ 警告：連続未達 {ev.consecutiveMisses}回（解任制度は現在停止中）</div>}
       </div>
       {ev.retainedByImprovement && (
         <div className="card" role="status">

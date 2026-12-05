@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type MouseEvent } from 'react';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import type { GameState, Player } from '../sim/types';
 import { careerHighLine, playerLabel, playerLines, roleLabel } from './format';
@@ -71,6 +71,12 @@ export function usePlayerPopup(state: GameState) {
 
 function PlayerPopup({ state, p, onClose }: { state: GameState; p: Player; onClose: () => void }) {
   const ch = careerHighLine(state, p.id);
+  // 表示中は背後の一覧をスクロールさせない
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = prev; };
+  }, []);
   return (
     <div className="overlay" role="dialog" aria-label={`${playerLabel(p)}の詳細`} onClick={onClose}>
       <div className="card popup" onClick={(e) => e.stopPropagation()}>
@@ -80,13 +86,13 @@ function PlayerPopup({ state, p, onClose }: { state: GameState; p: Player; onClo
           <strong>{playerLabel(p)}</strong>
         </div>
         <div className="small muted">{p.age}歳 ／ プロ{p.proYears}年目 ／ {roleLabel(p)}</div>
+        {playerLines(state, p.id).map((l, i) => (
+          <div key={i} className="small">{l.label ? <span className="tag">{l.label}</span> : <span className="tag">前年</span>}{l.text}</div>
+        ))}
         <div className="small">
           <span className="tag">キャリアハイ</span>
           {ch ? ch.text : '記録なし'}
         </div>
-        {playerLines(state, p.id).map((l, i) => (
-          <div key={i} className="small">{l.label ? <span className="tag">{l.label}</span> : <span className="tag">前年</span>}{l.text}</div>
-        ))}
       </div>
     </div>
   );

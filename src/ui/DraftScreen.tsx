@@ -229,7 +229,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         {sel && selVio.length > 0 && <div className="over small" role="alert">指名できません：{reasonText(selVio)}</div>}
         <div className="row">
           <button type="button" className="btn" onClick={onFront}>フロントへ</button>
-          <button type="button" className="btn grow" onClick={auto}>おまかせ指名</button>
+          <button type="button" className="btn grow btn-fit" onClick={auto}>おまかせ指名</button>
           {pend.kind !== 'firstRoundBid' && <button type="button" className="btn grow" onClick={() => pick(null)}>{endLabel}</button>}
         </div>
         <button type="button" className="btn primary" disabled={!selOk} onClick={() => (pend.kind === 'firstRoundBid' ? bid(sel) : pick(sel))}>
