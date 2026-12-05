@@ -3,6 +3,7 @@ import { OWNER } from '../data/balance';
 import { LEAGUE_NAMES } from '../data/names';
 import type { GameState, SeasonReach } from '../sim/types';
 import type { YearResult } from '../sim/year';
+import { gmRank } from './gmRank';
 import { findPlayer, fmtAvg, playerLabel } from './format';
 
 const W = 1080;
@@ -38,13 +39,17 @@ export function renderResultCard(before: GameState, result: YearResult): Promise
     c.fillText(s, x, y);
   };
 
-  text('最下位球団を、日本一へ。', W / 2, 110, 36, { color: '#d8dce6', align: 'center' });
-  text(title, W / 2, 210, 84, { bold: true, align: 'center', color: cleared ? '#ffe27a' : '#ffb4ab' });
-  text(`${me.name}（架空）／ ${LEAGUE_NAMES[me.league]}`, W / 2, 280, 40, { align: 'center' });
-  text(`MVP：${mvp ? playerLabel(mvp) : 'なし'}`, W / 2, 345, 42, { bold: true, align: 'center', color: '#ffe27a' });
+  const gm = gmRank(st.owner);
+  text('最下位球団を、日本一へ。', W / 2, 100, 32, { color: '#d8dce6', align: 'center' });
+  text('GMランク', W / 2, 160, 34, { color: '#d8dce6', align: 'center' });
+  text(gm.grade, W / 2, 300, 170, { bold: true, align: 'center', color: gm.color });
+  text(gm.title, W / 2, 365, 54, { bold: true, align: 'center' });
+  text(title, W / 2, 440, 60, { bold: true, align: 'center', color: cleared ? '#ffe27a' : '#ffb4ab' });
+  text(`${me.name}（架空）／ ${LEAGUE_NAMES[me.league]}`, W / 2, 495, 34, { align: 'center' });
+  text(`MVP：${mvp ? playerLabel(mvp) : 'なし'}`, W / 2, 550, 36, { bold: true, align: 'center', color: '#ffe27a' });
 
   // 年表
-  let y = 430;
+  let y = 610;
   text('年表', 80, y, 38, { bold: true });
   y += 20;
   c.fillStyle = 'rgba(255,255,255,0.3)';
@@ -57,7 +62,7 @@ export function renderResultCard(before: GameState, result: YearResult): Promise
   text('到達', cols[3] as number, y, 30, { color: '#aab0bf' });
   text('目標', cols[4] as number, y, 30, { color: '#aab0bf', align: 'right' });
   for (const h of st.owner.history) {
-    y += 52;
+    y += 46;
     text(`${h.year}`, cols[0] as number, y, 36);
     text(`${h.rank}位`, cols[1] as number, y, 36);
     text(`${h.wins}-${h.losses}${h.ties > 0 ? `-${h.ties}` : ''}`, cols[2] as number, y, 36);

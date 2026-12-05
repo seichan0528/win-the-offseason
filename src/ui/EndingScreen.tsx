@@ -3,6 +3,7 @@ import { OWNER } from '../data/balance';
 import { LEAGUE_NAMES } from '../data/names';
 import type { GameState } from '../sim/types';
 import type { YearResult } from '../sim/year';
+import { gmRank } from './gmRank';
 import { renderResultCard } from './shareImage';
 import type { SeasonReach } from '../sim/types';
 import { findPlayer, fmtAvg, playerLabel } from './format';
@@ -66,7 +67,12 @@ export function buildShareText(before: GameState, result: YearResult): string {
       : st.owner.status === 'fired'
         ? `${ev.year}年目で解任… 最終順位${ev.rank}位`
         : `${OWNER.maxYears}年で日本一に届かず…`;
-  return `${head}\n球団：${me.name}（架空）\nMVP：${mvpName}\n#ゼロから日本一`;
+  const gm = gmRank(st.owner);
+  return `${head}
+GMランク：${gm.grade} ${gm.title}
+球団：${me.name}（架空）
+MVP：${mvpName}
+#ゼロから日本一`;
 }
 
 export function EndingScreen({ before, result, onAgain }: Props) {
@@ -74,6 +80,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   const me = st.teams.find((t) => t.id === st.playerTeamId)!;
   const status = st.owner.status;
   const ev = result.evaluation;
+  const gm = gmRank(st.owner);
   const title = status === 'cleared' ? `${ev.year}年目で日本一！` : status === 'fired' ? `${ev.year}年目に解任` : `${OWNER.maxYears}年で日本一に届かず`;
 
   const [imgUrl, setImgUrl] = useState<string | null>(null);
@@ -108,6 +115,12 @@ export function EndingScreen({ before, result, onAgain }: Props) {
 
   return (
     <section className="screen tall">
+      <div className="gm-rank" style={{ borderColor: gm.color }}>
+        <div className="gm-label">GMランク</div>
+        <div className="gm-grade" style={{ color: gm.color }}>{gm.grade}</div>
+        <div className="gm-title">{gm.title}</div>
+        <div className="muted small">{gm.desc}</div>
+      </div>
       <div className={`banner${status === 'cleared' ? ' win' : ' lose'}`}>{title}</div>
       <div className="muted">{me.name} ／ {LEAGUE_NAMES[me.league]}</div>
       <div className="card">

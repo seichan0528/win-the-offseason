@@ -147,3 +147,7 @@ input[type=text], .field input:not([type=radio]), select {
 .stat-table.compact .tag { display: none; }
 .result-img { width: 100%; height: auto; display: block; margin-top: 8px; border-radius: 8px; }
 .star { color: #b28704; margin-left: 2px; }
+.gm-rank { text-align: center; border: 4px solid var(--border); border-radius: 12px; padding: 10px 8px; background: var(--card); animation: pop .5s ease-out; }
+.gm-label { font-size: .9rem; color: var(--muted); }
+.gm-grade { font-size: 4rem; font-weight: 900; line-height: 1.05; letter-spacing: .04em; }
+.gm-title { font-size: 1.25rem; font-weight: 800; }
