@@ -252,6 +252,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
         <h2>FA市場</h2>
       </header>
       {header}
+      {gs.lastSeasonStats.year === 0 && <p className="notice"><strong>最初のオフ：戦力を一気に作り変えるチャンスです。</strong>FA・自由契約に即戦力がそろっています。自由契約タブは前年成績順で見つけやすくなっています。</p>}
       <p className="notice">今のチーム状況では、高い条件が必要です。気になる選手を選んで条件を出しましょう。</p>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={view === "fa"} className={view === "fa" ? "active" : ""} onClick={() => setView("fa")}>FA選手（{rows.length}）</button>

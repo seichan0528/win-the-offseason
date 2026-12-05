@@ -18,6 +18,8 @@ export function SummaryScreen({ game, season, onNext }: { game: GameState; seaso
 
       {intro && a.story && <div className="banner lose story">{a.story}</div>}
 
+      {intro && <div className="notice"><strong>最初のオフで戦力を一気に作り変えよう</strong><br />FA・自由契約・ドラフトで即戦力を狙えます。予算にも補強の余地があります。</div>}
+
       <div className="card">
         <div className="row between"><span>{intro ? '前年の成績' : '今季の成績'}</span><strong>{a.rank}位 ／ {a.wins}勝{a.losses}敗</strong></div>
         {intro && (

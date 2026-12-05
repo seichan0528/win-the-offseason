@@ -7,7 +7,7 @@ import { postseasonExperience, postseasonExperienceEnabled } from '../sim/experi
 import { summarizeRoster, teamBudget } from '../sim/constraints';
 import { getLastSeasonStats } from '../sim/season';
 import { offseasonReady } from '../sim/year';
-import { ROSTER_LIMIT } from '../data/balance';
+import { OWNER, ROSTER_LIMIT } from '../data/balance';
 import { LEAGUE_NAMES } from '../data/names';
 import type { GameState, Player } from '../sim/types';
 import { careerLabel, formatMoney, playerLabel, roleLabel, statLines, vetClass } from './format';
@@ -85,7 +85,7 @@ export function HomeScreen({ game, awakenings = [], onAwakeningsClose, onPlay, o
         <FlashOverlay flash={{ title: mineAw.length ? '覚醒！' : '他球団で覚醒', lines: awLines, tone: mineAw.length ? 'win' : undefined }} onClose={onAwakeningsClose} />
       )}
       <header className="front">
-        <div className="muted small">{game.year}年目{game.phase === 'ready' ? "" : "（オフ）"} ／ {LEAGUE_NAMES[team.league]}</div>
+        <div className="muted small">{game.year}年目／最大{OWNER.maxYears}年{game.phase === 'ready' ? "" : "（オフ）"} ／ {LEAGUE_NAMES[team.league]}</div>
         <h2>{team.name}</h2>
       </header>
 

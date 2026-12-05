@@ -1,3 +1,4 @@
+import { OWNER } from '../data/balance';
 import { LEAGUE_NAMES } from '../data/names';
 import type { GameState } from '../sim/types';
 import type { YearResult } from '../sim/year';
@@ -17,7 +18,7 @@ export function buildShareText(before: GameState, result: YearResult): string {
       ? `最下位球団を${ev.year}年目で日本一に！`
       : st.owner.status === 'fired'
         ? `${ev.year}年目で解任… 最終順位${ev.rank}位`
-        : `${ev.year}年かけても日本一に届かず…`;
+        : `${OWNER.maxYears}年で日本一に届かず…`;
   return `${head}\n球団：${me.name}（架空）\nMVP：${mvpName}\n#ゼロから日本一`;
 }
 
@@ -26,7 +27,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   const me = st.teams.find((t) => t.id === st.playerTeamId)!;
   const status = st.owner.status;
   const ev = result.evaluation;
-  const title = status === 'cleared' ? `${ev.year}年目で日本一！` : status === 'fired' ? `${ev.year}年目に解任` : '10年で日本一に届かず';
+  const title = status === 'cleared' ? `${ev.year}年目で日本一！` : status === 'fired' ? `${ev.year}年目に解任` : `${OWNER.maxYears}年で日本一に届かず`;
 
   const share = () => {
     const text = buildShareText(before, result);
