@@ -61,7 +61,7 @@ function App() {
     const note = r.note && <p className="notice">{r.note}</p>;
     switch (g.phase) {
       case 'summary':
-        return <SummaryScreen game={g} season={r.season} onNext={() => advance({ ...enterDraft(g), note: null })} />;
+        return <SummaryScreen game={g} season={r.season} onNext={() => advance({ ...enterDraft(g), note: null })} onFront={goHome} />;
       case 'draft': {
         const d = r.draft ?? startDraft(g, r.season);
         return (
@@ -128,7 +128,7 @@ function App() {
           onBack={() => setScreen({ name: 'title' })}
           onSelect={(teamId) => {
             setRun({ game: startGame(generateLeague(screen.seed), teamId), retired: [], expired: [], draft: null, note: null });
-            goHome();
+            setScreen({ name: 'step' });
           }}
         />
       )}

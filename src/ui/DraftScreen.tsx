@@ -30,7 +30,6 @@ const VIOLATION_TEXT: Record<Violation['code'], (v: Violation) => string> = {
 };
 const reasonText = (vs: Violation[]): string => vs.map((v) => VIOLATION_TEXT[v.code](v)).join(' ／ ');
 
-type Tab = 'all' | 'pitcher' | 'batter';
 type Sort = 'overall' | 'age';
 
 export interface Flash { title: string; lines: string[]; tone?: 'win' | 'lose' }
@@ -56,7 +55,6 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   const [d, setD] = useState<DraftState>(start);
   useEffect(() => { onSync(d); }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sel, setSel] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>('all');
   const [sort, setSort] = useState<Sort>('overall');
   const [flash, setFlash] = useState<Flash | null>(null);
 
@@ -67,11 +65,13 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   const nameOf = (id: string) => { const c = cand.get(id); return c ? playerLabel(c) : id; };
   const teamOf = (id: string) => teamName(d.game.teams, id);
 
-  const rows = useMemo(() => {
-    const list = d.remaining.map((id) => cand.get(id) as Player).filter((p) => tab === 'all' || p.kind === tab);
+  const cols = useMemo(() => {
+    const list = d.remaining.map((id) => cand.get(id) as Player);
     const key = (p: Player) => (sort === 'overall' ? calcOverall(p) : -p.age);
-    return list.sort((a, b) => key(b) - key(a) || (a.id < b.id ? -1 : 1));
-  }, [d.remaining, cand, tab, sort]);
+    const order = (a: Player, b: Player) => key(b) - key(a) || calcOverall(b) - calcOverall(a) || (a.id < b.id ? -1 : 1);
+    return { pitchers: list.filter((p) => p.kind === 'pitcher').sort(order), batters: list.filter((p) => p.kind === 'batter').sort(order) };
+  }, [d.remaining, cand, sort]);
+  const total = cols.pitchers.length + cols.batters.length;
 
   const violations = (id: string): Violation[] => (pend.kind === 'done' ? [] : checkSigning(d, me, id, squad));
   const selVio = sel && d.remaining.includes(sel) ? violations(sel) : [];
@@ -183,45 +183,42 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
       </header>
       <BudgetInfo game={d.game} />
 
-      <div className="tabs" role="tablist">
-        {([['all', '全て'], ['pitcher', '投手'], ['batter', '野手']] as [Tab, string][]).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{l}</button>
-        ))}
-      </div>
       <label className="sort">
         並べ替え
         <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
           <option value="overall">総合力</option>
           <option value="age">若い順</option>
         </select>
-        <span className="muted small">残り {rows.length}人</span>
+        <span className="muted small">残り {total}人</span>
       </label>
 
-      <ul className="list">
-        {rows.map((p) => {
-          const ng = violations(p.id).length > 0;
-          return (
-            <li key={p.id}>
-              <button
-                type="button"
-                className={`card cand${vetClass(p)}${p.id === sel ? ' selected' : ''}${ng ? ' ng' : ''}`}
-                aria-pressed={p.id === sel}
-                onClick={() => setSel(p.id)}
-              >
-                <RankBadge rank={rankFromOverall(calcOverall(p))} />
-                <span className="grow">
-                  <strong>{playerLabel(p)}</strong>
-                  <span className="muted small block">
-                    {ORIGIN_LABEL[p.origin]} ／ {p.age}歳 ／ {p.kind === 'pitcher' ? '投手' : '野手'} {roleLabel(p)}
+      <div className="cand-grid">
+        {([["投手", cols.pitchers], ["野手", cols.batters]] as [string, Player[]][]).map(([title, list]) => (
+          <div key={title} className="cand-col">
+            <div className="cand-head">{title}（{list.length}）</div>
+            {list.map((p) => {
+              const ng = violations(p.id).length > 0;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  className={`card cand-sq${vetClass(p)}${p.id === sel ? " selected" : ""}${ng ? " ng" : ""}`}
+                  aria-pressed={p.id === sel}
+                  onClick={() => setSel(p.id)}
+                >
+                  <span className="row sq-top">
+                    <RankBadge rank={rankFromOverall(calcOverall(p))} small />
+                    <strong className="sq-name">{playerLabel(p)}</strong>
                   </span>
+                  <span className="muted sq-meta">{ORIGIN_LABEL[p.origin]} ／ {p.age}歳 ／ {roleLabel(p)}</span>
                   <ScoutLine p={p} />
-                  {ng && <span className="small block over">指名不可</span>}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                  {ng && <span className="over sq-meta">指名不可</span>}
+                </button>
+              );
+            })}
+          </div>
+        ))}
+      </div>
 
       <div className="sticky-bar col">
         {sel && selVio.length > 0 && <div className="over small" role="alert">指名できません：{reasonText(selVio)}</div>}

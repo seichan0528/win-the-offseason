@@ -98,3 +98,25 @@ input[type=text], .field input:not([type=radio]), select {
 .tag.title-tag { background: #b28704; color: #fff; }
 .screen.taller { padding-bottom: 230px; }
 .btn.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
+.dept-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 6px; }
+.dept { border: 2px solid var(--border); border-radius: 8px; padding: 6px 4px; text-align: center; min-width: 0; }
+.dept-name { font-size: .8rem; color: var(--muted); }
+.dept-rank { font-size: 1.5rem; font-weight: 800; line-height: 1.2; }
+.dept-tier { font-size: .7rem; font-weight: 700; }
+.dept-detail { font-size: .62rem; color: var(--muted); margin-top: 4px; word-break: keep-all; overflow-wrap: anywhere; }
+.dept-top { border-color: #1565c0; background: rgba(21,101,192,.12); } .dept-top .dept-tier, .dept-top .dept-rank { color: #1565c0; }
+.dept-low { border-color: var(--danger); background: var(--danger-bg); } .dept-low .dept-tier, .dept-low .dept-rank { color: var(--danger); }
+@media (prefers-color-scheme: dark) { .dept-top .dept-tier, .dept-top .dept-rank { color: #7fb0ff; } .dept-top { border-color: #6ea0ff; } }
+.cand-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+.cand-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cand-head { font-weight: 700; font-size: .9rem; text-align: center; }
+.card.cand-sq { display: flex; flex-direction: column; gap: 3px; align-items: stretch; aspect-ratio: 1 / 1; overflow: hidden;
+  padding: 6px; min-height: 0; font-size: .7rem; cursor: pointer; }
+.card.cand-sq.selected { aspect-ratio: auto; overflow: visible; }
+.card.cand-sq.ng { opacity: .6; }
+.sq-top { gap: 4px; align-items: center; }
+.sq-name { font-size: .78rem; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
+.sq-meta { font-size: .68rem; }
+.card.cand-sq .scout { font-size: .66rem; }
+.card.cand-sq:not(.selected) .scout > span { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.card.cand-sq .rank-small { width: 24px; height: 24px; font-size: .75rem; }
