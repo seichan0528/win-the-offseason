@@ -141,3 +141,9 @@ input[type=text], .field input:not([type=radio]), select {
 .stat-table.timeline th:nth-child(2), .stat-table.timeline td:nth-child(2) { width: 3.5em; }
 .stat-table.timeline th:nth-child(3), .stat-table.timeline td:nth-child(3) { width: 6em; }
 .stat-table.timeline th:nth-child(5), .stat-table.timeline td:nth-child(5) { width: 3.5em; }
+.stat-table.compact { font-size: .75rem; table-layout: auto; }
+.stat-table.compact th, .stat-table.compact td { padding: 4px 2px; }
+.stat-table.compact td.nm { max-width: 5.5em; }
+.stat-table.compact .tag { display: none; }
+.result-img { width: 100%; height: auto; display: block; margin-top: 8px; border-radius: 8px; }
+.star { color: #b28704; margin-left: 2px; }

@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
 import { OWNER } from '../data/balance';
 import { LEAGUE_NAMES } from '../data/names';
 import type { GameState } from '../sim/types';
 import type { YearResult } from '../sim/year';
+import { renderResultCard } from './shareImage';
 import type { SeasonReach } from '../sim/types';
 import { findPlayer, fmtAvg, playerLabel } from './format';
 
@@ -18,14 +20,14 @@ function SeasonStats({ result }: { result: YearResult }) {
   const batters = me.players.filter((p) => p.kind === 'batter' && result.season.batting[p.id]).sort((a, b) => (result.season.batting[b.id]!.ab - result.season.batting[a.id]!.ab));
   const pitchers = me.players.filter((p) => p.kind === 'pitcher' && result.season.pitching[p.id]).sort((a, b) => (result.season.pitching[b.id]!.ip - result.season.pitching[a.id]!.ip));
   const Name = ({ id, p }: { id: string; p: Parameters<typeof playerLabel>[0] }) => (
-    <td className="l nm">{playerLabel(p)}{marks(id).map((x) => <span key={x} className="tag title-tag">{x}</span>)}</td>
+    <td className="l nm">{playerLabel(p)}{marks(id).length > 0 && <span className="star" title={marks(id).join('・')}>★</span>}</td>
   );
   return (
     <div className="card">
       <strong>{result.evaluation.year}年目 優勝シーズンの成績</strong>
-      <div className="muted small">野手（打席数の多い順）</div>
-      <div className="tbl-scroll">
-        <table className="stat-table">
+      <div className="muted small">★ = MVP・タイトル獲得 ／ 野手（打席数の多い順）</div>
+      <div>
+        <table className="stat-table compact">
           <thead><tr><th className="l">選手</th><th>試合</th><th>打率</th><th>本</th><th>打点</th><th>盗塁</th></tr></thead>
           <tbody>
             {batters.map((p) => { const b = result.season.batting[p.id]!; return (
@@ -35,8 +37,8 @@ function SeasonStats({ result }: { result: YearResult }) {
         </table>
       </div>
       <div className="muted small">投手（投球回の多い順）</div>
-      <div className="tbl-scroll">
-        <table className="stat-table">
+      <div>
+        <table className="stat-table compact">
           <thead><tr><th className="l">選手</th><th>登板</th><th>勝</th><th>敗</th><th>S</th><th>H</th><th>防御率</th><th>回</th></tr></thead>
           <tbody>
             {pitchers.map((p) => { const q = result.season.pitching[p.id]!; return (
@@ -74,6 +76,31 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   const ev = result.evaluation;
   const title = status === 'cleared' ? `${ev.year}年目で日本一！` : status === 'fired' ? `${ev.year}年目に解任` : `${OWNER.maxYears}年で日本一に届かず`;
 
+  const [imgUrl, setImgUrl] = useState<string | null>(null);
+  const [imgMsg, setImgMsg] = useState<string | null>(null);
+  useEffect(() => () => { if (imgUrl) URL.revokeObjectURL(imgUrl); }, [imgUrl]);
+  const saveImage = async () => {
+    try {
+      const blob = await renderResultCard(before, result);
+      const url = URL.createObjectURL(blob);
+      setImgUrl(url);
+      // ダウンロードを試す。制限された環境では下に表示した画像を長押しで保存する
+      try {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'zero-kara-nihonichi.png';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setImgMsg('画像を保存しました。保存されない場合は、下の画像を長押ししてください。');
+      } catch {
+        setImgMsg('下の画像を長押しして保存してください。');
+      }
+    } catch {
+      setImgMsg('画像を作成できませんでした。');
+    }
+  };
+
   const share = () => {
     const text = buildShareText(before, result);
     window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
@@ -102,6 +129,11 @@ export function EndingScreen({ before, result, onAgain }: Props) {
         </div>
       </div>
       {status === 'cleared' && <SeasonStats result={result} />}
+      <div className="card">
+        <button type="button" className="btn" onClick={saveImage}>結果を画像で保存</button>
+        {imgMsg && <div className="small" role="status">{imgMsg}</div>}
+        {imgUrl && <a href={imgUrl} target="_blank" rel="noopener"><img src={imgUrl} alt="結果カード（長押しで保存）" className="result-img" /></a>}
+      </div>
       <div className="sticky-bar">
         <button className="btn" onClick={onAgain}>もう一度</button>
         <button className="btn primary" onClick={share}>Xでシェア</button>
