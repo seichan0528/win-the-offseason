@@ -227,6 +227,9 @@ const randomStrategy: Strategy = {
 };
 
 /** ---- 育成重視：若手・高潜在を残し、ベテラン高年俸を整理。ドラフトは潜在重視。FAはほぼ使わない ---- */
+/** 育成重視が開始時などに補う即戦力の最大人数 */
+const DEV_VET_MAX = 4;
+
 const developmentStrategy: Strategy = {
   cutFirst: (p) => p.squad === 'regular' && clearlyUseless(p),
   decide(p, season) {
@@ -248,16 +251,28 @@ const developmentStrategy: Strategy = {
     };
   },
   pool(state) {
-    // 「ほぼ使わない」：若く高潜在の選手が余っていれば最大1人だけ
-    const cand = state.freeAgentPool
+    // 若く高潜在の選手が余っていれば最大1人。さらに、即戦力（総合力68以上・31歳以下）を最大 vetMax 人だけ補う（5シーズン制：開始時の補強の見せ場を最低限使う）
+    let cur = state;
+    const young = cur.freeAgentPool
       .filter((e) => e.player.squad === 'regular' && e.player.age <= 24 && calcPotentialOverall(e.player) >= 65)
       .sort((a, b) => calcPotentialOverall(b.player) - calcPotentialOverall(a.player))
       .slice(0, 3);
-    for (const e of cand) {
-      const r = trySign(state, e.player.id);
-      if (r) return r;
+    for (const e of young) {
+      const r = trySign(cur, e.player.id);
+      if (r) {
+        cur = r;
+        break;
+      }
     }
-    return state;
+    const vets = cur.freeAgentPool
+      .filter((e) => e.player.squad === 'regular' && e.player.age <= 31 && calcOverall(e.player) >= 68)
+      .sort((a, b) => calcOverall(b.player) - calcOverall(a.player))
+      .slice(0, DEV_VET_MAX);
+    for (const e of vets) {
+      const r = trySign(cur, e.player.id);
+      if (r) cur = r;
+    }
+    return cur;
   },
   fa(state, season) {
     // FA市場は使わないが、宣言した自球団の元選手（功労者・若手）は残留を提示する
@@ -274,11 +289,11 @@ const developmentStrategy: Strategy = {
   draft: {
     value: (p, sq) => {
       const pot = calcPotentialOverall(p);
-      const v = pot * 0.8 + calcOverall(p) * 0.2 + (p.age <= 19 ? 2 : 0);
+      const v = pot * 0.6 + calcOverall(p) * 0.4 + (p.age <= 19 ? 2 : 0);
       return v >= (sq === 'regular' ? 50 : 46) ? v : null;
     },
-    maxRegular: 7,
-    maxDevelopment: 4,
+    maxRegular: 10,
+    maxDevelopment: 6,
   },
 };
 
