@@ -25,6 +25,7 @@ export function enterRelease(d: DraftState): GameState {
 /** 戦力外 → FA市場を開く（auto: 自球団もおまかせで戦力外を決める） */
 export function enterFa(g: GameState, auto = false): { game: GameState; released: PoolEntry[] } {
   const r = finishRelease(g, { autoPlayerTeam: auto });
+  if (r.ok === false) return { game: g, released: [] }; // 支配下が70人超（r.blockers に理由）
   return { game: openFaMarket(r.state, {}), released: r.released };
 }
 

@@ -131,3 +131,13 @@ input[type=text], .field input:not([type=radio]), select {
 .banner-goal { text-align: left; font-weight: 600; margin-bottom: 6px; }
 .nowrap { white-space: nowrap; }
 .lp-hint { font-size: .9rem; color: var(--accent); font-weight: 600; }
+.tbl-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.stat-table { border-collapse: collapse; width: 100%; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.stat-table th, .stat-table td { padding: 5px 6px; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.stat-table th { color: var(--muted); font-weight: 600; }
+.stat-table .l { text-align: left; }
+.stat-table td.nm { max-width: 11em; overflow: hidden; text-overflow: ellipsis; }
+.stat-table.timeline th:nth-child(1), .stat-table.timeline td:nth-child(1) { width: 3em; }
+.stat-table.timeline th:nth-child(2), .stat-table.timeline td:nth-child(2) { width: 3.5em; }
+.stat-table.timeline th:nth-child(3), .stat-table.timeline td:nth-child(3) { width: 6em; }
+.stat-table.timeline th:nth-child(5), .stat-table.timeline td:nth-child(5) { width: 3.5em; }

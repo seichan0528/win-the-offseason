@@ -2,7 +2,52 @@ import { OWNER } from '../data/balance';
 import { LEAGUE_NAMES } from '../data/names';
 import type { GameState } from '../sim/types';
 import type { YearResult } from '../sim/year';
-import { REACH_LABEL, findPlayer, playerLabel } from './format';
+import type { SeasonReach } from '../sim/types';
+import { findPlayer, fmtAvg, playerLabel } from './format';
+
+const REACH_SHORT: Record<SeasonReach, string> = { missedPostseason: '圏外', csFirst: 'CS1次', csFinal: 'CS決勝', japanSeries: '日本S', champion: '日本一' };
+
+const AWARD_NAMES: [string, string][] = [['mvp', 'MVP'], ['battingAvg', '首位打者'], ['homeRuns', '本塁打王'], ['rbi', '打点王'], ['steals', '盗塁王'], ['wins', '最多勝'], ['era', '防御率1位'], ['saves', 'セーブ王'], ['holds', '中継ぎ王']];
+
+/** 日本一のシーズンの自球団の選手成績（一軍成績のある選手のみ） */
+function SeasonStats({ result }: { result: YearResult }) {
+  const st = result.state;
+  const me = st.teams.find((t) => t.id === st.playerTeamId)!;
+  const aw = result.season.awards[me.league] as unknown as Record<string, string | null>;
+  const marks = (id: string) => AWARD_NAMES.filter(([k]) => aw[k] === id).map(([, l]) => l);
+  const batters = me.players.filter((p) => p.kind === 'batter' && result.season.batting[p.id]).sort((a, b) => (result.season.batting[b.id]!.ab - result.season.batting[a.id]!.ab));
+  const pitchers = me.players.filter((p) => p.kind === 'pitcher' && result.season.pitching[p.id]).sort((a, b) => (result.season.pitching[b.id]!.ip - result.season.pitching[a.id]!.ip));
+  const Name = ({ id, p }: { id: string; p: Parameters<typeof playerLabel>[0] }) => (
+    <td className="l nm">{playerLabel(p)}{marks(id).map((x) => <span key={x} className="tag title-tag">{x}</span>)}</td>
+  );
+  return (
+    <div className="card">
+      <strong>{result.evaluation.year}年目 優勝シーズンの成績</strong>
+      <div className="muted small">野手（打席数の多い順）</div>
+      <div className="tbl-scroll">
+        <table className="stat-table">
+          <thead><tr><th className="l">選手</th><th>試合</th><th>打率</th><th>本</th><th>打点</th><th>盗塁</th></tr></thead>
+          <tbody>
+            {batters.map((p) => { const b = result.season.batting[p.id]!; return (
+              <tr key={p.id}><Name id={p.id} p={p} /><td>{b.games}</td><td>{fmtAvg(b.avg)}</td><td>{b.hr}</td><td>{b.rbi}</td><td>{b.sb}</td></tr>
+            ); })}
+          </tbody>
+        </table>
+      </div>
+      <div className="muted small">投手（投球回の多い順）</div>
+      <div className="tbl-scroll">
+        <table className="stat-table">
+          <thead><tr><th className="l">選手</th><th>登板</th><th>勝</th><th>敗</th><th>S</th><th>H</th><th>防御率</th><th>回</th></tr></thead>
+          <tbody>
+            {pitchers.map((p) => { const q = result.season.pitching[p.id]!; return (
+              <tr key={p.id}><Name id={p.id} p={p} /><td>{q.games}</td><td>{q.wins}</td><td>{q.losses}</td><td>{q.saves}</td><td>{q.holds}</td><td>{q.era.toFixed(2)}</td><td>{q.ip.toFixed(1)}</td></tr>
+            ); })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
 
 interface Props { before: GameState; result: YearResult; onAgain: () => void }
 
@@ -35,20 +80,28 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   };
 
   return (
-    <section className="screen">
+    <section className="screen tall">
       <div className={`banner${status === 'cleared' ? ' win' : ' lose'}`}>{title}</div>
       <div className="muted">{me.name} ／ {LEAGUE_NAMES[me.league]}</div>
       <div className="card">
         <strong>年表</strong>
-        <ul className="list">
-          {st.owner.history.map((h) => (
-            <li key={h.year} className="small row between">
-              <span>{h.year}年目 {h.rank}位 {h.wins}勝{h.losses}敗</span>
-              <span>{REACH_LABEL[h.reached]}{h.achieved ? '' : '（目標未達）'}</span>
-            </li>
-          ))}
-        </ul>
+        <div className="tbl-scroll">
+          <table className="stat-table timeline">
+            <thead><tr><th>年目</th><th>順位</th><th>勝-敗-分</th><th className="l">到達</th><th>目標</th></tr></thead>
+            <tbody>
+              {st.owner.history.map((h) => (
+                <tr key={h.year}>
+                  <td>{h.year}</td><td>{h.rank}位</td>
+                  <td>{h.wins}-{h.losses}{h.ties > 0 ? `-${h.ties}` : ""}</td>
+                  <td className="l nm">{REACH_SHORT[h.reached]}</td>
+                  <td>{h.achieved ? "達成" : "未達"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </div>
+      {status === 'cleared' && <SeasonStats result={result} />}
       <div className="sticky-bar">
         <button className="btn" onClick={onAgain}>もう一度</button>
         <button className="btn primary" onClick={share}>Xでシェア</button>
