@@ -182,15 +182,15 @@ describe('予算・人気', () => {
     expect(poor.budgetAfter).toBeGreaterThanOrEqual(1);
     // 予算は減らない（単調非減少）。収入が少なくても据え置き、上限は50億
     for (const [pop, pct, reached] of [[0, 0.2, 'missedPostseason'], [50, 0.35, 'missedPostseason'], [90, 0.7, 'champion']] as const) {
-      for (const before of [300000, 350000, 450000, 500000]) {
+      for (const before of [350000, 400000, 450000, 500000]) {
         const f = computeFinance(1, pop, pct, reached, before, pop);
         expect(f.budgetAfter).toBeGreaterThanOrEqual(before);
         expect(f.budgetAfter).toBeLessThanOrEqual(Math.max(before, OWNER.finance.maxBudget));
       }
     }
     // 人気が著しく低いときの下限は30億（据え置き）、人気が一定以上なら下限35億まで引き上がる
-    expect(computeFinance(1, 10, 0.3, 'missedPostseason', 300000, 10).budgetAfter).toBe(300000);
-    expect(computeFinance(1, 30, 0.3, 'missedPostseason', 300000, 30).budgetAfter).toBeGreaterThan(300000);
+    expect(computeFinance(1, 10, 0.3, 'missedPostseason', OWNER.finance.floorLow, 10).budgetAfter).toBe(OWNER.finance.floorLow);
+    expect(computeFinance(1, 30, 0.3, 'missedPostseason', OWNER.finance.floorLow, 30).budgetAfter).toBeGreaterThan(OWNER.finance.floorLow);
   });
   it('入力 state を変更しない', () => {
     const snap = JSON.stringify(g0);

@@ -70,6 +70,14 @@ interface PlayerBase {
   squad: Squad;
   contract: Contract;
   faRights: FaRights;
+  /** 覚醒の素質（隠れた潜在総合力。表には出さない。UI・スカウト評・AI の指名評価は使わない）。覚醒すると潜在がこの値まで上がる */
+  hiddenCeiling?: number;
+  /** 覚醒した年度（state.year。覚醒済みなら素質は使い切り） */
+  awakenedYear?: number;
+  /** ドラフトの指名巡（1位=1。育成は育成の巡） */
+  draftRound?: number;
+  /** ドラフトでの指名区分（支配下指名 / 育成指名） */
+  draftedAs?: Squad;
   /** 短期決戦（CS・日本シリーズ）の経験値（未設定は0。移籍しても残る）。球団の経験は一軍メンバーの平均（experience.ts） */
   postseasonExp?: number;
   /** 他球団へ流出した履歴（元所属。FA移籍・トレードで出ていった選手。formerStarsOf で参照） */
@@ -298,6 +306,8 @@ export interface SeasonStats {
   /** 二軍成績（SeasonResult.farmBatting / farmPitching と同じ） */
   farmBatting: Record<string, BattingLine>;
   farmPitching: Record<string, PitchingLine>;
+  /** 各リーグの MVP の選手ID（契約更改の査定用。開始時は省略） */
+  mvp?: string[];
 }
 
 /** UI向け：選手1人の直近シーズン成績の1行。野手・投手で判別。level で一軍／二軍を区別 */

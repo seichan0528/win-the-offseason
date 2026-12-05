@@ -31,7 +31,7 @@ export function playSeason(state: GameState): SeasonPlayResult {
   const season = simulateSeason(state.teams, state.year, rng);
   const postseason = simulatePostseason(season, rng, experienceMap(state.teams)); // 短期決戦の経験の差が勝率に効く
   const teams = applyPostseasonExperience(applyServiceDays(state.teams, season), postseason);
-  const lastSeasonStats = { year: season.year, batting: season.batting, pitching: season.pitching, farmBatting: season.farmBatting, farmPitching: season.farmPitching };
+  const lastSeasonStats = { year: season.year, batting: season.batting, pitching: season.pitching, farmBatting: season.farmBatting, farmPitching: season.farmPitching, mvp: [season.awards.east.mvp, season.awards.west.mvp].filter((x): x is string => !!x) };
   const settled = settleOwner({ ...state, teams, rng: { s: rng.s }, lastSeasonStats }, season, postseason);
   return { state: { ...settled.state, lastSeasonRecords: season.final, phase: 'summary' }, season, postseason, evaluation: settled.evaluation, finance: settled.finance };
 }

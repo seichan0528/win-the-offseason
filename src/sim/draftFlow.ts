@@ -240,7 +240,7 @@ function copy(d: DraftState): DraftState {
 
 /** 作業用コピー w を直接更新して指名を確定する */
 function sign(w: DraftState, teamId: string, candidateId: string, squad: Squad, round: number, bidRound: number, via: PickRecord['via']): void {
-  const signed = { ...rookieContract(candOf(w, candidateId), squad), draftYear: w.game.year };
+  const signed = { ...rookieContract(candOf(w, candidateId), squad), draftYear: w.game.year, draftRound: round, draftedAs: squad };
   w.game.teams = w.game.teams.map((t) => (t.id === teamId ? { ...t, players: [...t.players, signed] } : t));
   w.remaining = w.remaining.filter((id) => id !== candidateId);
   w.picks.push({ round, bidRound, pickNo: w.picks.length + 1, teamId, playerId: candidateId, squad, via });

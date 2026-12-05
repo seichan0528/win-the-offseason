@@ -225,8 +225,8 @@ export const ROSTER_LIMIT = 70;
 export const BUDGET = {
   /** 予算の上限 */
   max: 600000,
-  /** プレイヤー球団の開始予算（30億＝人気が著しく低い状態から。以後は減らず、最大50億まで増える。他球団は RIVALS） */
-  player: 300000,
+  /** プレイヤー球団の開始予算（35億＝人気が著しく低い状態から。以後は減らず、最大50億まで増える。他球団は RIVALS） */
+  player: 350000,
   /** AI球団の予算範囲（30〜55億） */
   aiMin: 300000,
   aiMax: 550000,
@@ -339,6 +339,8 @@ export const GROWTH = {
   declineNoiseSd: 1.2,
   /** 成長期でも負になりうる下限（不調年） */
   minGain: -1,
+  /** 育成選手の成長倍率（成長期の伸び（潜在までの残り÷残り年数）に掛ける。二軍で出場して鍛えられる分。潜在の上限は超えない） */
+  developmentBoost: 1.8,
   /** 育成方針による成長倍率（未実装：すべて1） */
   policyMultiplier: { none: 1, batting: 1, pitching: 1 } as Record<'none' | 'batting' | 'pitching', number>,
 } as const;
@@ -490,6 +492,31 @@ export const POSTSEASON_EXP = {
    * プレイヤー球団は主力が流出済みなので 0〜ownMax。流出した元主力は経験を持っていく（exStars の min〜max）。
    */
   start: { highest: 8, lowest: 1, noiseSd: 1.5, benchMax: 2, ownMax: 1, exStars: { min: 8, max: 12 } },
+} as const;
+
+/**
+ * 覚醒する選手。仮置き。
+ *   ドラフト候補の一部（主に B・C 層、まれに A 層）は、表から見えない「覚醒の素質」（Player.hiddenCeiling）を持つ。
+ *   入団後、毎年のオフ（成長処理）に、出場していて（一軍・二軍の成績あり）プロ minProYears〜maxProYears 年目の素質持ちが、
+ *   perYear × 年齢係数 の確率で覚醒する：潜在が hiddenCeiling まで上がり、その年の能力も 潜在との差の boostFraction だけ一気に伸びる。
+ *   スカウト評・AI の指名評価は素質を見ない（scouting.ts の「匂わせ」は hint で、確実なヒントにしない）。
+ */
+export const AWAKENING = {
+  /** 階層ごとの素質持ちの出現率（候補1人あたり）。100人中1〜2人程度 */
+  prob: { SS: 0, S: 0, A: 0.01, B: 0.02, C: 0.02 } as Record<'SS' | 'S' | 'A' | 'B' | 'C', number>,
+  /** 覚醒後の潜在総合力（一様）。85（ランクS）以上は上側の一部 */
+  ceiling: [80, 95] as readonly [number, number],
+  minProYears: 2,
+  maxProYears: 6,
+  perYear: 0.22,
+  ageFactor: [
+    { maxAge: 22, factor: 1.4 },
+    { maxAge: 25, factor: 1 },
+    { maxAge: 99, factor: 0.5 },
+  ] as readonly { maxAge: number; factor: number }[],
+  boostFraction: 0.5,
+  /** スカウト評で「化ける可能性」を匂わせる確率（素質持ち／素質なしの誤報）。確実なヒントにしない */
+  hint: { withTalent: 0.25, without: 0.03 },
 } as const;
 
 /** 契約更改・戦力外・自由契約プール（AI球団の判断。仮置き） */
@@ -668,9 +695,9 @@ export const OWNER = {
     postseasonChampion: 60000,
     /** 収入のうち予算に回る割合 */
     // 予算は減らない（単調非減少）。収入から決まる目標予算を [floor, maxBudget] に収め、現予算より高いときだけ近づく。
-    // 下限：基本 floorBase（35億）、人気が lowPopularity 未満の著しく低いときは floorLow（30億）。
-    floorBase: 350000,
-    floorLow: 300000,
+    // 下限：基本 floorBase（40億）、人気が lowPopularity 未満の著しく低いときは floorLow（35億）。
+    floorBase: 400000,
+    floorLow: 350000,
     lowPopularity: 25,
     maxBudget: 500000,
     budgetRatio: 0.70,
@@ -679,10 +706,12 @@ export const OWNER = {
   },
   /** 人気の増減：(勝率-0.5)×係数 + 実績ボーナス */
   popularity: {
-    // 水準項（勝率-0.5）×perPct は小さめにして、前年比の勝率変化（changeSlope：勝率+0.1で +15、上限 ±maxChange）で動かす
+    // 水準項（勝率-0.5）×perPct は小さめにして、前年比の勝率変化で動かす。非対称：改善は大きく（勝率+0.1で +20、上限 +maxUp）、悪化は小さく（上限 -maxDown）
     perPct: 10,
-    changeSlope: 150,
-    maxChange: 30,
+    changeSlopeUp: 200,
+    maxUp: 35,
+    changeSlopeDown: 60,
+    maxDown: 8,
     csBonus: 2,
     jsBonus: 3,
     championBonus: 6,
@@ -709,7 +738,17 @@ export const PLAYER_DEFAULTS = {
  */
 export const APPRAISAL = {
   thresholds: { up: 0.7, bigUp: 1.8, down: -0.7, bigDown: -1.8 },
-  pct: { bigUp: 0.75, up: 0.3, flat: 0, down: -0.07, bigDown: -0.2 } as Record<'bigUp' | 'up' | 'flat' | 'down' | 'bigDown', number>,
+  pct: { bigUp: 0.9, up: 0.5, flat: 0, down: -0.07, bigDown: -0.2 } as Record<'bigUp' | 'up' | 'flat' | 'down' | 'bigDown', number>,
+  /**
+   * タイトル・MVP の上げ幅（現年俸に対する率）。タイトル1つで title、2つ目からは1つにつき titleExtra を加算。MVP は mvp（タイトルと加算）。
+   * 合計は maxPct まで。
+   */
+  title: { title: 1.25, titleExtra: 0.5, mvp: 1.75, maxPct: 2.5 },
+  /**
+   * 大活躍（bigUp：z が大きい・タイトル・MVP）の選手は、現年俸×(1+率) だけでなく「成績相応の相場」まで一気に近づける（低年俸の若手のブレイク用。現年俸の maxMultiple 倍まで）：
+   *   査定額 = max(現年俸×(1+率), 相場(総合力 + z×zToOverall（上限 zMax）+ タイトル加点) × factor)
+   */
+  market: { factor: 0.8, zToOverall: 2.5, zMax: 8, titleBonus: 4, mvpBonus: 6, maxMultiple: 6 },
   farmWeight: 0.4,
   hold: {
     lowOfferSlope: 4,

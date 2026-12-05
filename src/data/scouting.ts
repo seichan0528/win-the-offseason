@@ -41,5 +41,8 @@ export const SCOUT_QUOTES = {
   fallback: ['素材は悪くない', '地道に育てたい', '化ければ面白い'],
 } as const;
 
+/** 化ける可能性を匂わせる一言（素質持ちに低確率で混ざる。素質のない選手にもごく稀に混ざるので、確実なヒントにはならない） */
+export const SCOUT_HINTS = ['何かを持っている', '底が知れない', '化けるかもしれない'] as const;
+
 /** 出身ごとの通算本塁打の言い方 */
 export const SCOUT_HR_PREFIX = { highschool: '高校通算', university: '大学通算', corporate: '社会人通算', independent: '独立リーグで通算', pro: '通算' } as const;

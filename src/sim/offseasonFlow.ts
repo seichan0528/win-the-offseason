@@ -32,6 +32,7 @@ import { resolveFaMarket, type FaResolveResult } from './fa';
 import { growPlayer, type GrowthOptions } from './growth';
 import { retirementProbability, type ExpiredContract, type Retirement } from './offseason';
 import { cloneRng, nextFloat } from './rng';
+import { maybeAwaken, type AwakeningRecord } from './awakening';
 import type { GameState, PoolEntry, Player } from './types';
 
 /** 開始時（前年シーズンは生成されたもの。引退・契約消化・成長は行わない） */
@@ -235,6 +236,8 @@ export interface FinishOffseasonResult {
   blockers?: OffseasonBlocker[];
   /** プールで売れ残って引退扱いになった選手 */
   poolRetired: Retirement[];
+  /** 今オフに覚醒した選手（全球団。UI のニュース用） */
+  awakenings: AwakeningRecord[];
 }
 
 /**
@@ -255,20 +258,28 @@ export function finishOffseason(state: GameState, opts: GrowthOptions & { autoPl
       rng: { s: rng.s },
     };
   }
-  if (unresolvedContracts(cur).length > 0) return { ok: false, state, reason: 'unresolved_contracts', blockers: offseasonReady({ ...cur, phase: 'contracts' }).blockers, poolRetired: [] };
+  if (unresolvedContracts(cur).length > 0) return { ok: false, state, reason: 'unresolved_contracts', blockers: offseasonReady({ ...cur, phase: 'contracts' }).blockers, poolRetired: [], awakenings: [] };
+  const awakenings: AwakeningRecord[] = [];
   if (!isInitial(cur)) {
     const rng = cloneRng(cur.rng);
+    const ctx = cur;
     cur = {
       ...cur,
       teams: cur.teams.map((t) => ({
         ...t,
-        players: t.players.map((p) => (p.draftYear === cur.year ? p : { ...growPlayer(p, rng, opts), proYears: p.proYears + 1 })),
+        players: t.players.map((p) => {
+          if (p.draftYear === ctx.year) return p;
+          const grown = { ...growPlayer(p, rng, opts), proYears: p.proYears + 1 };
+          const a = maybeAwaken(grown, rng, ctx, t.id); // 成長処理の後に、素質持ちが確率で覚醒
+          if (a.record) awakenings.push(a.record);
+          return a.player;
+        }),
       })),
       rng: { s: rng.s },
     };
   }
   const aged = agePool(cur);
-  return { ok: true, state: { ...aged.state, phase: 'ready' }, poolRetired: aged.retired };
+  return { ok: true, state: { ...aged.state, phase: 'ready' }, poolRetired: aged.retired, awakenings };
 }
 
 export type OffseasonStep = 'draft' | 'release' | 'fa' | 'contracts';

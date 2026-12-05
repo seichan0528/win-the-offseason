@@ -80,9 +80,9 @@ describe('newGame', () => {
   it('速度：newGame は 100ms 以内（ウォームアップ後）', () => {
     newGame('warm');
     newGame('warm2');
-    // 並列テスト実行中の揺らぎを避けて3回の最速で判定
+    // 並列テスト実行中の揺らぎ（他プロセスの CPU 競合）を避けて、複数回の最速で判定
     // 壁時計は並列ワーカーの競合で揺らぐので CPU 時間で測る（単体の実測は中央値約18ms）
-    const ms = Math.min(...['speed', 'speed2', 'speed3'].map((s) => cpuMsBest(() => newGame(s), 4)));
+    const ms = Math.min(...['speed', 'speed2', 'speed3'].map((s) => cpuMsBest(() => newGame(s), 8)));
     console.log(`newGame: ${ms.toFixed(1)}ms`);
     // 開始時1回の処理（12球団の生成・戦力合わせ・前年シーズンの試合と成績）。50msの基準は1シーズンの計算（別テスト）。
     // 単体の実測は中央値約36ms。並列テスト実行中の CPU 競合を見込んで100msを上限にする

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPRAISAL, FA, SALARY, STARTING } from '../src/data/balance';
+import { APPRAISAL, BUDGET, FA, OWNER, SALARY, STARTING } from '../src/data/balance';
 import { appraise, bandOf, performanceZ, titleHolders } from '../src/sim/appraisal';
 import { clubAppraisal, poolAsking, poolAskingDevelopment, promoteToRoster, promotionOffer, signFromPool } from '../src/sim/contracts';
 import { generateDraftCandidates } from '../src/sim/draft';
@@ -75,6 +75,48 @@ describe('球団の査定（成績連動）', () => {
   });
 });
 
+describe('査定の上げ幅（好成績・タイトル・MVP・低年俸の大活躍）', () => {
+  const mk = (salary: number): Player => ({ ...batter, contract: { salary, yearsLeft: 0 }, abilities: { contact: 60, power: 60, speed: 60, defense: 60, arm: 60 } });
+  it('好成績 +40〜60%、タイトル +100〜150%、MVP +150〜200%（複数タイトルは加算・上限あり）。下げ幅は小−5〜10%、中−15〜25%', () => {
+    expect(APPRAISAL.pct.up).toBeGreaterThanOrEqual(0.4);
+    expect(APPRAISAL.pct.up).toBeLessThanOrEqual(0.6);
+    expect(APPRAISAL.title.title).toBeGreaterThanOrEqual(1);
+    expect(APPRAISAL.title.title).toBeLessThanOrEqual(1.5);
+    expect(APPRAISAL.title.mvp).toBeGreaterThanOrEqual(1.5);
+    expect(APPRAISAL.title.mvp).toBeLessThanOrEqual(2);
+    expect(APPRAISAL.pct.down).toBeLessThanOrEqual(-0.05);
+    expect(APPRAISAL.pct.down).toBeGreaterThanOrEqual(-0.1);
+    expect(APPRAISAL.pct.bigDown).toBeLessThanOrEqual(-0.15);
+    expect(APPRAISAL.pct.bigDown).toBeGreaterThanOrEqual(-0.25);
+    const p = mk(10000);
+    const rv = { games: 143, ab: 600, hits: 240, hr: 10, rbi: 200, sb: 80, avg: 0.4 }; // 打率・打点・盗塁のタイトルを持つ別の選手
+    const bat = (hr: number, rbi: number, sb: number, avg: number) => ({ rival: rv, [p.id]: { games: 140, ab: 520, hits: Math.round(520 * avg), hr, rbi, sb, avg } });
+    const stats = (b: Record<string, BattingLine>, mvp: string[] = []) => ({ batting: b, pitching: {}, farmBatting: {}, farmPitching: {}, mvp });
+    const one = appraise(p, stats(bat(50, 100, 5, 0.25))); // 本塁打だけ首位
+    expect(one.titles).toBe(1);
+    expect(one.salary).toBeGreaterThanOrEqual(10000 * (1 + APPRAISAL.title.title) - 50);
+    const many = appraise(p, stats({ rival: { ...rv, rbi: 5, sb: 1, avg: 0.2, hits: 120 }, [p.id]: { games: 140, ab: 520, hits: 190, hr: 50, rbi: 150, sb: 40, avg: 0.365 } }));
+    expect(many.titles).toBeGreaterThanOrEqual(3);
+    expect(many.salary).toBeGreaterThan(one.salary);
+    expect(many.salary).toBeLessThanOrEqual(10000 * (1 + APPRAISAL.title.maxPct) + 50);
+    const mvp = appraise(p, stats({ rival: { ...rv, hr: 20 }, [p.id]: { games: 140, ab: 520, hits: 130, hr: 10, rbi: 40, sb: 3, avg: 0.25 } }, [p.id]));
+    expect(mvp.mvp).toBe(true);
+    expect(mvp.salary).toBeGreaterThanOrEqual(10000 * (1 + APPRAISAL.title.mvp) - 50);
+  });
+  it('低年俸の選手が大活躍すると、成績相応の相場まで一気に近づく（現年俸の maxMultiple 倍まで）', () => {
+    const young = mk(1000);
+    const st = { rival: { games: 100, ab: 400, hits: 80, hr: 10, rbi: 40, sb: 3, avg: 0.2 }, [young.id]: { games: 140, ab: 520, hits: 200, hr: 40, rbi: 100, sb: 5, avg: 0.385 } };
+    const a = appraise(young, { batting: st, pitching: {}, farmBatting: {}, farmPitching: {}, mvp: [] });
+    expect(a.band).toBe('bigUp');
+    expect(a.salary).toBeGreaterThan(1000 * (1 + APPRAISAL.pct.bigUp)); // 現年俸×率より大きい
+    expect(a.salary).toBeGreaterThanOrEqual(3000);
+    expect(a.salary).toBeLessThanOrEqual(1000 * APPRAISAL.market.maxMultiple + 50);
+    // 下げる側には相場の引き上げは働かない
+    const bad = appraise(mk(20000), { batting: { rival: { games: 143, ab: 600, hits: 240, hr: 70, rbi: 200, sb: 80, avg: 0.4 }, [young.id]: { games: 140, ab: 520, hits: 100, hr: 0, rbi: 5, sb: 0, avg: 0.18 } }, pitching: {}, farmBatting: {}, farmPitching: {}, mvp: [] });
+    expect(bad.salary).toBeLessThanOrEqual(20000);
+  });
+});
+
 describe('育成 → 支配下登録（promoteToRoster）', () => {
   const st: GameState = { ...g, phase: 'contracts' };
   const dev = me(st).players.find((p) => p.squad === 'development')!;
@@ -126,18 +168,21 @@ describe('スカウト評', () => {
   });
 });
 
-describe('人気（前年比の戦績変化）', () => {
-  it('勝率が上がるほど人気が上がり、悪化すれば下がる（上がり幅に応じて +10〜+30）', () => {
-    const up10 = nextPopularity(40, 0.45, 'missedPostseason', 0.35) - nextPopularity(40, 0.35, 'missedPostseason', 0.35);
-    expect(up10).toBeGreaterThanOrEqual(10);
-    expect(up10).toBeLessThanOrEqual(30);
-    const up20 = nextPopularity(40, 0.55, 'missedPostseason', 0.35);
-    expect(up20 - 40).toBeGreaterThanOrEqual(25);
-    expect(nextPopularity(40, 0.35, 'missedPostseason', 0.55)).toBeLessThan(40 - 10);
+describe('人気（前年比の戦績変化。上がり幅は大きく、下がり幅は小さい）', () => {
+  it('改善は +15〜+35 程度（勝率の上がり幅に応じて）、悪化は −3〜−8 程度', () => {
+    const base = nextPopularity(40, 0.35, 'missedPostseason', 0.35);
+    const up10 = nextPopularity(40, 0.45, 'missedPostseason', 0.35) - base;
+    expect(up10).toBeGreaterThanOrEqual(15);
+    expect(up10).toBeLessThanOrEqual(35);
+    expect(nextPopularity(40, 0.6, 'missedPostseason', 0.35) - 40).toBeLessThanOrEqual(OWNER.popularity.maxUp + 10);
+    const down = 40 - nextPopularity(40, 0.35, 'missedPostseason', 0.55);
+    expect(down).toBeGreaterThanOrEqual(3);
+    expect(down).toBeLessThanOrEqual(10);
+    expect(up10).toBeGreaterThan(down);
   });
-  it('勝率.350→.450→.550 と上がると入場料・翌年予算が増え、悪化すると減る', () => {
-    let pop = 40;
-    let bud = 250000;
+  it('勝率.350→.450→.550 と上がると入場料・翌年予算が増え、悪化しても予算は下がらない', () => {
+    let pop = 20;
+    let bud: number = BUDGET.player;
     let prev = 0.35;
     const gates: number[] = [];
     const buds: number[] = [];
@@ -151,9 +196,8 @@ describe('人気（前年比の戦績変化）', () => {
     }
     expect(gates[1]).toBeGreaterThan(gates[0]!);
     expect(buds[1]).toBeGreaterThan(buds[0]!);
-    const down = computeFinance(1, nextPopularity(50, 0.35, 'missedPostseason', 0.55), 0.35, 'missedPostseason', 250000, 50);
-    const keep = computeFinance(1, nextPopularity(50, 0.55, 'missedPostseason', 0.55), 0.55, 'missedPostseason', 250000, 50);
-    expect(down.budgetAfter).toBeLessThan(keep.budgetAfter);
+    const worse = computeFinance(1, nextPopularity(50, 0.35, 'missedPostseason', 0.55), 0.35, 'missedPostseason', bud, 50);
+    expect(worse.budgetAfter).toBeGreaterThanOrEqual(bud);
   });
 });
 

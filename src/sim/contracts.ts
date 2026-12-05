@@ -7,7 +7,7 @@ import type { Retirement } from './offseason';
 import type { BattingLine, DeadMoney, GameState, PitchingLine, PoolEntry, Player, SeasonResult, Team } from './types';
 
 /** 成績の参照元（SeasonResult または GameState.lastSeasonStats） */
-export type StatsLike = Pick<SeasonResult, 'batting' | 'pitching'> & Partial<Pick<SeasonResult, 'farmBatting' | 'farmPitching'>>;
+export type StatsLike = Pick<SeasonResult, 'batting' | 'pitching'> & Partial<Pick<SeasonResult, 'farmBatting' | 'farmPitching'>> & { mvp?: readonly string[] };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const roundSal = (v: number): number => Math.round(v / SALARY.roundTo) * SALARY.roundTo;

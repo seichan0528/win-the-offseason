@@ -155,11 +155,12 @@ export function computeFinance(
 
 /**
  * 人気の増減＝水準項（(勝率-0.5)×perPct）＋ポストシーズンの実績ボーナス＋前年比の勝率変化項。
- * 勝率が前年より上がれば上がり幅に応じて人気が増え（最大 +maxChange。入場料・予算が増える）、悪化すれば同様に下がる。
+ * 勝率が前年より上がれば上がり幅に応じて人気が大きく増え（最大 +maxUp。入場料・予算が増える）、悪化しても下がり幅は小さい（最大 -maxDown）。
  */
 export function nextPopularity(current: number, pct: number, reached: SeasonReach, prevPct: number = pct): number {
   const p = OWNER.popularity;
-  const change = clamp((pct - prevPct) * p.changeSlope, -p.maxChange, p.maxChange);
+  const delta = pct - prevPct;
+  const change = delta >= 0 ? Math.min(p.maxUp, delta * p.changeSlopeUp) : Math.max(-p.maxDown, delta * p.changeSlopeDown);
   const bonus = reached === 'champion' ? p.championBonus : reached === 'japanSeries' ? p.jsBonus : reached === 'missedPostseason' ? 0 : p.csBonus;
   return clamp(Math.round(current + (pct - 0.5) * p.perPct + bonus + change), p.min, p.max);
 }

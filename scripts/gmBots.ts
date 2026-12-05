@@ -82,6 +82,12 @@ interface Strategy {
   cutFirst?(p: Player): boolean;
 }
 
+/**
+ * 短期決戦の経験（postseasonExp。画面ではラベル程度）の価値：経験1点＝球団の経験値で約 1/22 点 × 勝率 0.006/点 ≒ 戦力換算 0.02。
+ * 補強重視は FA・自由契約の評価（戦力の上積み）に加点する。
+ */
+const expBonus = (p: Player): number => (p.postseasonExp ?? 0) * 0.02;
+
 /** 50万円単位に切り上げ（受諾ラインを割らないため） */
 const ceilSal = (v: number): number => Math.ceil(v / SALARY.roundTo) * SALARY.roundTo;
 
@@ -300,7 +306,7 @@ const reinforceStrategy: Strategy = {
         const ask = poolAsking(e.player);
         const signed: Player = { ...e.player, contract: { salary: ask.salary, yearsLeft: ask.years } };
         if (validateTransaction(team, { add: [signed] }).length > 0) continue;
-        const gain = teamStrength({ ...team, players: [...team.players, signed] }) - base;
+        const gain = teamStrength({ ...team, players: [...team.players, signed] }) - base + expBonus(e.player);
         // 戦力の上積みが大きい順（年俸が高い選手はわずかな上積みなら見送る）
         if (gain >= 0.05 + ask.salary / 400000 && (!best || gain > best.gain)) best = { id: e.player.id, gain };
       }
@@ -321,7 +327,7 @@ const reinforceStrategy: Strategy = {
     const cands = listFaMarket(cur)
       .map((row) => {
         const signed: Player = { ...row.player, contract: { salary: row.ask.salary, yearsLeft: row.ask.years } };
-        const gain = teamStrength({ ...team, players: [...team.players, signed] }) - base;
+        const gain = teamStrength({ ...team, players: [...team.players, signed] }) - base + expBonus(row.player);
         return { row, gain };
       })
       .filter((x) => x.gain > 0.05 || (x.row.ownPlayer && x.row.score >= CONTRACTS.keepThreshold))

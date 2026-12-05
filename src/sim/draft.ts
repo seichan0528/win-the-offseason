@@ -1,6 +1,6 @@
-import { DRAFT } from '../data/balance';
+import { AWAKENING, DRAFT } from '../data/balance';
 import { generatePlayer } from './player';
-import { nextInt, pickWeighted, shuffle, type RngState } from './rng';
+import { nextFloat, nextInt, pickWeighted, shuffle, type RngState } from './rng';
 import type { AgeOrigin, DraftTier, GrowthType, Player } from './types';
 
 /*
@@ -55,7 +55,9 @@ export function generateDraftCandidates(
     const cfg = DRAFT.tiers[tier];
     const origin = pickWeighted(rng, (Object.keys(cfg.origin) as AmateurOrigin[]).map((k) => ({ value: k, weight: cfg.origin[k] })));
     const growthType = pickWeighted(rng, (Object.keys(cfg.growth) as GrowthType[]).map((k) => ({ value: k, weight: cfg.growth[k] })));
-    list.push(
+    const talent = nextFloat(rng) < AWAKENING.prob[tier];
+    const hidden = talent ? nextInt(rng, AWAKENING.ceiling[0], AWAKENING.ceiling[1]) : undefined;
+    const gen = (
       generatePlayer(rng, {
         id: `p${id++}`,
         origin,
@@ -63,8 +65,9 @@ export function generateDraftCandidates(
         draftTier: tier,
         potentialOverall: nextInt(rng, cfg.potential[0], cfg.potential[1]),
         currentOverall: nextInt(rng, cfg.current[0], cfg.current[1]),
-      }),
+      })
     );
+    list.push(hidden === undefined ? gen : { ...gen, hiddenCeiling: hidden });
   }
   return { candidates: shuffle(rng, list), nextPlayerId: id };
 }

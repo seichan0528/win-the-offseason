@@ -3,10 +3,10 @@
  * 選手ごとに決定的（同じ選手なら同じ文）。能力・潜在・成長型・性格・出身・年齢から作るが、スカウトの主観としてのぶれ
  * （SCOUTING.noiseSd）を含み、真の値をそのまま示さない。
  */
-import { SCOUTING } from '../data/balance';
-import { SCOUT_HR_PREFIX, SCOUT_NEGATIVE, SCOUT_POSITIVE, SCOUT_QUOTES, SCOUT_RAW } from '../data/scouting';
+import { AWAKENING, SCOUTING } from '../data/balance';
+import { SCOUT_HINTS, SCOUT_HR_PREFIX, SCOUT_NEGATIVE, SCOUT_POSITIVE, SCOUT_QUOTES, SCOUT_RAW } from '../data/scouting';
 import { calcOverall, calcPotentialOverall } from './player';
-import { createRng, nextNormal, nextInt, type RngState } from './rng';
+import { createRng, nextFloat, nextNormal, nextInt, type RngState } from './rng';
 import type { Player } from './types';
 
 export interface ScoutingReport {
@@ -81,5 +81,9 @@ export function scoutingReport(p: Player): ScoutingReport {
   else if (p.personality === 'balanced' || p.personality === 'loyal' || p.personality === 'ambitious' || p.personality === 'money') {
     list = nextInt(rng, 0, 2) === 0 ? SCOUT_QUOTES[p.personality] : SCOUT_QUOTES.fallback;
   } else list = SCOUT_QUOTES.fallback;
-  return { headline, traits, quote: `「${pickOf(rng, list)}」` };
+  const quote = `「${pickOf(rng, list)}」`;
+  // 覚醒の素質を「確実」には示さない：素質持ちに低確率で、素質なしにもごく稀に、匂わせの一言が混ざる
+  const hint = p.hiddenCeiling !== undefined ? AWAKENING.hint.withTalent : AWAKENING.hint.without;
+  if (nextFloat(rng) < hint && traits.length < 4) traits.push(pickOf(rng, SCOUT_HINTS));
+  return { headline, traits, quote };
 }
