@@ -96,3 +96,5 @@ input[type=text], .field input:not([type=radio]), select {
 .tag.exp { background: var(--accent); color: #fff; }
 .tag.awaken { background: #b28704; color: #fff; }
 .tag.title-tag { background: #b28704; color: #fff; }
+.screen.taller { padding-bottom: 230px; }
+.btn.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; }
