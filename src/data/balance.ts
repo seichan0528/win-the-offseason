@@ -536,6 +536,21 @@ export const AWAKENING = {
   hint: { withTalent: 0.25, without: 0.03 },
 } as const;
 
+/**
+ * 「おまかせ」（autoPlayerTeam）の自球団の判断（AI 球団の判断とは別。プレイヤーが見える情報の範囲：総合力・成績・年齢）。仮置き。
+ *   release：枠と予算を空けるための戦力外（一軍に入らない、総合力が maxOverall 以下で伸びしろのない選手を、支配下が targetRegular 人になるまで最大 maxCuts 人。違約金が maxPenalty 以内）。
+ *   sign：弱点を埋める即戦力を自由契約プールとFAから最大 maxSignings 人。戦力値の上昇が minGain 以上、予算の範囲内。FAは要求額の faFactors 倍を順に提示し、受けてくれそう（脈あり low でない）な条件で入札。
+ *   renew：功労者（在籍 veteranYears 年以上・総合力 veteranMinOverall 以上）は減俸（fallbackFactors）でも残す。
+ *   draft：ドラフトは見える情報だけで即戦力寄り（真の潜在値や階層は見ない）。
+ */
+export const AUTO_MANAGER = {
+  release: { targetRegular: 62, maxCuts: 12, maxOverall: 52, maxPenalty: 3000, minGrowthRoom: 6 },
+  sign: { maxSignings: 3, laterSignings: 1, minGain: 0.2, faFactors: [1.2, 1.4, 1.7] as readonly number[] },
+  renew: { veteranYears: 6, veteranMinOverall: 48, fallbackFactors: [0.85, 0.7, 0.55] as readonly number[] },
+  /** ドラフト：見える情報だけ（現在の総合力＋若さ＋不足ポジション）で即戦力寄りに選ぶ。指名する最低評価（支配下／育成）と若さの加点 */
+  draft: { minRegular: 44, minDev: 30, youthAge: 21, youthBonus: 2 },
+} as const;
+
 /** 契約更改・戦力外・自由契約プール（AI球団の判断。仮置き） */
 export const CONTRACTS = {
   /** 継続評価値がこれ以上なら契約更改、未満なら戦力外（支配下） */

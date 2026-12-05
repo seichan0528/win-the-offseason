@@ -9,7 +9,7 @@
  * advanceDraft は AI の手番を、プレイヤーの入力待ちか終了まで進める。
  * 簡易化（仮決め）：リーグ間の優先は設けず、12球団を前年勝率で通しで並べる。
  */
-import { DEVELOPMENT, DRAFT_FLOW, ROSTER_LIMIT, SALARY, STARTING } from '../data/balance';
+import { AUTO_MANAGER, DEVELOPMENT, DRAFT_FLOW, ROSTER_LIMIT, SALARY, STARTING } from '../data/balance';
 import { summarizeRoster, teamBudget, validateSummaryChange, type RosterSummary, type Violation } from './constraints';
 import { generateDraftCandidates } from './draft';
 import { calcOverall, calcPotentialOverall } from './player';
@@ -179,16 +179,24 @@ function baseValue(comp: Map<string, number>, p: Player, squad: Squad): number {
   return v.cur * DRAFT_FLOW.evalCurrentWeight + v.pot * DRAFT_FLOW.evalPotentialWeight + (p.draftTier ? DRAFT_FLOW.tierBonus[p.draftTier] : 0) + needBonus(comp, p);
 }
 
+/** おまかせの自球団の評価：見える情報だけ（現在の総合力・若さ・不足ポジション）。真の潜在値・階層は見ない */
+function visibleValue(comp: Map<string, number>, p: Player, squad: Squad): number {
+  const cfg = AUTO_MANAGER.draft;
+  const cur = valuesOf(p).cur;
+  const young = p.age <= cfg.youthAge ? cfg.youthBonus : 0;
+  return squad === 'development' ? cur + young : cur + young + needBonus(comp, p);
+}
+
 /**
- * AIがこの手番で選ぶ候補（なければ null＝選択終了）。
+ * AIがこの手番で選ぶ候補（なければ null＝選択終了）。mine=true は、おまかせの自球団（visibleValue）。
  * 指名できる候補のうち、ノイズを除いた評価の上位 DRAFT_FLOW.aiShortlist 人にだけスカウトのぶれ（ノイズ）を足して選ぶ（全員にノイズを足すのは重いので）。
  */
-function chooseFor(d: DraftState, rng: RngState, teamId: string, squad: Squad): string | null {
+function chooseFor(d: DraftState, rng: RngState, teamId: string, squad: Squad, mine = false): string | null {
   const comp = composition(teamOf(d, teamId));
   const list: { id: string; base: number }[] = [];
   for (const id of d.remaining) {
     if (!signingFits(d, teamId, id, squad)) continue;
-    list.push({ id, base: baseValue(comp, candOf(d, id), squad) });
+    list.push({ id, base: mine ? visibleValue(comp, candOf(d, id), squad) : baseValue(comp, candOf(d, id), squad) });
   }
   if (list.length > DRAFT_FLOW.aiShortlist) {
     list.sort((a, b) => b.base - a.base || (a.id < b.id ? -1 : 1));
@@ -199,7 +207,7 @@ function chooseFor(d: DraftState, rng: RngState, teamId: string, squad: Squad): 
     const v = c.base + nextNormal(rng, 0, DRAFT_FLOW.aiEvalNoiseSd);
     if (!best || v > best.v) best = { id: c.id, v };
   }
-  const min = squad === 'regular' ? DRAFT_FLOW.aiMinValue : DRAFT_FLOW.devMinValue;
+  const min = mine ? (squad === 'regular' ? AUTO_MANAGER.draft.minRegular : AUTO_MANAGER.draft.minDev) : squad === 'regular' ? DRAFT_FLOW.aiMinValue : DRAFT_FLOW.devMinValue;
   return best && best.v >= min ? best.id : null;
 }
 
@@ -330,7 +338,7 @@ function run(w: DraftState, autoPlayer: boolean): void {
       }
       if (w.needFirst.includes(pid) && !autoPlayer) return;
       const bids = new Map<string, string | null>();
-      for (const t of w.needFirst) bids.set(t, chooseFor(w, rng, t, 'regular'));
+      for (const t of w.needFirst) bids.set(t, chooseFor(w, rng, t, 'regular', autoPlayer && t === pid));
       resolveBidRound(w, rng, bids);
       continue;
     }
@@ -353,7 +361,7 @@ function run(w: DraftState, autoPlayer: boolean): void {
     }
     const cap = squad === 'regular' ? DRAFT_FLOW.aiMaxRegularPicks : DRAFT_FLOW.aiMaxDevPicks;
     const done = (squad === 'regular' ? w.regularPicks[t] : w.devPicks[t]) ?? 0;
-    const cand = done >= cap ? null : chooseFor(w, rng, t, squad);
+    const cand = done >= cap ? null : chooseFor(w, rng, t, squad, autoPlayer && t === pid);
     if (cand === null) endSelection(w, t);
     else sign(w, t, cand, squad, w.round, 0, 'waiver');
     w.cursor++;
@@ -445,13 +453,21 @@ export function submitPick(d: DraftState, candidateId: string | null): DraftActi
   return { ok: true, draft: w };
 }
 
-/** 「おまかせ」：プレイヤーの今の手番を AI と同じ判断で1回処理する */
+/** 「おまかせ」の自球団が今の手番で選ぶ候補（見える情報だけ：現在の総合力・若さ・不足ポジション。なければ null＝指名しない） */
+export function autoPlayerChoice(d: DraftState): string | null {
+  const pend = pendingAction(d);
+  if (pend.kind === 'done') return null;
+  const squad: Squad = pend.kind === 'firstRoundBid' ? 'regular' : pend.phase;
+  return chooseFor(d, cloneRng(d.rng), pend.teamId, squad, true);
+}
+
+/** 「おまかせ」：プレイヤーの今の手番を、見える情報だけの判断（autoPlayerChoice）で1回処理する */
 export function autoPlayerAction(d: DraftState): DraftState {
   const pend = pendingAction(d);
   if (pend.kind === 'done') return d;
   const rng = cloneRng(d.rng);
   const squad: Squad = pend.kind === 'firstRoundBid' ? 'regular' : pend.phase;
-  const choice = chooseFor(d, rng, pend.teamId, squad);
+  const choice = chooseFor(d, rng, pend.teamId, squad, true);
   const dd = { ...d, rng: { s: rng.s } };
   return (pend.kind === 'firstRoundBid' ? submitBid(dd, choice) : submitPick(dd, choice)).draft;
 }

@@ -139,7 +139,9 @@ export function openFaMarket(state: GameState, opts: { autoPlayerTeam?: boolean 
   });
   const market: FaMarket = { year: state.year, entries, offers: [], strength };
   const base: GameState = { ...state, teams, fa: market, phase: 'fa' };
-  const aiTeams = teams.filter((t) => t.id !== state.playerTeamId || opts.autoPlayerTeam).map((t) => t.id);
+  // 自球団の入札は、手動なら submitFaOffer、おまかせなら autoSignPlayerTeam（finishFaPhase）で行う。ここでは AI 球団だけ
+  const aiTeams = teams.filter((t) => t.id !== state.playerTeamId).map((t) => t.id);
+  void opts;
   market.offers = generateAiOffers(base, market, rng, aiTeams);
   return { ...base, fa: { ...market }, rng: { s: rng.s } };
 }

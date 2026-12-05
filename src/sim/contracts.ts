@@ -1,4 +1,4 @@
-import { APPRAISAL, CONTRACTS, DEVELOPMENT, DRAFT_FLOW, PLAYER_DEFAULTS, RENEWAL, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY } from '../data/balance';
+import { APPRAISAL, AUTO_MANAGER, CONTRACTS, DEVELOPMENT, DRAFT_FLOW, PLAYER_DEFAULTS, RENEWAL, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY } from '../data/balance';
 import { appraise, type ClubAppraisal } from './appraisal';
 import { summarizeRoster, teamBudget, validateSummaryChange, validateTransaction, type RosterSummary, type Violation } from './constraints';
 import { calcOverall, calcPotentialOverall, marketSalary } from './player';
@@ -98,6 +98,18 @@ export function shouldRenew(p: Player, season?: StatsLike): boolean {
   return keepScore(p, season) >= CONTRACTS.keepThreshold;
 }
 
+/**
+ * おまかせ用の更改判断（見える情報だけ：総合力・成績・年齢。潜在値は見ない）。
+ * 支配下は総合力＋成績評価−高齢ペナルティが基準以上、育成は若い（23歳以下）か総合力が一定以上なら残す。
+ */
+export function shouldRenewVisible(p: Player, season?: StatsLike): boolean {
+  const overall = calcOverall(p);
+  if (p.squad === 'development') return p.age <= 23 || overall >= 45;
+  const old = Math.max(0, p.age - CONTRACTS.agePenaltyStart) * CONTRACTS.agePenaltyPerYear;
+  const youth = p.age <= CONTRACTS.youthAge ? 3 : 0;
+  return overall + performanceScore(p, season) + youth - old >= CONTRACTS.keepThreshold - 4;
+}
+
 function renewYears(rng: RngState, p: Player): number {
   if (p.squad === 'development') return nextInt(rng, CONTRACTS.developmentRenewYears.min, CONTRACTS.developmentRenewYears.max);
   const band = CONTRACTS.renewYears.find((b) => p.age <= b.maxAge)!;
@@ -120,7 +132,14 @@ export interface TeamContractResult {
  * 更改：希望年俸で constraints 検証→通らなければ減額して再検証→それでも通らなければ戦力外。
  * 戦力外：自由契約プールへ。入力 team は変更しない。
  */
-export function processTeamContracts(rng: RngState, team: Team, year: number, season?: StatsLike): TeamContractResult {
+export function processTeamContracts(
+  rng: RngState,
+  team: Team,
+  year: number,
+  season?: StatsLike,
+  /** true：おまかせの自球団の判断（見える情報だけ。功労者は減俸でも残す。AUTO_MANAGER.renew）。AI 球団は false */
+  playerMode = false,
+): TeamContractResult {
   // 新人の保護中は自動更改（戦力外にしない）。残りを通常の判断で処理する
   const auto = autoRenewProtected(team, year + 1);
   team = auto.team;
@@ -137,10 +156,11 @@ export function processTeamContracts(rng: RngState, team: Team, year: number, se
   const removed = new Set<string>();
   for (const p of ordered) {
     let ok = false;
-    if (shouldRenew(p, season)) {
+    const veteran = playerMode && p.squad === 'regular' && p.yearsWithTeam >= AUTO_MANAGER.renew.veteranYears && calcOverall(p) >= AUTO_MANAGER.renew.veteranMinOverall;
+    if (playerMode ? shouldRenewVisible(p, season) || veteran : shouldRenew(p, season)) {
       const want = desiredSalary(rng, p, season);
       const years = renewYears(rng, p);
-      for (const f of CONTRACTS.fallbackSalaryFactors) {
+      for (const f of veteran ? [...CONTRACTS.fallbackSalaryFactors, ...AUTO_MANAGER.renew.fallbackFactors] : CONTRACTS.fallbackSalaryFactors) {
         let salary = Math.max(p.squad === 'development' ? DEVELOPMENT.minSalary : SALARY.min, roundSal(want * f));
         if (p.squad === 'development') salary = clamp(salary, DEVELOPMENT.minSalary, DEVELOPMENT.maxSalary);
         const next: Player = { ...p, contract: { salary, yearsLeft: years } };
@@ -341,7 +361,7 @@ export function runContractPhase(
 export function autoRenewPlayerTeam(state: GameState, season?: StatsLike): { state: GameState; renewed: string[]; released: PoolEntry[] } {
   const rng = cloneRng(state.rng);
   const team = state.teams.find((t) => t.id === state.playerTeamId)!;
-  const r = processTeamContracts(rng, team, state.year - 1, season ?? state.lastSeasonStats);
+  const r = processTeamContracts(rng, team, state.year - 1, season ?? state.lastSeasonStats, true);
   return {
     state: {
       ...state,

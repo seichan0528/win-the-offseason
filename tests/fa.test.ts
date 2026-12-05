@@ -185,9 +185,9 @@ describe('選手の移籍先決定（faUtility / resolveFaMarket）', () => {
     expect(JSON.stringify(opened)).toBe(snap);
     expect(resolveFaMarket(opened)).toEqual(a);
   });
-  it('おまかせのプレイヤー球団は AI と同じ入札をする', () => {
+  it('自球団の入札は openFaMarket では作られない（手動は submitFaOffer、おまかせは autoSignPlayerTeam）。generateAiOffers は自球団向けにも使える', () => {
     const open2 = openFaMarket(base, { autoPlayerTeam: true });
-    expect(open2.fa!.offers.some((o) => o.teamId === base.playerTeamId)).toBe(false || true);
+    expect(open2.fa!.offers.some((o) => o.teamId === base.playerTeamId)).toBe(false);
     const offers = generateAiOffers(open2, open2.fa!, createRng('x'), [base.playerTeamId]);
     expect(offers.every((o) => o.teamId === base.playerTeamId)).toBe(true);
   });

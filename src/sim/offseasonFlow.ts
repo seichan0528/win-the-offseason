@@ -28,6 +28,7 @@ import {
   type SigningRecord,
 } from './contracts';
 import { teamBudget } from './constraints';
+import { autoReleasePlayerTeam, autoSignPlayerTeam } from './autoManager';
 import { resolveFaMarket, type FaResolveResult } from './fa';
 import { growPlayer, type GrowthOptions } from './growth';
 import { retirementProbability, type ExpiredContract, type Retirement } from './offseason';
@@ -160,7 +161,7 @@ export function finishRelease(state: GameState, opts: { autoPlayerTeam?: boolean
   const released: PoolEntry[] = [];
   const toDevelopment: string[] = [];
   for (const t of state.teams) {
-    if (t.id === state.playerTeamId && !opts.autoPlayerTeam) continue;
+    if (t.id === state.playerTeamId) continue; // 自球団は手動か、おまかせ（autoReleasePlayerTeam）
     const cut: Player[] = [];
     for (const p of aiReleaseCandidates(state, t.id)) {
       // 若くて潜在のある選手は、戦力外にする代わりに育成で再契約（プールを経由しない）
@@ -179,6 +180,12 @@ export function finishRelease(state: GameState, opts: { autoPlayerTeam?: boolean
       cur = r.state;
       released.push(...r.entries);
     }
+  }
+  if (opts.autoPlayerTeam) {
+    // おまかせ：枠と予算を空けるための戦力外（自球団専用の判断）
+    const before = cur.freeAgentPool.length;
+    cur = autoReleasePlayerTeam(cur);
+    released.push(...cur.freeAgentPool.slice(before));
   }
   return { state: { ...cur, phase: 'fa' }, released, toDevelopment };
 }
@@ -200,7 +207,9 @@ export interface FinishFaPhaseResult {
  *   3. AI 球団の契約更改（FA宣言しなかった契約満了者。保留なし。新人保護中は自動更改）。autoPlayerTeam ならプレイヤー球団も
  */
 export function finishFaPhase(state: GameState, opts: { autoPlayerTeam?: boolean } = {}): FinishFaPhaseResult {
-  const fa = resolveFaMarket(state, opts);
+  // おまかせ：自球団の補強（自由契約プールの獲得とFAの入札）を先に済ませてから、FAを確定する
+  const prepared = opts.autoPlayerTeam ? autoSignPlayerTeam(state) : state;
+  const fa = resolveFaMarket(prepared, {});
   const rng = cloneRng(fa.state.rng);
   const ai = runAiPoolSigning(fa.state, rng);
   const renewed: string[] = [];
@@ -212,7 +221,7 @@ export function finishFaPhase(state: GameState, opts: { autoPlayerTeam?: boolean
       renewed.push(...a.renewed);
       return a.team;
     }
-    const r = processTeamContracts(rng, t, state.year - 1, state.lastSeasonStats);
+    const r = processTeamContracts(rng, t, state.year - 1, state.lastSeasonStats, t.id === state.playerTeamId);
     renewed.push(...r.renewed);
     released.push(...r.released);
     return r.team;
@@ -250,7 +259,7 @@ export function finishOffseason(state: GameState, opts: GrowthOptions & { autoPl
   if (opts.autoPlayerTeam && unresolvedContracts(cur).length > 0) {
     const rng = cloneRng(cur.rng);
     const team = cur.teams.find((t) => t.id === cur.playerTeamId)!;
-    const r = processTeamContracts(rng, team, cur.year - 1, cur.lastSeasonStats);
+    const r = processTeamContracts(rng, team, cur.year - 1, cur.lastSeasonStats, true);
     cur = {
       ...cur,
       teams: cur.teams.map((t) => (t.id === team.id ? r.team : t)),
