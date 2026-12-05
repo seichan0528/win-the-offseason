@@ -29,13 +29,12 @@ export function SummaryScreen({ game, season, onNext, onFront }: { game: GameSta
           {a.departments.map((d) => {
             const tier = d.rank <= Math.ceil(d.teams / 3) ? "top" : d.rank > d.teams - Math.ceil(d.teams / 3) ? "low" : "mid";
             const fmt = (v: number) => (d.key === "batting" ? v.toFixed(3).replace(/^0/, "") : d.key === "power" ? String(Math.round(v)) : d.key === "rotation" || d.key === "bullpen" ? v.toFixed(2) : v.toFixed(1));
-            const diff = d.diff === 0 ? "±0" : (d.diff > 0 ? "+" : "") + fmt(Math.abs(d.diff) < 1e-9 ? 0 : d.diff).replace(/^(-?)0./, "$1.");
             return (
               <div key={d.key} className={`dept dept-${tier}`}>
                 <div className="dept-name">{DEPT_SHORT[d.key] ?? d.label}</div>
                 <div className="dept-rank">{d.rank}位</div>
                 <div className="dept-tier">{tier === "top" ? "上位" : tier === "low" ? "下位" : "中位"}</div>
-                <div className="dept-detail">{fmt(d.value)}（平均{fmt(d.leagueAvg)}／差{diff}）</div>
+                <div className="dept-detail">{fmt(d.value)}／平均{fmt(d.leagueAvg)}</div>
               </div>
             );
           })}
