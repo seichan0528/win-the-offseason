@@ -1,3 +1,4 @@
+import { applyPostseasonExperience, experienceMap } from './experience';
 import { simulatePostseason } from './postseason';
 import type { ContractPhaseResult } from './contracts';
 import type { OffseasonResult } from './offseason';
@@ -28,8 +29,8 @@ export interface SeasonPlayResult {
 export function playSeason(state: GameState): SeasonPlayResult {
   const rng = cloneRng(state.rng);
   const season = simulateSeason(state.teams, state.year, rng);
-  const postseason = simulatePostseason(season, rng);
-  const teams = applyServiceDays(state.teams, season);
+  const postseason = simulatePostseason(season, rng, experienceMap(state.teams)); // 短期決戦の経験の差が勝率に効く
+  const teams = applyPostseasonExperience(applyServiceDays(state.teams, season), postseason);
   const lastSeasonStats = { year: season.year, batting: season.batting, pitching: season.pitching, farmBatting: season.farmBatting, farmPitching: season.farmPitching };
   const settled = settleOwner({ ...state, teams, rng: { s: rng.s }, lastSeasonStats }, season, postseason);
   return { state: { ...settled.state, lastSeasonRecords: season.final, phase: 'summary' }, season, postseason, evaluation: settled.evaluation, finance: settled.finance };

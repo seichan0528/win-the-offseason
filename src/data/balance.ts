@@ -469,6 +469,29 @@ export const POSTSEASON = {
   homeAdvantage: 0,
 } as const;
 
+/**
+ * 短期決戦の経験（ポストシーズン経験）。仮置き。
+ *   選手ごとに経験値（Player.postseasonExp）を持ち、移籍しても残る。球団の経験値は一軍メンバーの平均。
+ *   CS・日本シリーズの1試合の勝率に、両チームの経験値の差 × perPoint（最大 ±maxEdge）を足す（ペナントレースには影響しない）。
+ *   出場した年は到達段階に応じて一軍メンバーに gain が加わる（ファースト1／ファイナル2／日本シリーズ3／日本一4）。
+ *   出場しなかった年（出場球団の控えを含む）は decay 倍に減る。上限は cap。
+ */
+export const POSTSEASON_EXP = {
+  perPoint: 0.006,
+  maxEdge: 0.07,
+  gain: { csFirst: 1, csFinal: 2, japanSeries: 3, champion: 4 } as Record<'csFirst' | 'csFinal' | 'japanSeries' | 'champion', number>,
+  decay: 0.8,
+  cap: 12,
+  /** 表示：球団の経験値がこれ以上なら「豊富」、これ以上なら「普通」、未満は「不足」 */
+  labelHigh: 6,
+  labelMid: 2.5,
+  /**
+   * 開始時：他球団の一軍メンバーの経験値は、戦力順位（強豪ほど高い）に応じて 最下位 lowest 〜 首位 highest（±noiseSd）。控えは 0〜benchMax。
+   * プレイヤー球団は主力が流出済みなので 0〜ownMax。流出した元主力は経験を持っていく（exStars の min〜max）。
+   */
+  start: { highest: 8, lowest: 1, noiseSd: 1.5, benchMax: 2, ownMax: 1, exStars: { min: 8, max: 12 } },
+} as const;
+
 /** 契約更改・戦力外・自由契約プール（AI球団の判断。仮置き） */
 export const CONTRACTS = {
   /** 継続評価値がこれ以上なら契約更改、未満なら戦力外（支配下） */

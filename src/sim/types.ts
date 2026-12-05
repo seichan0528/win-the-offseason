@@ -70,6 +70,8 @@ interface PlayerBase {
   squad: Squad;
   contract: Contract;
   faRights: FaRights;
+  /** 短期決戦（CS・日本シリーズ）の経験値（未設定は0。移籍しても残る）。球団の経験は一軍メンバーの平均（experience.ts） */
+  postseasonExp?: number;
   /** 他球団へ流出した履歴（元所属。FA移籍・トレードで出ていった選手。formerStarsOf で参照） */
   departedFrom?: { teamId: string; year: number; reason: 'fa' | 'trade' };
   /** モチベーション 0〜100（保留や減俸で低下。FA宣言確率・更改受諾ラインに影響） */
@@ -255,6 +257,8 @@ export interface SeasonResult {
 export interface SeriesResult {
   teamA: string;
   teamB: string;
+  /** 短期決戦の経験の差で teamA の1試合の勝率に加わった補正（経験なし・ペナントでは省略または0） */
+  experienceEdge?: number;
   winsA: number;
   winsB: number;
   winner: string;
@@ -268,6 +272,8 @@ export interface PostseasonResult {
   finalStage: Record<LeagueId, SeriesResult>;
   japanSeries: SeriesResult;
   champion: string;
+  /** 出場球団の短期決戦の経験値（試合前。teamId → 値）。UI 表示・分析用 */
+  experience?: Record<string, number>;
 }
 
 /** 自由契約選手プールの1人分 */

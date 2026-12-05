@@ -4,6 +4,7 @@ import {
   ABILITY_MIN,
   BUDGET,
   POPULARITY,
+  POSTSEASON_EXP,
   RIVALS,
   STARTING,
   ROSTER_COMPOSITION,
@@ -15,7 +16,7 @@ import { initialOwnerState } from './owner';
 import { calcOverall, generatePlayer } from './player';
 import { chance, createRng, nextFloat, nextInt, nextNormal, shuffle, type RngState } from './rng';
 import { summarizeRoster } from './constraints';
-import { simulateSeason, teamStrength } from './season';
+import { selectFirstTeam, simulateSeason, teamStrength } from './season';
 import type { BatterPosition, GameState, PreHistoryEntry, LeagueId, PitcherRole, Player, SeasonResult, Team } from './types';
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
@@ -390,10 +391,29 @@ export function startGame(league: League, teamId: string): GameState {
   // 球団史：A年（year -1）日本一 → 同年オフに主力流出 → B年（year 0＝前年成績）ダントツ最下位
   const winsA = nextInt(rng, STARTING_A.winsMin, STARTING_A.winsMax);
   const preHistory: PreHistoryEntry[] = [{ year: ex.departedYear, rank: 1, wins: winsA, losses: 143 - winsA, champion: true, note: '日本一（リーグ優勝・日本シリーズ制覇）。同年オフに主力が流出' }];
-  const teamsWithEx = teams.map((t) => ({
-    ...t,
-    players: t.players.map((p) => (exPicked.has(p.id) ? { ...p, departedFrom: exPicked.get(p.id)! } : p)),
-  }));
+  // 短期決戦の経験（開始時）：他球団の一軍メンバーは戦力順位（強豪ほど高い）に応じた値、プレイヤー球団は主力が流出済みで低く、
+  // 流出した元主力は高い経験値を持っていく
+  const px = POSTSEASON_EXP.start;
+  const rivalOrder = teams.filter((t) => t.id !== teamId).sort((a, b) => teamStrength(b) - teamStrength(a) || (a.id < b.id ? -1 : 1)).map((t) => t.id);
+  const teamsWithEx = teams.map((t) => {
+    const firstIds = new Set(selectFirstTeam(t).lineup.concat([]).map((p) => p.id));
+    const ft = selectFirstTeam(t);
+    for (const p of [...ft.bench, ...ft.rotation, ...ft.bullpen, ...(ft.closer ? [ft.closer] : [])]) firstIds.add(p.id);
+    const rank = rivalOrder.indexOf(t.id);
+    const base = rank < 0 ? 0 : px.highest - ((px.highest - px.lowest) * rank) / Math.max(1, rivalOrder.length - 1);
+    return {
+      ...t,
+      players: t.players.map((p) => {
+        const dep = exPicked.get(p.id);
+        let exp: number;
+        if (dep) exp = nextInt(rng, px.exStars.min, px.exStars.max);
+        else if (t.id === teamId) exp = nextInt(rng, 0, px.ownMax);
+        else if (firstIds.has(p.id)) exp = clamp(Math.round(base + nextNormal(rng, 0, px.noiseSd)), 0, POSTSEASON_EXP.cap);
+        else exp = nextInt(rng, 0, px.benchMax);
+        return { ...p, postseasonExp: exp, ...(dep ? { departedFrom: dep } : {}) };
+      }),
+    };
+  });
   // 前年（year=0）のシーズンを仮想的に実施して、前年成績・前年順位表を作る
   // プレイヤー球団は「前年最下位」（12球団中、勝率が単独で最も低い）になるまで引き直す（ドラフトのウェーバー順に使う）
   let prev = simulateSeason(teamsWithEx, 0, rng);
