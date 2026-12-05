@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { summarizeRoster } from '../sim/constraints';
 import { poolAskingDevelopment, releasableRoster, releasePlayer, releaseToDevelopment } from '../sim/contracts';
 import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { calcOverall, rankFromOverall } from '../sim/player';
@@ -8,8 +9,6 @@ import { FlashOverlay, type Flash } from './DraftScreen';
 import { careerLabel, formatMoney, playerLabel, roleLabel, statLines, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { RankBadge } from './RankBadge';
-
-const penaltyText = (total: number) => (total > 0 ? `違約金 ${formatMoney(total)}（翌シーズンの予算から一括で引かれます）` : '違約金なし（契約満了）');
 
 const VIO: Record<string, string> = {
   roster_over: '支配下枠が上限です',
@@ -33,7 +32,9 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
   const [gs, setGs] = useState(game);
   const [tab, setTab] = useState<'expired' | 'pitcher' | 'batter'>(game.teams.find((t) => t.id === game.playerTeamId)!.players.some((p) => p.contract.yearsLeft === 0) ? 'expired' : 'pitcher');
   const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [confirmKind, setConfirmKind] = useState<'cut' | 'dev'>('cut');
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [confirmBulk, setConfirmBulk] = useState(false);
+  const [bulkErr, setBulkErr] = useState<string[]>([]);
   const [errMsg, setErrMsg] = useState<string | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
   useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -51,8 +52,13 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
     [roster, tab],
   );
 
-  const penaltyOf = (id: string) => roster.find((e) => e.player.id === id)?.penalty.total ?? 0;
-  const ask = (id: string, kind: 'cut' | 'dev') => { setConfirmId(id); setConfirmKind(kind); setErrMsg(null); };
+  const ask = (id: string) => { setConfirmId(id); setErrMsg(null); };
+  const toggle = (id: string) => {
+    const n = new Set(selected);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    setSelected(n);
+    setConfirmBulk(false);
+  };
   const dev = (id: string) => {
     const p = team.players.find((x) => x.id === id)!;
     const r = releaseToDevelopment(gs, id);
@@ -62,23 +68,40 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
       return;
     }
     setGs(r.state);
+    if (selected.has(id)) { const n = new Set(selected); n.delete(id); setSelected(n); }
     setConfirmId(null);
     setErrMsg(null);
     setFlash({ title: '育成で再契約', lines: [`${playerLabel(p)}は育成選手として残ります`] });
   };
 
-  const cut = (id: string) => {
-    const p = team.players.find((x) => x.id === id)!;
-    const r = releasePlayer(gs, id);
-    if (!r.ok) { setErrMsg(r.reason === 'recent_draftee' ? '今年・前年のドラフトで指名した選手は戦力外にできません' : '戦力外にできません'); return; }
-    setErrMsg(null);
-    setGs(r.state);
-    setConfirmId(null);
-    setFlash({ title: '戦力外通告', lines: [`${playerLabel(p)}（${p.age}歳）は自由契約になりました`, r.penalty && r.penalty.total > 0 ? `違約金 ${formatMoney(r.penalty.total)}` : '違約金なし'], tone: 'lose' });
+  // 選択中の選手（一覧に出ている戦力外の対象のみ）
+  const picked = roster.filter((e) => selected.has(e.player.id));
+  const pickedPenalty = picked.reduce((t, e) => t + e.penalty.total, 0);
+  const cur = summarizeRoster(team.players);
+  const after = {
+    regular: cur.regularCount - picked.filter((e) => e.player.squad === 'regular').length,
+    development: cur.developmentCount - picked.filter((e) => e.player.squad === 'development').length,
+    payroll: cur.payroll - picked.reduce((t, e) => t + e.player.contract.salary, 0),
+  };
+  const bulkCut = () => {
+    let st = gs;
+    const failed: string[] = [];
+    const done: string[] = [];
+    let penalty = 0;
+    for (const e of picked) {
+      const r = releasePlayer(st, e.player.id);
+      if (r.ok) { st = r.state; done.push(e.player.id); penalty += r.penalty?.total ?? 0; }
+      else failed.push(`${playerLabel(e.player)}：${r.reason === 'recent_draftee' ? '今年・前年のドラフト指名選手は戦力外にできません' : '戦力外にできません'}`);
+    }
+    setGs(st);
+    setSelected(new Set(picked.filter((e) => !done.includes(e.player.id)).map((e) => e.player.id)));
+    setConfirmBulk(false);
+    setBulkErr(failed);
+    if (done.length > 0) setFlash({ title: `${done.length}人に戦力外通告`, lines: [penalty > 0 ? `違約金 ${formatMoney(penalty)}` : '違約金なし'], tone: 'lose' });
   };
 
   return (
-    <section className="screen tall">
+    <section className="screen taller">
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
         <div className="muted small">{gs.year}年目 オフ</div>
@@ -91,7 +114,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
           {myRetired.map((r) => <div key={r.player.id} className="small">{playerLabel(r.player)}（{r.player.age}歳）</div>)}
         </div>
       )}
-      <p className="notice">切る選手を選んでください。切らなくても進めます。契約満了の選手は、あとでFA・契約更改で扱います。今年・前年のドラフト指名選手は戦力外にできません。</p>
+      <p className="notice">チェックした選手をまとめて戦力外にできます。切らなくても進めます。契約満了の選手は、あとでFA・契約更改で扱います。今年・前年のドラフト指名選手は戦力外にできません。</p>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'expired'} className={tab === 'expired' ? 'active' : ''} onClick={() => setTab('expired')}>契約満了</button>
         <button role="tab" aria-selected={tab === 'pitcher'} className={tab === 'pitcher' ? 'active' : ''} onClick={() => setTab('pitcher')}>投手</button>
@@ -99,34 +122,30 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
       </div>
       <ul className="list">
         {rows.length === 0 && <li className="card muted">該当する選手はいません</li>}
-        {rows.map(({ player: p, canToDevelopment }) => (
-          <li key={p.id} className={`card player${vetClass(p)}`}>
+        {rows.map(({ player: p, canToDevelopment, penalty }) => (
+          <li key={p.id} className={`card player${vetClass(p)}${selected.has(p.id) ? " selected" : ""}`}>
             <RankBadge rank={rankFromOverall(calcOverall(p))} />
             <div className="grow">
               <strong>{playerLabel(p)}</strong>
               {(expiredSet.has(p.id) || p.contract.yearsLeft === 0) && <span className="tag">契約満了</span>}
               <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目{careerLabel(p) ? ` ／ ${careerLabel(p)}` : ''} ／ {roleLabel(p)} ／ {p.squad === 'regular' ? '支配下' : '育成'}</div>
-              <div className="muted small">年俸 {formatMoney(p.contract.salary)} ／ 残り{p.contract.yearsLeft}年</div>
+              <div className="muted small">年俸 {formatMoney(p.contract.salary)} ／ 残り{p.contract.yearsLeft}年{penalty.total > 0 ? ` ／ 切ると違約金 ${formatMoney(penalty.total)}` : " ／ 違約金なし"}</div>
               {statLines(getLastSeasonStats(gs, p.id)).map((l, i) => <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>)}
               {confirmId === p.id ? (
                 <>
-                  <div className="small over">
-                    {confirmKind === "dev"
-                      ? "支配下枠が1つ空き、育成選手として残ります（違約金なし、他球団に取られません）"
-                      : penaltyText(penaltyOf(p.id))}
-                  </div>
+                  <div className="small over">支配下枠が1つ空き、育成選手として残ります（違約金なし、他球団に取られません）</div>
                   {errMsg && <div className="small over" role="alert">{errMsg}</div>}
                   <div className="row">
-                    {confirmKind === "dev"
-                      ? <button type="button" className="btn grow" onClick={() => dev(p.id)}>育成で再契約する（{formatMoney(poolAskingDevelopment(p).salary)}）</button>
-                      : <button type="button" className="btn grow danger-btn" onClick={() => cut(p.id)}>本当に戦力外（取り消し不可）</button>}
+                    <button type="button" className="btn grow" onClick={() => dev(p.id)}>育成で再契約する（{formatMoney(poolAskingDevelopment(p).salary)}）</button>
                     <button type="button" className="btn" onClick={() => { setConfirmId(null); setErrMsg(null); }}>やめる</button>
                   </div>
                 </>
               ) : (
                 <div className="row">
-                  <button type="button" className="btn grow" onClick={() => ask(p.id, "cut")}>戦力外（自由契約）</button>
-                  {p.squad === "regular" && <button type="button" className="btn grow" disabled={!canToDevelopment} onClick={() => ask(p.id, "dev")}>育成で再契約</button>}
+                  <button type="button" className={`btn grow${selected.has(p.id) ? " active" : ""}`} aria-pressed={selected.has(p.id)} onClick={() => toggle(p.id)}>
+                    {selected.has(p.id) ? "✓ 戦力外に選択中（タップで解除）" : "戦力外に選ぶ"}
+                  </button>
+                  {p.squad === "regular" && <button type="button" className="btn grow" disabled={!canToDevelopment} onClick={() => ask(p.id)}>育成で再契約</button>}
                 </div>
               )}
             </div>
@@ -134,6 +153,22 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
         ))}
       </ul>
       <div className="sticky-bar col">
+        {bulkErr.length > 0 && <div className="over small" role="alert">{bulkErr.map((e, i) => <div key={i}>{e}</div>)}</div>}
+        {confirmBulk && (
+          <div className="card danger small" role="alert">
+            <strong>次の{picked.length}人を戦力外にします（取り返しがつきません）</strong>
+            <div>{picked.map((e) => playerLabel(e.player)).join("、")}</div>
+            <div>違約金の合計 {pickedPenalty > 0 ? formatMoney(pickedPenalty) + "（翌シーズンの予算から一括控除）" : "なし"}</div>
+            <div className="row">
+              <button type="button" className="btn grow danger-btn" onClick={bulkCut}>本当に戦力外にする</button>
+              <button type="button" className="btn" onClick={() => setConfirmBulk(false)}>やめる</button>
+            </div>
+          </div>
+        )}
+        {picked.length > 0 && !confirmBulk && (
+          <div className="small">選択 {picked.length}人 ／ 違約金 {formatMoney(pickedPenalty)} ／ 見込み：支配下 {after.regular}人・年俸総額 {formatMoney(after.payroll)}</div>
+        )}
+        <button type="button" className="btn danger-btn" disabled={picked.length === 0} onClick={() => { setBulkErr([]); setConfirmBulk(true); }}>選択した {picked.length} 人を戦力外にする</button>
         <div className="row">
           <button type="button" className="btn" onClick={onFront}>フロントへ</button>
           <button type="button" className="btn grow" onClick={() => onFinish(gs, true)}>おまかせ</button>

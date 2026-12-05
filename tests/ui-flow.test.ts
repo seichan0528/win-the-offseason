@@ -135,4 +135,22 @@ describe('UI遷移（開始 → 1年目 → 2年目オフ → 2年目）', () =>
     }
     expect(enterReady(g).ok).toBe(true);
   });
+  it('複数人をまとめて戦力外：成功分は反映され、違約金は合計と一致する', () => {
+    let g = atRelease('uiflow6');
+    const picks = releasableRoster(g).filter((e) => e.player.squad === 'regular').slice(0, 3);
+    expect(picks.length).toBe(3);
+    const expectTotal = picks.reduce((s, e) => s + e.penalty.total, 0);
+    const before = mine(g).players.length;
+    let penalty = 0;
+    for (const e of picks) {
+      const r = releasePlayer(g, e.player.id);
+      expect(r.ok).toBe(true);
+      g = r.state;
+      penalty += r.penalty?.total ?? 0;
+    }
+    expect(penalty).toBe(expectTotal);
+    expect(mine(g).players.length).toBe(before - 3);
+    expect(offseasonPenalties(g).newTotal).toBe(expectTotal);
+    expect(g.freeAgentPool.filter((e) => picks.some((p) => p.player.id === e.player.id)).length).toBe(3);
+  });
 });
