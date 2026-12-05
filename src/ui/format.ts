@@ -101,7 +101,7 @@ export function careerHighLine(state: GameState, id: string): StatLine | null {
     ch.kind === 'batter'
       ? `打率${fmtAvg((l as BattingLine).avg)} ${(l as BattingLine).hr}本 ${(l as BattingLine).rbi}打点`
       : `${(l as PitchingLine).wins}勝${(l as PitchingLine).saves > 0 ? ` ${(l as PitchingLine).saves}S` : ''}${(l as PitchingLine).holds > 0 ? ` ${(l as PitchingLine).holds}H` : ''} 防御率${(l as PitchingLine).era.toFixed(2)}`;
-  return { label: 'キャリアハイ', text: `${text}（${when}）` };
+  return { label: ch.level === 'farm' ? 'キャリアハイ（二軍）' : 'キャリアハイ', text: `${text}（${when}）` };
 }
 
 /** 選手行に出す成績欄：前年成績（なければ理由）。キャリアハイは長押しのポップアップに出す */

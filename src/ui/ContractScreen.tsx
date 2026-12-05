@@ -184,7 +184,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
           <div className="row">
             <button type="button" className="btn grow" onClick={back}>戻る</button>
             {!promote && sel.squad === 'regular' && <button type="button" className="btn grow" onClick={toDev}>育成契約へ</button>}
-            {!promote && <button type="button" className="btn grow" onClick={cut}>戦力外（自由契約）</button>}
+            {!promote && <button type="button" className="btn grow" onClick={cut}>自由契約</button>}
           </div>
           <button type="button" className="btn primary" onClick={offer}>{promote ? '支配下に登録する' : 'この条件で提示'}</button>
         </div>

@@ -90,8 +90,8 @@ function PlayerPopup({ state, p, onClose }: { state: GameState; p: Player; onClo
           <div key={i} className="small">{l.label ? <span className="tag">{l.label}</span> : <span className="tag">前年</span>}{l.text}</div>
         ))}
         <div className="small">
-          <span className="tag">キャリアハイ</span>
-          {ch ? ch.text : '記録なし'}
+          <span className="tag">{ch ? ch.label : 'キャリアハイ'}</span>
+          {ch ? ch.text : p.proYears === 1 ? '新人（プロ1年目）' : '記録なし'}
         </div>
       </div>
     </div>
