@@ -77,14 +77,50 @@ export function validateTeam(team: Team): Violation[] {
  * removeIds を除き、add を加え、replace（同IDの差し替え：年俸更新など）を反映した結果が全制約を満たすか。
  * 取引前からある違反は、悪化しない限り許容する（整理の途中経過を許すため）。
  */
+const summaryCache = new WeakMap<readonly Player[], RosterSummary>();
+
+/** 選手配列の集計値（配列そのものをキーにキャッシュ。選手配列は更新のたびに新しい配列になる＝不変の前提） */
+function summaryOf(players: readonly Player[]): RosterSummary {
+  let hit = summaryCache.get(players);
+  if (!hit) {
+    hit = summarizeRoster(players);
+    summaryCache.set(players, hit);
+  }
+  return hit;
+}
+
 export function validateTransaction(
   team: Team,
   change: { add?: readonly Player[]; removeIds?: readonly string[]; replace?: readonly Player[] },
 ): Violation[] {
-  const removed = new Set(change.removeIds ?? []);
-  const repl = new Map((change.replace ?? []).map((p) => [p.id, p] as const));
-  const after = team.players.filter((p) => !removed.has(p.id)).map((p) => repl.get(p.id) ?? p);
-  return validateSummaryChange(summarizeRoster(team.players), summarizeRoster([...after, ...(change.add ?? [])]), teamBudget(team));
+  // 配列を作り直さず、取引前の集計値からの差分で取引後の集計値を求める（契約更改・FA・ドラフトの大量判定の高速化）
+  const before = summaryOf(team.players);
+  const find = (id: string): Player | undefined => team.players.find((p) => p.id === id);
+  const after: RosterSummary = { ...before };
+  const apply = (p: Player, sign: 1 | -1): void => {
+    if (p.squad === 'regular') after.regularCount += sign;
+    else after.developmentCount += sign;
+    after.payroll += sign * p.contract.salary;
+  };
+  const removed = new Set<string>();
+  for (const id of change.removeIds ?? []) {
+    const old = find(id);
+    if (old && !removed.has(id)) {
+      removed.add(id);
+      apply(old, -1);
+    }
+  }
+  const replaced = new Set<string>();
+  for (const next of change.replace ?? []) {
+    const old = find(next.id);
+    if (old && !removed.has(next.id) && !replaced.has(next.id)) {
+      replaced.add(next.id);
+      apply(old, -1);
+      apply(next, 1);
+    }
+  }
+  for (const p of change.add ?? []) apply(p, 1);
+  return validateSummaryChange(before, after, teamBudget(team));
 }
 
 export function canApply(

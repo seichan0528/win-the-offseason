@@ -19,7 +19,7 @@ import {
   isRookieProtected,
   keepScore,
   penaltyOf,
-  releasePlayer,
+  moveManyToPool,
   releaseToDevelopment,
   processTeamContracts,
   runAiPoolSigning,
@@ -91,7 +91,16 @@ export function aiReleaseCandidates(state: GameState, teamId: string): Player[] 
   const stats = state.lastSeasonStats;
   const free = (p: Player): boolean => !isRookieProtected(p, state.year) && !isRecentDraftee(p, state.year);
   const cuttable = team.players.filter((p) => free(p) && p.squad === 'regular');
-  const byScore = (a: Player, b: Player): number => keepScore(a, stats) - keepScore(b, stats) || (a.id < b.id ? -1 : 1);
+  const scores = new Map<string, number>();
+  const score = (p: Player): number => {
+    let v = scores.get(p.id);
+    if (v === undefined) {
+      v = keepScore(p, stats);
+      scores.set(p.id, v);
+    }
+    return v;
+  };
+  const byScore = (a: Player, b: Player): number => score(a) - score(b) || (a.id < b.id ? -1 : 1);
   const expired = team.players.filter(
     (p) => p.contract.yearsLeft === 0 && free(p) && !(p.faRights.acquired && p.squad === 'regular' && calcOverall(p) >= FA.declare.minOverall) && !shouldRenew(p, stats),
   );
@@ -99,7 +108,7 @@ export function aiReleaseCandidates(state: GameState, teamId: string): Player[] 
     .filter(
       (p) =>
         p.contract.yearsLeft > 0 &&
-        keepScore(p, stats) < c.threshold &&
+        score(p) < c.threshold &&
         (p.age >= c.minAge || p.contract.salary > marketSalary(calcOverall(p)) * c.overpaidRatio) &&
         penaltyOf(p).total <= c.maxPenalty,
     )
@@ -151,6 +160,7 @@ export function finishRelease(state: GameState, opts: { autoPlayerTeam?: boolean
   const toDevelopment: string[] = [];
   for (const t of state.teams) {
     if (t.id === state.playerTeamId && !opts.autoPlayerTeam) continue;
+    const cut: Player[] = [];
     for (const p of aiReleaseCandidates(state, t.id)) {
       // 若くて潜在のある選手は、戦力外にする代わりに育成で再契約（プールを経由しない）
       if (p.squad === 'regular' && p.age <= CONTRACTS.aiCut.devMaxAge && calcPotentialOverall(p) >= CONTRACTS.developmentKeepPotential) {
@@ -161,10 +171,12 @@ export function finishRelease(state: GameState, opts: { autoPlayerTeam?: boolean
           continue;
         }
       }
-      const r = releasePlayer(cur, p.id);
-      if (!r.ok) continue;
+      cut.push(p);
+    }
+    if (cut.length > 0) {
+      const r = moveManyToPool(cur, t.id, cut);
       cur = r.state;
-      released.push(cur.freeAgentPool[cur.freeAgentPool.length - 1]!);
+      released.push(...r.entries);
     }
   }
   return { state: { ...cur, phase: 'fa' }, released, toDevelopment };

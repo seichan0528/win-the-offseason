@@ -32,8 +32,21 @@ export interface FirstTeam {
 
 const byOverall = (a: Player, b: Player): number => calcOverall(b) - calcOverall(a) || (a.id < b.id ? -1 : 1);
 
-/** 一軍相当の選手を選ぶ（支配下のみ。育成は一軍に出られない） */
+const firstTeamCache = new WeakMap<readonly Player[], FirstTeam>();
+
+/**
+ * 一軍相当の選手を選ぶ（支配下のみ。育成は一軍に出られない）。
+ * 結果は team.players（配列そのもの）をキーにキャッシュする（選手配列は更新のたびに新しい配列になる＝不変の前提。呼び出し側は結果を変更しないこと）。
+ */
 export function selectFirstTeam(team: Team): FirstTeam {
+  const hit = firstTeamCache.get(team.players);
+  if (hit) return hit;
+  const ft = computeFirstTeam(team);
+  firstTeamCache.set(team.players, ft);
+  return ft;
+}
+
+function computeFirstTeam(team: Team): FirstTeam {
   const cfg = SEASON.firstTeam;
   const regular = team.players.filter((p) => p.squad === 'regular');
   const batters = regular.filter((p): p is Batter => p.kind === 'batter').sort(byOverall);
@@ -86,14 +99,20 @@ function padAvg(values: number[], n: number): number {
 }
 
 /** チーム戦力（総合力と同じ尺度）。打線・先発・救援（上位6人+抑え）の重み付き平均 */
+const strengthCache = new WeakMap<readonly Player[], number>();
+
 export function teamStrength(team: Team): number {
+  const cached = strengthCache.get(team.players);
+  if (cached !== undefined) return cached;
   const ft = selectFirstTeam(team);
   const w = SEASON.strengthWeights;
   const lineup = padAvg(ft.lineup.map(calcOverall), SEASON.firstTeam.lineup);
   const rotation = padAvg(ft.rotation.map(calcOverall), SEASON.firstTeam.rotation);
   const pen = [...ft.bullpen.slice(0, 6), ...(ft.closer ? [ft.closer] : [])].map(calcOverall);
   const bullpen = padAvg(pen, 7);
-  return lineup * w.lineup + rotation * w.rotation + bullpen * w.bullpen;
+  const v = lineup * w.lineup + rotation * w.rotation + bullpen * w.bullpen;
+  strengthCache.set(team.players, v);
+  return v;
 }
 
 /** A が B に勝つ確率（homeA: A が本拠地） */

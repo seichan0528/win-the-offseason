@@ -9,7 +9,7 @@
  * advanceDraft は AI の手番を、プレイヤーの入力待ちか終了まで進める。
  * 簡易化（仮決め）：リーグ間の優先は設けず、12球団を前年勝率で通しで並べる。
  */
-import { DEVELOPMENT, DRAFT_FLOW, SALARY } from '../data/balance';
+import { DEVELOPMENT, DRAFT_FLOW, ROSTER_LIMIT, SALARY } from '../data/balance';
 import { summarizeRoster, teamBudget, validateSummaryChange, type RosterSummary, type Violation } from './constraints';
 import { generateDraftCandidates } from './draft';
 import { calcOverall, calcPotentialOverall } from './player';
@@ -109,27 +109,47 @@ function summaryOf(t: Team): RosterSummary {
 export function checkSigning(d: DraftState, teamId: string, candidateId: string, squad: Squad): Violation[] {
   const team = teamOf(d, teamId);
   const before = summaryOf(team);
-  const signed = rookieContract(candOf(d, candidateId), squad);
+  // 契約後の年俸だけ分かればよいので、選手オブジェクトは作らない（大量判定の高速化）
+  const cand = candOf(d, candidateId);
+  const salary = squad === 'development' ? DEVELOPMENT.rookieSalary : SALARY.rookie[cand.origin as Exclude<Player['origin'], 'pro'>];
   const after: RosterSummary = {
     regularCount: before.regularCount + (squad === 'regular' ? 1 : 0),
     developmentCount: before.developmentCount + (squad === 'development' ? 1 : 0),
-    payroll: before.payroll + signed.contract.salary,
+    payroll: before.payroll + salary,
   };
   return validateSummaryChange(before, after, teamBudget(team));
 }
 
-function hasSignable(d: DraftState, teamId: string, squad: Squad): boolean {
-  return d.remaining.some((id) => checkSigning(d, teamId, id, squad).length === 0);
+/**
+ * 指名できるか（checkSigning が違反なしと同じ結果を、配列を作らずに判定する高速版）。
+ * 指名は人数と年俸総額が増えるだけなので、新しい人数が上限を超える／年俸総額が使える予算を超えるときだけ違反。
+ */
+function signingFits(d: DraftState, teamId: string, candidateId: string, squad: Squad): boolean {
+  const team = teamOf(d, teamId);
+  const before = summaryOf(team);
+  const cand = candOf(d, candidateId);
+  const salary = squad === 'development' ? DEVELOPMENT.rookieSalary : SALARY.rookie[cand.origin as Exclude<Player['origin'], 'pro'>];
+  if (squad === 'regular' ? before.regularCount + 1 > ROSTER_LIMIT : before.developmentCount + 1 > DEVELOPMENT.maxCount) return false;
+  return before.payroll + salary <= teamBudget(team);
 }
 
-/** 球団の支配下の、ポジション別・役割別人数 */
+function hasSignable(d: DraftState, teamId: string, squad: Squad): boolean {
+  return d.remaining.some((id) => signingFits(d, teamId, id, squad));
+}
+
+const compositionCache = new WeakMap<readonly Player[], Map<string, number>>();
+
+/** 球団の支配下の、ポジション別・役割別人数（選手配列をキーにキャッシュ。呼び出し側は結果を変更しない） */
 function composition(team: Team): Map<string, number> {
+  const hit = compositionCache.get(team.players);
+  if (hit) return hit;
   const m = new Map<string, number>();
   for (const x of team.players) {
     if (x.squad !== 'regular') continue;
     const k = x.kind === 'batter' ? x.position : `P:${x.pitcherRole}`;
     m.set(k, (m.get(k) ?? 0) + 1);
   }
+  compositionCache.set(team.players, m);
   return m;
 }
 
@@ -140,29 +160,44 @@ function needBonus(comp: Map<string, number>, p: Player): number {
   return (comp.get(key) ?? 0) < avg - 1 ? DRAFT_FLOW.aiNeedBonus : 0;
 }
 
-/** AIの評価値（ノイズ込み。スカウト精度未実装の暫定） */
-function evalValue(rng: RngState, comp: Map<string, number>, p: Player, squad: Squad): number {
-  const noise = nextNormal(rng, 0, DRAFT_FLOW.aiEvalNoiseSd);
-  if (squad === 'development') {
-    return calcPotentialOverall(p) + (p.age <= DRAFT_FLOW.devEvalYoungAge ? DRAFT_FLOW.devEvalYoungBonus : 0) + (p.draftTier ? DRAFT_FLOW.devTierBonus[p.draftTier] : 0) + noise;
+const valueCache = new WeakMap<Player, { cur: number; pot: number }>();
+function valuesOf(p: Player): { cur: number; pot: number } {
+  let v = valueCache.get(p);
+  if (!v) {
+    v = { cur: calcOverall(p), pot: calcPotentialOverall(p) };
+    valueCache.set(p, v);
   }
-  return (
-    calcOverall(p) * DRAFT_FLOW.evalCurrentWeight +
-    calcPotentialOverall(p) * DRAFT_FLOW.evalPotentialWeight +
-    (p.draftTier ? DRAFT_FLOW.tierBonus[p.draftTier] : 0) +
-    needBonus(comp, p) +
-    noise
-  );
+  return v;
 }
 
-/** AIがこの手番で選ぶ候補（なければ null＝選択終了） */
+/** AIの評価値のノイズを除いた部分（階層・必要ポジション込み） */
+function baseValue(comp: Map<string, number>, p: Player, squad: Squad): number {
+  const v = valuesOf(p);
+  if (squad === 'development') {
+    return v.pot + (p.age <= DRAFT_FLOW.devEvalYoungAge ? DRAFT_FLOW.devEvalYoungBonus : 0) + (p.draftTier ? DRAFT_FLOW.devTierBonus[p.draftTier] : 0);
+  }
+  return v.cur * DRAFT_FLOW.evalCurrentWeight + v.pot * DRAFT_FLOW.evalPotentialWeight + (p.draftTier ? DRAFT_FLOW.tierBonus[p.draftTier] : 0) + needBonus(comp, p);
+}
+
+/**
+ * AIがこの手番で選ぶ候補（なければ null＝選択終了）。
+ * 指名できる候補のうち、ノイズを除いた評価の上位 DRAFT_FLOW.aiShortlist 人にだけスカウトのぶれ（ノイズ）を足して選ぶ（全員にノイズを足すのは重いので）。
+ */
 function chooseFor(d: DraftState, rng: RngState, teamId: string, squad: Squad): string | null {
   const comp = composition(teamOf(d, teamId));
-  let best: { id: string; v: number } | null = null;
+  const list: { id: string; base: number }[] = [];
   for (const id of d.remaining) {
-    if (checkSigning(d, teamId, id, squad).length > 0) continue;
-    const v = evalValue(rng, comp, candOf(d, id), squad);
-    if (!best || v > best.v) best = { id, v };
+    if (!signingFits(d, teamId, id, squad)) continue;
+    list.push({ id, base: baseValue(comp, candOf(d, id), squad) });
+  }
+  if (list.length > DRAFT_FLOW.aiShortlist) {
+    list.sort((a, b) => b.base - a.base || (a.id < b.id ? -1 : 1));
+    list.length = DRAFT_FLOW.aiShortlist;
+  }
+  let best: { id: string; v: number } | null = null;
+  for (const c of list) {
+    const v = c.base + nextNormal(rng, 0, DRAFT_FLOW.aiEvalNoiseSd);
+    if (!best || v > best.v) best = { id: c.id, v };
   }
   const min = squad === 'regular' ? DRAFT_FLOW.aiMinValue : DRAFT_FLOW.devMinValue;
   return best && best.v >= min ? best.id : null;

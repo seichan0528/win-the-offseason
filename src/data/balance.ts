@@ -552,6 +552,8 @@ export const DRAFT_FLOW = {
   tierBonus: { SS: 25, S: 8, A: 3, B: 0, C: -3 } as Record<DraftTier, number>,
   /** 育成指名の評価への階層ボーナス（C・B は育成向き） */
   devTierBonus: { SS: 0, S: 0, A: 0, B: 2, C: 4 } as Record<DraftTier, number>,
+  /** AIが評価ノイズを足して比べる候補の人数（ノイズを除いた評価の上位。処理の高速化） */
+  aiShortlist: 30,
   /** AIの評価ノイズ（標準偏差。スカウト精度の暫定代替） */
   aiEvalNoiseSd: 4,
   /** 不足ポジション・役割への補強ボーナス */

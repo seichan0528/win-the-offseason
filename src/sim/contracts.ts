@@ -1,6 +1,6 @@
 import { APPRAISAL, CONTRACTS, DEVELOPMENT, DRAFT_FLOW, PLAYER_DEFAULTS, RENEWAL, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY } from '../data/balance';
 import { appraise, type ClubAppraisal } from './appraisal';
-import { validateTransaction, type Violation } from './constraints';
+import { summarizeRoster, teamBudget, validateSummaryChange, validateTransaction, type RosterSummary, type Violation } from './constraints';
 import { calcOverall, calcPotentialOverall, marketSalary } from './player';
 import { cloneRng, createRng, nextFloat, nextInt, shuffle, type RngState } from './rng';
 import type { Retirement } from './offseason';
@@ -57,19 +57,29 @@ export function isRookieProtected(p: Player, year: number): boolean {
   return rookieProtectionLeft(p, year) > 0;
 }
 
+/** 年俸だけが変わる差し替えの後の集計値（構成人数は変わらない） */
+function withSalaryChange(sum: RosterSummary, from: Player, to: Player): RosterSummary {
+  return { ...sum, payroll: sum.payroll - from.contract.salary + to.contract.salary };
+}
+
 /** 保護中の契約満了選手を自動更改（現年俸ベース。予算に収まらなければ現年俸のまま） */
 export function autoRenewProtected(team: Team, year: number, pred: (p: Player, year: number) => boolean = isRookieProtected): { team: Team; renewed: string[] } {
-  let cur = team;
   const renewed: string[] = [];
+  const budget = teamBudget(team);
+  let summary = summarizeRoster(team.players);
+  const next = new Map<string, Player>();
   for (const p of team.players) {
     if (p.contract.yearsLeft !== 0 || !pred(p, year)) continue;
-    const raised = roundSal(p.contract.salary * DRAFT_FLOW.protectedRenewFactor);
     const rate = (salary: number): Player => ({ ...p, contract: { salary, yearsLeft: DRAFT_FLOW.protectedRenewYears } });
-    const next = validateTransaction(cur, { replace: [rate(raised)] }).length === 0 ? rate(raised) : rate(p.contract.salary);
-    cur = { ...cur, players: cur.players.map((x) => (x.id === p.id ? next : x)) };
+    const raised = rate(roundSal(p.contract.salary * DRAFT_FLOW.protectedRenewFactor));
+    const after = withSalaryChange(summary, p, raised);
+    const chosen = validateSummaryChange(summary, after, budget).length === 0 ? raised : rate(p.contract.salary);
+    summary = chosen === raised ? after : withSalaryChange(summary, p, chosen);
+    next.set(p.id, chosen);
     renewed.push(p.id);
   }
-  return { team: cur, renewed };
+  if (next.size === 0) return { team, renewed };
+  return { team: { ...team, players: team.players.map((x) => next.get(x.id) ?? x) }, renewed };
 }
 
 /** 継続評価値：総合力 + 成績 + 若手の伸びしろ − 高齢のペナルティ */
@@ -116,10 +126,15 @@ export function processTeamContracts(rng: RngState, team: Team, year: number, se
   team = auto.team;
   const expired = team.players.filter((p) => p.contract.yearsLeft === 0);
   // 評価の高い選手から順に更改（予算が尽きたら下位が戦力外になる）
-  const ordered = [...expired].sort((a, b) => keepScore(b, season) - keepScore(a, season) || (a.id < b.id ? -1 : 1));
-  let cur = team;
+  const scores = new Map(expired.map((p) => [p.id, keepScore(p, season)] as const));
+  const ordered = [...expired].sort((a, b) => (scores.get(b.id) as number) - (scores.get(a.id) as number) || (a.id < b.id ? -1 : 1));
   const renewed: string[] = [...auto.renewed];
   const released: PoolEntry[] = [];
+  // 構成人数・年俸総額は差分で追跡し、選手配列は最後に1回だけ作る（O(n²) を避ける）
+  const budget = teamBudget(team);
+  let summary = summarizeRoster(team.players);
+  const replaced = new Map<string, Player>();
+  const removed = new Set<string>();
   for (const p of ordered) {
     let ok = false;
     if (shouldRenew(p, season)) {
@@ -129,8 +144,10 @@ export function processTeamContracts(rng: RngState, team: Team, year: number, se
         let salary = Math.max(p.squad === 'development' ? DEVELOPMENT.minSalary : SALARY.min, roundSal(want * f));
         if (p.squad === 'development') salary = clamp(salary, DEVELOPMENT.minSalary, DEVELOPMENT.maxSalary);
         const next: Player = { ...p, contract: { salary, yearsLeft: years } };
-        if (validateTransaction(cur, { replace: [next] }).length === 0) {
-          cur = { ...cur, players: cur.players.map((x) => (x.id === p.id ? next : x)) };
+        const after = withSalaryChange(summary, p, next);
+        if (validateSummaryChange(summary, after, budget).length === 0) {
+          summary = after;
+          replaced.set(p.id, next);
           renewed.push(p.id);
           ok = true;
           break;
@@ -138,10 +155,16 @@ export function processTeamContracts(rng: RngState, team: Team, year: number, se
       }
     }
     if (!ok) {
-      cur = { ...cur, players: cur.players.filter((x) => x.id !== p.id) };
-      released.push({ player: p, fromTeamId: team.id, releasedYear: year, offseasons: 0, score: keepScore(p, season) });
+      removed.add(p.id);
+      summary = {
+        regularCount: summary.regularCount - (p.squad === 'regular' ? 1 : 0),
+        developmentCount: summary.developmentCount - (p.squad === 'regular' ? 0 : 1),
+        payroll: summary.payroll - p.contract.salary,
+      };
+      released.push({ player: p, fromTeamId: team.id, releasedYear: year, offseasons: 0, score: scores.get(p.id) as number });
     }
   }
+  const cur: Team = { ...team, players: team.players.filter((x) => !removed.has(x.id)).map((x) => replaced.get(x.id) ?? x) };
   return { team: cur, renewed, released };
 }
 
@@ -209,15 +232,21 @@ export function signFromPool(state: GameState, teamId: string, playerId: string,
   };
 }
 
-/** 不足しているポジション・役割か（補強ボーナス用） */
-function hasNeed(team: Team, p: Player): boolean {
-  const reg = team.players.filter((x) => x.squad === 'regular');
-  if (p.kind === 'batter') {
-    const n = reg.filter((x) => x.kind === 'batter' && x.position === p.position).length;
-    return n < ROSTER_COMPOSITION.batters[p.position];
+/** 支配下の、ポジション別（野手）・役割別（投手）の人数 */
+function compositionCounts(team: Team): Map<string, number> {
+  const m = new Map<string, number>();
+  for (const x of team.players) {
+    if (x.squad !== 'regular') continue;
+    const k = x.kind === 'batter' ? x.position : `P:${x.pitcherRole}`;
+    m.set(k, (m.get(k) ?? 0) + 1);
   }
-  const n = reg.filter((x) => x.kind === 'pitcher' && x.pitcherRole === p.pitcherRole).length;
-  return n < ROSTER_COMPOSITION.pitchers[p.pitcherRole];
+  return m;
+}
+
+/** 不足しているポジション・役割か（補強ボーナス用）。comp は compositionCounts(team) */
+function hasNeed(comp: Map<string, number>, p: Player): boolean {
+  if (p.kind === 'batter') return (comp.get(p.position) ?? 0) < ROSTER_COMPOSITION.batters[p.position];
+  return (comp.get(`P:${p.pitcherRole}`) ?? 0) < ROSTER_COMPOSITION.pitchers[p.pitcherRole];
 }
 
 /** AI球団がプールから獲得する（空き枠・予算の範囲内。プレイヤー球団は対象外） */
@@ -230,9 +259,10 @@ export function runAiPoolSigning(state: GameState, rng: RngState): { state: Game
       const team = cur.teams.find((t) => t.id === teamId)!;
       const regularCount = team.players.filter((p) => p.squad === 'regular').length;
       const devCount = team.players.length - regularCount;
+      const comp = compositionCounts(team);
       const candidates = cur.freeAgentPool
         .filter((e) => (e.player.squad === 'regular' ? regularCount < ROSTER_LIMIT : devCount < ROSTER_COMPOSITION.developmentMin))
-        .map((e) => ({ e, v: e.score + (hasNeed(team, e.player) ? CONTRACTS.poolNeedBonus : 0) }))
+        .map((e) => ({ e, v: e.score + (hasNeed(comp, e.player) ? CONTRACTS.poolNeedBonus : 0) }))
         .filter((x) => x.e.player.squad === 'development' || x.v >= CONTRACTS.poolSignMinScore)
         .sort((a, b) => b.v - a.v || (a.e.player.id < b.e.player.id ? -1 : 1));
       let done = false;
@@ -489,24 +519,40 @@ export function offseasonPenalties(state: GameState, teamId: string = state.play
  * 契約が残っていれば違約金（残り契約年数ぶんの年俸を一括。今季分は含まない）を球団の deadMoney に積み、翌シーズンの使える予算から引く。新人保護の判定はここでは行わない（自動処理側で行う）。
  */
 export function moveToPool(state: GameState, teamId: string, player: Player, releasedYear: number = state.year - 1): { state: GameState; entry: PoolEntry; penalty: ReleasePenaltyInfo } {
-  const penalty = penaltyOf(player);
-  const entry: PoolEntry = {
-    player: { ...player, contract: { ...player.contract, yearsLeft: 0 } },
-    fromTeamId: teamId,
-    releasedYear,
-    offseasons: 0,
-    score: keepScore(player, state.lastSeasonStats),
-  };
-  const dead: DeadMoney[] = penalty.years > 0 ? [{ playerId: player.id, name: player.name, annual: penalty.total, yearsLeft: 1, releasedYear: state.year }] : [];
+  const r = moveManyToPool(state, teamId, [player], releasedYear);
+  return { state: r.state, entry: r.entries[0] as PoolEntry, penalty: r.penalties[0] as ReleasePenaltyInfo };
+}
+
+/** 同じ球団の複数の選手をまとめて自由契約プールへ（moveToPool と同じ処理を、球団・プールの更新を1回で行う。AI の戦力外の高速化） */
+export function moveManyToPool(
+  state: GameState,
+  teamId: string,
+  players: readonly Player[],
+  releasedYear: number = state.year - 1,
+): { state: GameState; entries: PoolEntry[]; penalties: ReleasePenaltyInfo[] } {
+  const entries: PoolEntry[] = [];
+  const penalties: ReleasePenaltyInfo[] = [];
+  const dead: DeadMoney[] = [];
+  for (const player of players) {
+    const penalty = penaltyOf(player);
+    penalties.push(penalty);
+    entries.push({
+      player: { ...player, contract: { ...player.contract, yearsLeft: 0 } },
+      fromTeamId: teamId,
+      releasedYear,
+      offseasons: 0,
+      score: keepScore(player, state.lastSeasonStats),
+    });
+    if (penalty.years > 0) dead.push({ playerId: player.id, name: player.name, annual: penalty.total, yearsLeft: 1, releasedYear: state.year });
+  }
+  const gone = new Set(players.map((p) => p.id));
   return {
-    penalty,
-    entry,
+    penalties,
+    entries,
     state: {
       ...state,
-      teams: state.teams.map((t) =>
-        t.id === teamId ? { ...t, deadMoney: [...(t.deadMoney ?? []), ...dead], players: t.players.filter((p) => p.id !== player.id) } : t,
-      ),
-      freeAgentPool: [...state.freeAgentPool, entry],
+      teams: state.teams.map((t) => (t.id === teamId ? { ...t, deadMoney: [...(t.deadMoney ?? []), ...dead], players: t.players.filter((p) => !gone.has(p.id)) } : t)),
+      freeAgentPool: [...state.freeAgentPool, ...entries],
     },
   };
 }
