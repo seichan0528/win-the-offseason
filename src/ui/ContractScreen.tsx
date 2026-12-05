@@ -40,7 +40,6 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
   const [form, setForm] = useState({ salary: 0, years: 1 });
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [flash, setFlash] = useState<Flash | null>(null);
-  const [confirmCut, setConfirmCut] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   const me = gs.teams.find((t) => t.id === gs.playerTeamId)!;
@@ -59,7 +58,7 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
     if (fin.ok) onFinish(fin.state);
     else setMsg(fin.blockers?.[0]?.message ?? '契約満了の選手が残っています。合意するか、自由契約にしてください');
   };
-  const back = () => { setMode(null); setConfirmCut(false); setMsg(null); };
+  const back = () => { setMode(null); setMsg(null); };
   const openRenew = (id: string) => {
     const a = clubAppraisal(gs, id);
     setForm({ salary: a?.salary ?? 0, years: a?.years ?? 1 });
@@ -180,13 +179,11 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
 
         <div className="sticky-bar col">
           {msg && <div className="over small" role="alert">{msg}</div>}
-          {!promote && confirmCut && <div className="over small" role="alert">{(releasePenalty(gs, sel.id)?.total ?? 0) > 0 ? `違約金 ${formatMoney(releasePenalty(gs, sel.id)!.total)}（翌シーズンの予算から一括控除）` : '違約金なし（契約満了）'}</div>}
+          {!promote && <div className="small">{(releasePenalty(gs, sel.id)?.total ?? 0) > 0 ? `戦力外にした場合の違約金 ${formatMoney(releasePenalty(gs, sel.id)!.total)}（翌シーズンの予算から一括控除）` : '違約金なし（契約満了）'}</div>}
           <div className="row">
             <button type="button" className="btn grow" onClick={back}>戻る</button>
             {!promote && sel.squad === 'regular' && <button type="button" className="btn grow" onClick={toDev}>育成契約へ</button>}
-            {!promote && (confirmCut
-              ? <button type="button" className="btn grow danger-btn" onClick={cut}>本当に戦力外（取り消し不可）</button>
-              : <button type="button" className="btn grow" onClick={() => setConfirmCut(true)}>戦力外</button>)}
+            {!promote && <button type="button" className="btn grow" onClick={cut}>戦力外（自由契約）</button>}
           </div>
           <button type="button" className="btn primary" onClick={offer}>{promote ? '支配下に登録する' : 'この条件で提示'}</button>
         </div>
