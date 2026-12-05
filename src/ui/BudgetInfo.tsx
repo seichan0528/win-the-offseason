@@ -21,7 +21,6 @@ export function BudgetInfo({ game, extra }: { game: GameState; extra?: React.Rea
       )}
       <div className="row between small"><span>支配下</span><strong>{sum.regularCount}/{ROSTER_LIMIT}人 ／ 育成 {sum.developmentCount}人</strong></div>
       {pen.newTotal > 0 && <div className="row between small"><span>今オフの違約金（合計）</span><strong className="over">{formatMoney(pen.newTotal)}</strong></div>}
-      {pen.currentAnnual > 0 && <div className="small muted">現在控除中の違約金 {formatMoney(pen.currentAnnual)}</div>}
       {extra}
     </div>
   );
