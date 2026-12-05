@@ -5,13 +5,13 @@ import {
   faOfferInterest, openFaMarket, listFaMarket, submitFaOffer, withdrawFaOffer,
   type FaInterest, type FaMarketRow,
 } from '../sim/fa';
-import { poolAsking, poolAskingDevelopment, signFromPool } from '../sim/contracts';
+import { performanceScore, poolAsking, poolAskingDevelopment, signFromPool } from '../sim/contracts';
 import { finishFaPhase } from '../sim/offseasonFlow';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
 import type { PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { formatMoney, playerLabel, roleLabel, statLines, teamName, vetClass } from './format';
+import { POSITION_LABEL, formatMoney, playerLabel, roleLabel, statLines, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { ExpBadge, RankBadge } from './RankBadge';
 
@@ -34,6 +34,10 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
   const [pform, setPform] = useState({ salary: 0, years: 1, squad: 'regular' as 'regular' | 'development' });
   const [pmsg, setPmsg] = useState<string | null>(null);
   const [poolSigned, setPoolSigned] = useState<string[]>([]);
+  const [poolSort, setPoolSort] = useState<'perf' | 'overall' | 'age' | 'ask'>('perf');
+  const [poolKind, setPoolKind] = useState<'all' | 'pitcher' | 'batter'>('all');
+  const [poolPos, setPoolPos] = useState<string>('all');
+  const [poolShown, setPoolShown] = useState(30);
   useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
   const [selId, setSelId] = useState<string | null>(null);
   const [form, setForm] = useState<{ salary: number; years: number; promise: FaPromise }>({ salary: 0, years: 1, promise: 'none' });
@@ -254,25 +258,71 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
         <button role="tab" aria-selected={view === "pool"} className={view === "pool" ? "active" : ""} onClick={() => setView("pool")}>自由契約（{poolRows.length}）</button>
       </div>
       {view === "pool" && (
-        <ul className="list">
-          {poolRows.length === 0 && <li className="card muted">自由契約の選手はいません</li>}
-          {poolRows.map((e) => {
-            const ask = poolAsking(e.player);
+        <>
+          <div className="tabs" role="tablist">
+            {([["all", "全て"], ["pitcher", "投手"], ["batter", "野手"]] as const).map(([k, l]) => (
+              <button key={k} role="tab" aria-selected={poolKind === k} className={poolKind === k ? "active" : ""} onClick={() => { setPoolKind(k); setPoolPos("all"); setPoolShown(30); }}>{l}</button>
+            ))}
+          </div>
+          <div className="row">
+            <label className="sort grow">
+              並べ替え
+              <select value={poolSort} onChange={(e) => { setPoolSort(e.target.value as typeof poolSort); setPoolShown(30); }}>
+                <option value="perf">成績順（前年）</option>
+                <option value="overall">総合力順</option>
+                <option value="age">若い順</option>
+                <option value="ask">要求年俸の安い順</option>
+              </select>
+            </label>
+            {poolKind === "batter" && (
+              <label className="sort">
+                守備
+                <select value={poolPos} onChange={(e) => { setPoolPos(e.target.value); setPoolShown(30); }}>
+                  <option value="all">全て</option>
+                  {["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"].map((x) => <option key={x} value={x}>{POSITION_LABEL[x]}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+          {(() => {
+            const perf = (e: PoolEntry) => {
+              const st = getLastSeasonStats(gs, e.player.id);
+              return st.first || st.farm ? performanceScore(e.player, gs.lastSeasonStats) : -Infinity;
+            };
+            const key = (e: PoolEntry): number =>
+              poolSort === "perf" ? perf(e) : poolSort === "overall" ? calcOverall(e.player) : poolSort === "age" ? -e.player.age : -poolAsking(e.player).salary;
+            const filtered = poolRows
+              .filter((e) => (poolKind === "all" || e.player.kind === poolKind) && (poolPos === "all" || (e.player.kind === "batter" && e.player.position === poolPos)))
+              .map((e) => ({ e, k: key(e), o: calcOverall(e.player) }))
+              .sort((x, y) => (x.k === y.k ? 0 : x.k === -Infinity ? 1 : y.k === -Infinity ? -1 : y.k - x.k) || y.o - x.o || (x.e.player.id < y.e.player.id ? -1 : 1))
+              .map((x) => x.e);
             return (
-              <li key={e.player.id}>
-                <button type="button" className={`card cand${vetClass(e.player)}`} onClick={() => { const former = e.fromTeamId === me; setPform({ salary: former ? poolAskingDevelopment(e.player).salary : ask.salary, years: ask.years, squad: former ? "development" : "regular" }); setPmsg(null); setPoolId(e.player.id); }}>
-                  <RankBadge rank={rankFromOverall(calcOverall(e.player))} />
-                  <span className="grow">
-                    <strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} />
-                    <span className="muted small block">{e.player.age}歳 ／ プロ{e.player.proYears}年目 ／ {roleLabel(e.player)} ／ 元 {teamName(gs.teams, e.fromTeamId)}</span>
-                    {statLines(getLastSeasonStats(gs, e.player.id)).map((l, i) => <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>)}
-                    <span className="small block">要求 {formatMoney(ask.salary)}／{ask.years}年</span>
-                  </span>
-                </button>
-              </li>
+              <>
+                <div className="muted small">{filtered.length}人{poolSort === "perf" ? "（前年の成績が良い順。成績なしは末尾）" : ""}</div>
+                <ul className="list">
+                  {filtered.length === 0 && <li className="card muted">該当する選手はいません</li>}
+                  {filtered.slice(0, poolShown).map((e) => {
+                    const ask = poolAsking(e.player);
+                    return (
+                      <li key={e.player.id}>
+                        <button type="button" className={`card cand${vetClass(e.player)}`} onClick={() => { const former = e.fromTeamId === me; setPform({ salary: former ? poolAskingDevelopment(e.player).salary : ask.salary, years: ask.years, squad: former ? "development" : "regular" }); setPmsg(null); setPoolId(e.player.id); }}>
+                          <RankBadge rank={rankFromOverall(calcOverall(e.player))} />
+                          <span className="grow">
+                            <strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} />
+                            <span className="muted small block">{e.player.age}歳 ／ プロ{e.player.proYears}年目 ／ {roleLabel(e.player)} ／ 元 {teamName(gs.teams, e.fromTeamId)}</span>
+                            {statLines(getLastSeasonStats(gs, e.player.id)).map((l, i) => <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>)}
+                            <span className="small block">要求 {formatMoney(ask.salary)}／{ask.years}年</span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                {filtered.length > poolShown && <button type="button" className="btn" onClick={() => setPoolShown(poolShown + 30)}>もっと見る（残り{filtered.length - poolShown}人）</button>}
+              </>
             );
-          })}
-        </ul>
+          })()}
+        </>
       )}
       <ul className="list" hidden={view !== "fa"}>
         {rows.length === 0 && <li className="card muted">FA宣言した選手はいません</li>}
