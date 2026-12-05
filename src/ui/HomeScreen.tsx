@@ -1,5 +1,8 @@
 import { useMemo, useState } from 'react';
 import { calcOverall, playerRank } from '../sim/player';
+import type { AwakeningRecord } from '../sim/awakening';
+import { rankFromOverall } from '../sim/player';
+import { FlashOverlay } from './DraftScreen';
 import { postseasonExperience } from '../sim/experience';
 import { summarizeRoster, teamBudget } from '../sim/constraints';
 import { getLastSeasonStats } from '../sim/season';
@@ -7,7 +10,7 @@ import { offseasonReady } from '../sim/year';
 import { ROSTER_LIMIT } from '../data/balance';
 import { LEAGUE_NAMES } from '../data/names';
 import type { GameState, Player } from '../sim/types';
-import { formatMoney, playerLabel, roleLabel, statLines, vetClass } from './format';
+import { careerLabel, formatMoney, playerLabel, roleLabel, statLines, vetClass } from './format';
 import { RankBadge } from './RankBadge';
 
 type SortKey = 'overall' | 'age' | 'proYears' | 'salary' | 'years' | 'avg' | 'hr' | 'rbi' | 'era' | 'wins' | 'saves';
@@ -41,7 +44,7 @@ function sortValue(game: GameState, p: Player, k: SortKey): number | null {
   return k === 'era' ? s.era : k === 'wins' ? s.wins : k === 'saves' ? s.saves : null;
 }
 
-export function HomeScreen({ game, onPlay, onStep, onQuit }: { game: GameState; onPlay: () => void; onStep: () => void; onQuit: () => void }) {
+export function HomeScreen({ game, awakenings = [], onAwakeningsClose, onPlay, onStep, onQuit }: { game: GameState; awakenings?: AwakeningRecord[]; onAwakeningsClose?: () => void; onPlay: () => void; onStep: () => void; onQuit: () => void }) {
   const team = game.teams.find((t) => t.id === game.playerTeamId)!;
   const sum = useMemo(() => summarizeRoster(team.players), [team]);
   const budget = teamBudget(team);
@@ -69,8 +72,18 @@ export function HomeScreen({ game, onPlay, onStep, onQuit }: { game: GameState; 
   const STEP_BUTTON = { summary: "シーズンのまとめへ", draft: "ドラフト会議へ", release: "戦力外の選択へ", fa: "FA・自由契約へ", contracts: "契約更改へ" } as const;
   const blocked = game.phase === 'ready' && !ready.ok;
 
+  const mineAw = awakenings.filter((a) => a.teamId === game.playerTeamId);
+  const otherAw = awakenings.filter((a) => a.teamId !== game.playerTeamId);
+  const awLines = [
+    ...mineAw.map((a) => `${a.name.family} ${a.name.given}　${a.draftRound ? `${a.draftedAs === 'development' ? '育成' : 'ドラフト'}${a.draftRound}位入団 → ` : ''}総合力 ${rankFromOverall(a.overallBefore)}→${rankFromOverall(a.overallAfter)}`),
+    ...(otherAw.length ? [`他球団でも${otherAw.length}人が覚醒（${otherAw.slice(0, 2).map((a) => `${a.name.family}${a.name.given}`).join('、')}${otherAw.length > 2 ? 'ほか' : ''}）`] : []),
+  ];
+
   return (
     <section className="screen">
+      {awLines.length > 0 && onAwakeningsClose && (
+        <FlashOverlay flash={{ title: mineAw.length ? '覚醒！' : '他球団で覚醒', lines: awLines, tone: mineAw.length ? 'win' : undefined }} onClose={onAwakeningsClose} />
+      )}
       <header className="front">
         <div className="muted small">{game.year}年目{game.phase === 'ready' ? "" : "（オフ）"} ／ {LEAGUE_NAMES[team.league]}</div>
         <h2>{team.name}</h2>
@@ -124,9 +137,9 @@ export function HomeScreen({ game, onPlay, onStep, onQuit }: { game: GameState; 
           <li key={p.id} className={`card player${vetClass(p)}`}>
             <RankBadge rank={playerRank(p)} />
             <div className="grow">
-              <strong>{playerLabel(p)}</strong>
+              <strong>{playerLabel(p)}</strong>{p.awakenedYear !== undefined && <span className="tag awaken">覚醒</span>}
               <div className="muted small">
-                {p.contract.yearsLeft === 0 && game.phase !== 'summary' && game.phase !== 'ready' && <span className="tag">契約満了</span>}{roleLabel(p)} ／ {p.age}歳 ／ プロ{p.proYears}年目 ／ {p.squad === 'regular' ? '支配下' : '育成'}
+                {p.contract.yearsLeft === 0 && game.phase !== 'summary' && game.phase !== 'ready' && <span className="tag">契約満了</span>}{roleLabel(p)} ／ {p.age}歳 ／ プロ{p.proYears}年目{careerLabel(p) ? ` ／ ${careerLabel(p)}` : ''} ／ {p.squad === 'regular' ? '支配下' : '育成'}
               </div>
               <div className="muted small">年俸 {formatMoney(p.contract.salary)} ／ 残り{p.contract.yearsLeft}年</div>
               {statLines(getLastSeasonStats(game, p.id)).map((l, i) => (

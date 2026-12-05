@@ -5,7 +5,7 @@ import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
 import type { GameState } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { formatMoney, playerLabel, roleLabel, statLines, vetClass } from './format';
+import { careerLabel, formatMoney, playerLabel, roleLabel, statLines, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { RankBadge } from './RankBadge';
 
@@ -105,7 +105,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
             <div className="grow">
               <strong>{playerLabel(p)}</strong>
               {(expiredSet.has(p.id) || p.contract.yearsLeft === 0) && <span className="tag">契約満了</span>}
-              <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目 ／ {roleLabel(p)} ／ {p.squad === 'regular' ? '支配下' : '育成'}</div>
+              <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目{careerLabel(p) ? ` ／ ${careerLabel(p)}` : ''} ／ {roleLabel(p)} ／ {p.squad === 'regular' ? '支配下' : '育成'}</div>
               <div className="muted small">年俸 {formatMoney(p.contract.salary)} ／ 残り{p.contract.yearsLeft}年</div>
               {statLines(getLastSeasonStats(gs, p.id)).map((l, i) => <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>)}
               {confirmId === p.id ? (

@@ -4,12 +4,13 @@ import { type Violation } from '../sim/constraints';
 import {
   autoRenewPlayerTeam, clubAppraisal, convertToDevelopment, promoteToRoster, promotionOffer, releasePenalty, releasePlayer, renewPlayer, unresolvedContracts,
 } from '../sim/contracts';
+import type { AwakeningRecord } from '../sim/awakening';
 import { finishOffseason } from '../sim/offseasonFlow';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
 import type { GameState, SeasonResult } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { formatMoney, playerLabel, roleLabel, statLines, vetClass } from './format';
+import { careerLabel, formatMoney, playerLabel, roleLabel, statLines, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { RankBadge } from './RankBadge';
 
@@ -30,7 +31,7 @@ const BAND: Record<string, { text: string; cls: string }> = {
 
 type Mode = { kind: 'renew' | 'promote'; id: string } | null;
 
-export function ContractScreen({ game, season, onSync, onFront, onFinish }: { game: GameState; season?: SeasonResult; onSync: (g: GameState) => void; onFront: () => void; onFinish: (g: GameState) => void }) {
+export function ContractScreen({ game, season, onSync, onFront, onFinish }: { game: GameState; season?: SeasonResult; onSync: (g: GameState) => void; onFront: () => void; onFinish: (g: GameState, awakenings?: AwakeningRecord[]) => void }) {
   const [gs, setGs] = useState<GameState>(game);
   useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
   const [mode, setMode] = useState<Mode>(null);
@@ -135,7 +136,7 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
           <RankBadge rank={rankFromOverall(calcOverall(sel))} />
           <div className="grow">
             <strong>{playerLabel(sel)}</strong>
-            <div className="muted small">{sel.age}歳 ／ プロ{sel.proYears}年目 ／ {roleLabel(sel)} ／ 在籍{sel.yearsWithTeam}年 ／ {dev ? '育成' : '支配下'}</div>
+            <div className="muted small">{sel.age}歳 ／ プロ{sel.proYears}年目{careerLabel(sel) ? ` ／ ${careerLabel(sel)}` : ''} ／ {roleLabel(sel)} ／ 在籍{sel.yearsWithTeam}年 ／ {dev ? '育成' : '支配下'}</div>
             {statLines(getLastSeasonStats(gs, sel.id)).map((l, i) => (
               <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>
             ))}
@@ -146,6 +147,7 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
           <div className={`card interest-${BAND[appraisal.band]?.cls ?? 'medium'}`} role="status">
             <div className="muted small">球団査定</div>
             <strong>{BAND[appraisal.band]?.text}　{formatMoney(appraisal.salary)}／{appraisal.years}年</strong>
+            {(appraisal.mvp || (appraisal.titles ?? 0) > 0) && <div className="small"><span className="tag">査定の理由</span>{appraisal.mvp ? 'MVP ' : ''}{(appraisal.titles ?? 0) > 0 ? `タイトル${appraisal.titles}個` : ''}</div>}
             <div className="muted small">査定どおりの提示が基本です。査定以上ならほぼ合意、まれに保留されます。</div>
           </div>
         )}
@@ -221,13 +223,13 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
                 <RankBadge rank={rankFromOverall(calcOverall(p))} />
                 <span className="grow">
                   <strong>{playerLabel(p)}{held.has(p.id) ? '（保留中）' : ''}</strong>
-                  <span className="muted small block">{p.age}歳 ／ プロ{p.proYears}年目 ／ {roleLabel(p)} ／ 在籍{p.yearsWithTeam}年 ／ {p.squad === 'development' ? '育成' : '支配下'}</span>
+                  <span className="muted small block">{p.age}歳 ／ プロ{p.proYears}年目{careerLabel(p) ? ` ／ ${careerLabel(p)}` : ''} ／ {roleLabel(p)} ／ 在籍{p.yearsWithTeam}年 ／ {p.squad === 'development' ? '育成' : '支配下'}</span>
                   {statLines(getLastSeasonStats(gs, p.id)).map((l, i) => (
                     <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>
                   ))}
                   <span className="small block">
                     現年俸 {formatMoney(p.contract.salary)}
-                    {a && <> → 査定 <strong>{BAND[a.band]?.text} {formatMoney(a.salary)}</strong></>}
+                    {a && <> → 査定 <strong>{BAND[a.band]?.text} {formatMoney(a.salary)}</strong>{a.mvp ? '（MVP）' : (a.titles ?? 0) > 0 ? `（タイトル${a.titles}個）` : ''}</>}
                     {tab === 'dev' && <> ／ <strong>支配下登録できます</strong></>}
                   </span>
                 </span>

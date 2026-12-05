@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { startDraft, type DraftState } from '../sim/draftFlow';
+import type { AwakeningRecord } from '../sim/awakening';
 import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { generateLeague, startGame } from '../sim/team';
 import type { GameState, SeasonResult } from '../sim/types';
@@ -36,6 +37,8 @@ interface Run {
   expired: ExpiredContract[];
   /** ドラフトの途中経過（フロントへ戻っても続きから） */
   draft: DraftState | null;
+  /** 契約更改後の覚醒ニュース（フロントで演出して消す） */
+  awakenings?: AwakeningRecord[];
   /** 直前の段階の知らせ（1行） */
   note: string | null;
 }
@@ -108,7 +111,7 @@ function App() {
             season={r.season}
             onSync={(game) => patch({ game })}
             onFront={goHome}
-            onFinish={(game) => advance({ game, note: null }, true)}
+            onFinish={(game, awakenings) => advance({ game, awakenings, note: null }, true)}
           />
         );
       case 'ready':
@@ -132,6 +135,8 @@ function App() {
       {screen.name === 'home' && run && (
         <HomeScreen
           game={run.game}
+          awakenings={run.awakenings}
+          onAwakeningsClose={() => patch({ awakenings: [] })}
           onQuit={() => setScreen({ name: 'title' })}
           onStep={goStep}
           onPlay={() => {
