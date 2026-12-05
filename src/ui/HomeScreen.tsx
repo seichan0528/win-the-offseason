@@ -3,7 +3,7 @@ import { calcOverall, playerRank } from '../sim/player';
 import type { AwakeningRecord } from '../sim/awakening';
 import { rankFromOverall } from '../sim/player';
 import { FlashOverlay } from './DraftScreen';
-import { postseasonExperience } from '../sim/experience';
+import { postseasonExperience, postseasonExperienceEnabled } from '../sim/experience';
 import { summarizeRoster, teamBudget } from '../sim/constraints';
 import { getLastSeasonStats } from '../sim/season';
 import { offseasonReady } from '../sim/year';
@@ -97,10 +97,12 @@ export function HomeScreen({ game, awakenings = [], onAwakeningsClose, onPlay, o
         )}
       </div>
 
-      <div className="card">
-        <div className="row between"><span>短期決戦の経験</span><strong>{exp.label}</strong></div>
-        <div className="muted small">CS・日本シリーズは経験の差が勝敗に影響します。初出場は不利</div>
-      </div>
+      {postseasonExperienceEnabled() && (
+        <div className="card">
+          <div className="row between"><span>短期決戦の経験</span><strong>{exp.label}</strong></div>
+          <div className="muted small">CS・日本シリーズは経験の差が勝敗に影響します。初出場は不利</div>
+        </div>
+      )}
 
       <div className={`card budget${over > 0 ? ' danger' : ''}`}>
         <div className="row between"><span>使える予算</span><strong>{formatMoney(budget)}</strong></div>

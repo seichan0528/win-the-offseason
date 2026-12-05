@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { LEAGUE_NAMES } from '../data/names';
 import type { YearResult } from '../sim/year';
 import type { GameState, LeagueAwards, LeagueId, SeriesResult, StandingRow } from '../sim/types';
-import { experienceLabel } from '../sim/experience';
+import { experienceLabel, postseasonExperienceEnabled } from '../sim/experience';
 import { REACH_LABEL, findPlayer, fmtPct, formatMoney, playerLabel, teamName } from './format';
 
 const LEAGUES: LeagueId[] = ['east', 'west'];
@@ -77,10 +77,11 @@ function SeasonStage({ before, result, onNext }: { before: GameState; result: Ye
 }
 
 function Series({ label, s, teams, me, exp }: { label: string; s: SeriesResult; teams: GameState['teams']; me?: string; exp?: Record<string, number> }) {
-  const edge = s.experienceEdge ?? 0;
+  const enabled = postseasonExperienceEnabled();
+  const edge = enabled ? s.experienceEdge ?? 0 : 0;
   // experienceEdge は teamA から見た値
   const myEdge = me === s.teamA ? edge : me === s.teamB ? -edge : 0;
-  const lab = (id: string) => (exp && exp[id] !== undefined ? experienceLabel(exp[id] as number) : null);
+  const lab = (id: string) => (enabled && exp && exp[id] !== undefined ? experienceLabel(exp[id] as number) : null);
   return (
     <div>
       <div className="row between">
