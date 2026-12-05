@@ -486,15 +486,16 @@ describe('球団の背景ストーリー（preHistory）', () => {
       for (const f of formerStarsOf(s, s.playerTeamId)) expect(f.departedYear).toBe(-1);
     }
   });
-  it('開始時のまとめの分析に「優勝 → 主力流出（元主力の名前）→ 最下位」の流れが入る。シーズン後は story なし', () => {
+  it('開始時のまとめの分析に「優勝 → 主力流出 → 最下位」の流れが入る。シーズン後は story なし', () => {
     const a = analyzeSeason(g);
     expect(a.story).toContain('日本一');
     expect(a.story).toContain('主力が流出');
     expect(a.history).toEqual(g.preHistory);
-    // 流出した元主力の名前が文に入る
+    // 元主力の名前は入れない
     const names = formerStarsOf(g, g.playerTeamId).map((f) => f.player.name.family + f.player.name.given);
     expect(names.length).toBeGreaterThan(0);
-    expect(names.some((n) => a.story!.includes(n))).toBe(true);
+    expect(names.some((n) => a.story!.includes(n))).toBe(false);
+    expect(a.story).toContain('同年オフに主力が流出し、');
     const y = playSeason(autoOffseason(g));
     expect(analyzeSeason(y.state, { season: y.season }).story).toBeNull();
   });
