@@ -9,8 +9,8 @@ import {
 } from '../src/sim/fa';
 import { advanceYear } from '../src/sim/offseason';
 import { runAutoDraft } from '../src/sim/draftFlow';
-import { advanceToRelease, finishRelease } from '../src/sim/offseasonFlow';
-import { generatePlayer } from '../src/sim/player';
+import { advanceToDraft, finishRelease } from '../src/sim/offseasonFlow';
+import { calcOverall, generatePlayer } from '../src/sim/player';
 import { createRng } from '../src/sim/rng';
 import { playSeason, playYear } from '../src/sim/year';
 import { newGame } from './helpers';
@@ -39,7 +39,7 @@ describe('FA宣言（openFaMarket）', () => {
   const opened = openFaMarket(base);
   it('FA権取得済み・契約満了の選手の一部が宣言し、球団から外れて市場に入る', () => {
     const m = opened.fa!;
-    expect(m.entries.length).toBeGreaterThan(5);
+    expect(m.entries.length).toBeGreaterThan(2);
     const eligible = base.teams.flatMap((t) => t.players).filter((p) => p.faRights.acquired && p.contract.yearsLeft === 0);
     expect(m.entries.length).toBeLessThan(eligible.length); // 全員は宣言しない
     for (const e of m.entries) {
@@ -47,8 +47,9 @@ describe('FA宣言（openFaMarket）', () => {
       expect(opened.teams.some((t) => t.players.some((p) => p.id === e.player.id))).toBe(false);
       expect(e.ask.salary).toBeGreaterThan(0);
     }
-    // 自球団の選手も宣言する
-    expect(m.entries.some((e) => e.fromTeamId === base.playerTeamId)).toBe(true);
+    // リーグ全体の宣言者は年に FA.declare.maxPerYear 人まで。総合力は FA.declare.minOverall 以上
+    expect(m.entries.length).toBeLessThanOrEqual(FA.declare.maxPerYear);
+    for (const e of m.entries) expect(calcOverall(e.player)).toBeGreaterThanOrEqual(FA.declare.minOverall);
   });
   it('FA権のない選手・育成は宣言しない。入力は不変・再現性あり', () => {
     const snap = JSON.stringify(base);
@@ -230,23 +231,24 @@ describe('プレイヤー球団の契約更改API', () => {
     }
     void ok;
   });
-  it('功労者（在籍年数が長い）は減俸でも残せる。短い選手は断る', () => {
-    const rich: GameState = { ...s0, teams: s0.teams.map((t) => (t.id === s0.playerTeamId ? { ...t, budget: 600000, players: t.players.slice(0, 40).map((p) => (p.id === p0.id ? p : p)) } : t)) };
-    const base0 = rich.teams.find((t) => t.id === s0.playerTeamId)!.players.find((p) => p.id === p0.id) ?? p0;
-    const withP: GameState = { ...rich, teams: rich.teams.map((t) => (t.id === s0.playerTeamId ? { ...t, players: [...t.players.filter((p) => p.id !== p0.id), base0] } : t)) };
-    const veteran = { ...base0, personality: 'balanced' as const, yearsWithTeam: 12, morale: 50, contract: { salary: 10000, yearsLeft: 0 } };
-    const rookie = { ...veteran, yearsWithTeam: 0 };
-    expect(renewalAcceptRatio(veteran)).toBeLessThan(renewalAcceptRatio(rookie));
-    expect(renewalAcceptRatio(veteran)).toBeLessThan(0.8);
-    const put = (pl: Player): GameState => ({ ...withP, teams: withP.teams.map((t) => (t.id === s0.playerTeamId ? { ...t, players: t.players.map((p) => (p.id === pl.id ? pl : p)) } : t)) });
-    const demand = renewalDemand(veteran, withP.lastSeasonStats).salary;
-    const offerSalary = Math.max(440, Math.round((demand * 0.85) / 50) * 50);
-    const rv = renewPlayer(put(veteran), veteran.id, { salary: offerSalary, years: 1 });
-    const rr = renewPlayer(put(rookie), rookie.id, { salary: offerSalary, years: 1 });
-    if (demand * 0.85 >= 440) {
-      expect(rv.outcome).toBe('signed');
-      expect(rr.outcome).toBe('held');
+  it('球団査定に従う：査定額以上は合意、査定を大きく下回る提示は保留。提示を上げるほど通りやすい（単調）', () => {
+    const rich: GameState = { ...s0, teams: s0.teams.map((t) => (t.id === s0.playerTeamId ? { ...t, budget: 600000 } : t)) };
+    const base0 = rich.teams.find((t) => t.id === s0.playerTeamId)!.players.find((p) => p.id === p0.id)!;
+    const flat = { ...base0, personality: 'balanced' as const, morale: 50, contract: { salary: 4000, yearsLeft: 0 } };
+    const st: GameState = { ...rich, lastSeasonStats: { ...rich.lastSeasonStats, batting: {}, pitching: {}, farmBatting: {}, farmPitching: {} }, teams: rich.teams.map((t) => (t.id === s0.playerTeamId ? { ...t, players: t.players.map((p) => (p.id === p0.id ? flat : p)) } : t)) };
+    const ap = renewalDemand(flat, st.lastSeasonStats);
+    expect(ap.salary).toBe(4000); // 成績なし＝据え置き査定
+    expect(renewPlayer(st, flat.id, { salary: ap.salary, years: 1 }).outcome).toBe('signed');
+    expect(renewPlayer(st, flat.id, { salary: ap.salary * 2, years: 1 }).outcome).toBe('signed');
+    expect(renewPlayer(st, flat.id, { salary: Math.round(ap.salary * 0.5), years: 1 }).outcome).toBe('held');
+    // 単調：ある提示で合意するなら、それより高い提示でも合意
+    let signed = false;
+    for (const r of [0.6, 0.7, 0.8, 0.9, 0.95, 1, 1.1]) {
+      const out = renewPlayer(st, flat.id, { salary: Math.round(ap.salary * r), years: 1 }).outcome;
+      if (signed) expect(out).toBe('signed');
+      if (out === 'signed') signed = true;
     }
+    expect(renewalAcceptRatio(flat)).toBe(1);
   });
   it('異常系：契約中・存在しない・不正な提示', () => {
     const active = s0.teams.find((t) => t.id === s0.playerTeamId)!.players.find((p) => p.contract.yearsLeft > 0)!;
@@ -302,8 +304,8 @@ describe('playYear への組み込み', () => {
     expect(manual.state.phase).toBe('summary');
     expect(manual.state.fa).toBeNull();
     // 新しい流れ：戦力外 → ドラフト → FA市場（開く）→ 確定
-    const draft = finishRelease(advanceToRelease(manual.state).state).state;
-    const opened = openFaMarket(runAutoDraft(draft, manual.season).state);
+    const drafted = runAutoDraft(advanceToDraft(manual.state).state, manual.season).state;
+    const opened = openFaMarket(finishRelease(drafted).state);
     expect(opened.fa).not.toBeNull();
     expect(resolveFaMarket(opened).state.fa).toBeNull();
   });

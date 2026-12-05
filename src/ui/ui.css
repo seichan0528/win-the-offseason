@@ -88,3 +88,8 @@ input[type=text], .field input:not([type=radio]), select {
 .banner.story { font-size: 1rem; font-weight: 600; text-align: left; line-height: 1.6; }
 .sticky-bar.wrap { flex-wrap: wrap; }
 .sticky-bar.wrap .btn.primary { flex-basis: 100%; order: 2; }
+/* プロ21年目以上：虹色の枠（ライト・ダーク両対応。文字の「プロN年目」表記も併記する） */
+.card.veteran { border: 3px solid transparent;
+  background: linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(90deg, #ff3b3b, #ff9f1c, #ffe600, #2ecc40, #00c2ff, #3d5afe, #b04bff) border-box; }
+.card.veteran.selected { box-shadow: 0 0 0 2px var(--accent); }

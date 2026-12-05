@@ -11,7 +11,7 @@ import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
 import type { PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { formatMoney, playerLabel, roleLabel, statLines, teamName } from './format';
+import { formatMoney, playerLabel, roleLabel, statLines, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { RankBadge } from './RankBadge';
 
@@ -62,7 +62,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
           {outcomes.list.length === 0 && outcomes.pool.length === 0 && <li className="card muted">提示・獲得はありませんでした</li>}
           {outcomes.pool.map((n, i) => <li key={`p${i}`} className="card"><strong>{n}</strong><div className="small">自由契約から獲得</div></li>)}
           {outcomes.list.map((o) => (
-            <li key={o.player.id} className="card player">
+            <li key={o.player.id} className={`card player${vetClass(o.player)}`}>
               <RankBadge rank={rankFromOverall(calcOverall(o.player))} />
               <div className="grow">
                 <strong>{playerLabel(o.player)}</strong>
@@ -129,7 +129,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
       <section className="screen tall">
         {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
         {header}
-        <div className="card player">
+        <div className={`card player${vetClass(p)}`}>
           <RankBadge rank={rankFromOverall(calcOverall(p))} />
           <div className="grow">
             <strong>{playerLabel(p)}</strong>
@@ -177,7 +177,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
     return (
       <section className="screen tall">
         {header}
-        <div className="card player">
+        <div className={`card player${vetClass(sel.player)}`}>
           <RankBadge rank={rankFromOverall(calcOverall(sel.player))} />
           <div className="grow">
             <strong>{playerLabel(sel.player)}</strong>
@@ -260,7 +260,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
             const ask = poolAsking(e.player);
             return (
               <li key={e.player.id}>
-                <button type="button" className="card cand" onClick={() => { const former = e.fromTeamId === me; setPform({ salary: former ? poolAskingDevelopment(e.player).salary : ask.salary, years: ask.years, squad: former ? "development" : "regular" }); setPmsg(null); setPoolId(e.player.id); }}>
+                <button type="button" className={`card cand${vetClass(e.player)}`} onClick={() => { const former = e.fromTeamId === me; setPform({ salary: former ? poolAskingDevelopment(e.player).salary : ask.salary, years: ask.years, squad: former ? "development" : "regular" }); setPmsg(null); setPoolId(e.player.id); }}>
                   <RankBadge rank={rankFromOverall(calcOverall(e.player))} />
                   <span className="grow">
                     <strong>{playerLabel(e.player)}</strong>
@@ -278,7 +278,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
         {rows.length === 0 && <li className="card muted">FA宣言した選手はいません</li>}
         {rows.map((r) => (
           <li key={r.player.id}>
-            <button type="button" className={`card cand${r.myOffer ? ' selected' : ''}`} onClick={() => open(r)}>
+            <button type="button" className={`card cand${vetClass(r.player)}${r.myOffer ? ' selected' : ''}`} onClick={() => open(r)}>
               <RankBadge rank={rankFromOverall(calcOverall(r.player))} />
               <span className="grow">
                 <strong>{playerLabel(r.player)}</strong>

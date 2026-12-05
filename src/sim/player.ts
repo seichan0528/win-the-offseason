@@ -88,10 +88,20 @@ export function currentOverallTarget(potential: number, age: number, growthType:
 
 /** 総合力の目安から年俸（万円）を決める。ノイズなし */
 export function marketSalary(overall: number): number {
-  const span = 100 - SALARY.floorOverall;
-  const x = clamp((overall - SALARY.floorOverall) / span, 0, 1);
-  const raw = SALARY.min + (SALARY.max - SALARY.min) * Math.pow(x, SALARY.curveExponent);
-  return Math.max(SALARY.min, Math.round(raw / SALARY.roundTo) * SALARY.roundTo);
+  const c = SALARY.curve;
+  let raw = (c[c.length - 1] as readonly [number, number])[1];
+  if (overall <= (c[0] as readonly [number, number])[0]) raw = (c[0] as readonly [number, number])[1];
+  else {
+    for (let i = 1; i < c.length; i++) {
+      const [x1, y1] = c[i] as readonly [number, number];
+      const [x0, y0] = c[i - 1] as readonly [number, number];
+      if (overall <= x1) {
+        raw = y0 + ((y1 - y0) * (overall - x0)) / (x1 - x0);
+        break;
+      }
+    }
+  }
+  return Math.min(SALARY.max, Math.max(SALARY.min, Math.round(raw / SALARY.roundTo) * SALARY.roundTo));
 }
 
 export interface GeneratePlayerOptions {

@@ -115,7 +115,7 @@ export interface PreHistoryEntry {
 }
 
 /** 1年の流れの段階 */
-export type OffseasonPhase = 'summary' | 'release' | 'draft' | 'release2' | 'fa' | 'contracts' | 'ready';
+export type OffseasonPhase = 'summary' | 'draft' | 'release' | 'fa' | 'contracts' | 'ready';
 
 export type LeagueId = 'east' | 'west';
 
@@ -169,14 +169,12 @@ export interface GameState {
   lastSeasonRecords: StandingRow[];
   /**
    * 1年の流れの段階（開始時も同じ流れ）：
-   *   'summary'（シーズンのまとめ。startGame 直後・playSeason 後）→ 'release'（戦力外の選択。advanceToRelease 後）
-   *   → 'draft'（finishRelease 後）→ 'release2'（第二次戦力外。finishDraft 後）→ 'fa'（FA＋自由契約。finishRelease2 後。openFaMarket で市場を開く）
+   *   'summary'（シーズンのまとめ。startGame 直後・playSeason 後）→ 'draft'（ドラフト。advanceToDraft 後）
+   *   → 'release'（戦力外。finishDraft 後）→ 'fa'（FA＋自由契約。finishRelease 後。openFaMarket で市場を開く）
    *   → 'contracts'（契約更改。finishFaPhase 後）→ 'ready'（次のシーズンへ進める。finishOffseason 後）。
    * playSeason は 'ready' から呼ぶ（強制はしない）。
    */
   phase: OffseasonPhase;
-  /** 戦力外の段階（release / release2）で、球団ごとに戦力外にした人数（育成再契約を含む。段階の切り替えで空になる） */
-  releaseCount: Record<string, number>;
   /** 開始前の球団史（year -1=2年前の日本一、0=前年の最下位）。シーズンのまとめ・負けた原因の分析で「優勝 → 主力流出 → 最下位」の流れを示す */
   preHistory: PreHistoryEntry[];
   /** オーナー評価・ゲーム進行状態 */

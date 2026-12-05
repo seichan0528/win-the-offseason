@@ -20,10 +20,14 @@ const roundSal = (v: number): number => Math.round(v / SALARY.roundTo) * SALARY.
 /** FA選手の要求（相場 + 成績の一部。決定的） */
 export function faAsk(p: Player, stats?: StatsLike): FaAsk {
   const eff = calcOverall(p) + performanceScore(p, stats) * CONTRACTS.salaryPerfWeight;
-  const salary = Math.max(SALARY.min, roundSal(marketSalary(eff) * FA.askFactor));
+  // 超大物（球界トップクラス）は大型契約：要求額に上乗せ（上限 SALARY.max）、要求年数は mega.years
+  const m = SALARY.mega;
+  const mega = calcOverall(p) >= m.minOverall;
+  const premium = mega ? 1 + (m.multiplier - 1) * clamp((calcOverall(p) - m.minOverall) / (100 - m.minOverall), 0, 1) : 1;
+  const salary = Math.min(SALARY.max, Math.max(SALARY.min, roundSal(marketSalary(eff) * FA.askFactor * premium)));
   const base = (FA.askYears.find((b) => p.age <= b.maxAge) ?? FA.askYears[FA.askYears.length - 1]!).years;
   // 希望年数：年齢が高いほど複数年を好む。性格で補正（向上心は短め、お金重視は長め）
-  const years = clamp(base + FA.askYearsPersonality[p.personality], 1, FA.maxYears);
+  const years = mega ? m.years : clamp(base + FA.askYearsPersonality[p.personality], 1, FA.maxYears);
   return { salary, years };
 }
 
@@ -36,7 +40,7 @@ export function declarationProbability(p: Player, teamStrengthGap: number, stats
   if (teamStrengthGap < 0) prob += d.weakTeamBonus;
   prob += (50 - p.morale) * d.moralePerPoint;
   if (p.age >= d.oldAge) prob -= d.oldPenalty;
-  return clamp(prob, d.min, d.max);
+  return clamp(prob * d.scale, d.min, d.max);
 }
 
 function strengthMap(teams: readonly Team[]): Record<string, number> {
@@ -111,15 +115,23 @@ export function openFaMarket(state: GameState, opts: { autoPlayerTeam?: boolean 
   const rng = cloneRng(state.rng);
   const strength = strengthMap(state.teams);
   const mean = meanOf(strength);
+  // 宣言者を決める：FA権取得済み・契約満了・総合力が FA.declare.minOverall 以上の選手が、宣言確率で宣言する。
+  // リーグ全体で多すぎる場合は FA.declare.maxPerYear 人まで（抽選。残りは残留＝契約更改へ）
+  const declared: { teamId: string; player: Player }[] = [];
+  for (const t of state.teams) {
+    const gap = (strength[t.id] as number) - mean;
+    for (const p of t.players) {
+      const eligible = p.faRights.acquired && p.contract.yearsLeft === 0 && p.squad === 'regular' && calcOverall(p) >= FA.declare.minOverall;
+      if (eligible && chance(rng, declarationProbability(p, gap, state.lastSeasonStats))) declared.push({ teamId: t.id, player: p });
+    }
+  }
+  const chosen = new Set((declared.length > FA.declare.maxPerYear ? shuffle(rng, declared).slice(0, FA.declare.maxPerYear) : declared).map((d) => d.player.id));
   const entries: FaEntry[] = [];
   const teams = state.teams.map((t) => {
     const stay: Player[] = [];
     for (const p of t.players) {
-      const eligible = p.faRights.acquired && p.contract.yearsLeft === 0 && p.squad === 'regular';
-      const gap = (strength[t.id] as number) - mean;
-      if (eligible && chance(rng, declarationProbability(p, gap, state.lastSeasonStats))) {
-        entries.push({ player: p, fromTeamId: t.id, ask: faAsk(p, state.lastSeasonStats), score: keepScore(p, state.lastSeasonStats) });
-      } else stay.push(p);
+      if (chosen.has(p.id)) entries.push({ player: p, fromTeamId: t.id, ask: faAsk(p, state.lastSeasonStats), score: keepScore(p, state.lastSeasonStats) });
+      else stay.push(p);
     }
     return { ...t, players: stay };
   });

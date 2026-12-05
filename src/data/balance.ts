@@ -177,11 +177,27 @@ export const PERSONALITY_WEIGHTS: readonly { readonly value: Personality; readon
 /** 年俸（単位：万円） */
 export const SALARY = {
   min: 440,
-  max: 60000,
-  /** 総合力がこの値以下なら最低年俸 */
-  floorOverall: 35,
-  /** 総合力100 を上限とする曲線の指数（大きいほど上位に集中） */
-  curveExponent: 3.2,
+  /** 年俸の上限（超大物の大型契約。8億円規模） */
+  max: 80000,
+  /**
+   * 総合力 → 年俸相場（万円）の折れ線（総合力, 年俸）。実在球団の上位20人の年俸（3億×3、2.5億、2億、1.6億×2、1.5億×3、…、4000万）を参考にした水準：
+   * 柱（S〜A上位）2〜3億、主力（A）1〜2億、レギュラー級（B）4000万〜1億、控え（C〜D）1000〜4000万。
+   */
+  curve: [
+    [25, 500],
+    [35, 900],
+    [45, 2000],
+    [55, 3500],
+    [65, 5000],
+    [70, 7500],
+    [75, 11000],
+    [80, 16000],
+    [85, 23000],
+    [90, 28000],
+    [100, 34000],
+  ] as readonly (readonly [number, number])[],
+  /** 超大物のFA大型契約：総合力が minOverall 以上の選手の要求額に、(multiplier-1)×(総合力-minOverall)/(100-minOverall) を上乗せ（上限 max）、要求年数は years。稀（総合力90超は球界に数人） */
+  mega: { minOverall: 90, multiplier: 2.6, years: 4 },
   /** 年俸の丸め単位 */
   roundTo: 50,
   /** 新人（アマ出身）の契約年俸 */
@@ -209,8 +225,8 @@ export const ROSTER_LIMIT = 70;
 export const BUDGET = {
   /** 予算の上限 */
   max: 600000,
-  /** プレイヤー球団の開始予算（25億。他球団は RIVALS で35〜60億） */
-  player: 250000,
+  /** プレイヤー球団の開始予算（30億＝人気が著しく低い状態から。以後は減らず、最大50億まで増える。他球団は RIVALS） */
+  player: 300000,
   /** AI球団の予算範囲（30〜55億） */
   aiMin: 300000,
   aiMax: 550000,
@@ -233,8 +249,8 @@ export const TEAM_STRENGTH = {
    * 年齢が vetAge 以上の選手は vetDecline だけ追加で能力を下げる（ベテランは衰え気味）。その後、全員を一律に下げて目標戦力に合わせる。
    * 若手は潜在が普通でも現在能力が低い（成長途中）形になる。
    */
-  playerStarCap: 58,
-  playerStarCompress: 0.7,
+  playerStarCap: 66,
+  playerStarCompress: 0.8,
   playerVetAge: 31,
   playerVetDecline: 3,
   /** プレイヤー球団の潜在補正：他球団（目標戦力への一律補正を含む）の平均的な潜在と揃えるための補正（実測）。潜在は下げない */
@@ -246,6 +262,15 @@ export const TEAM_STRENGTH = {
 
 /** 開始時の前年成績の生成 */
 export const STARTING = {
+  /** プレイヤー球団に残った「柱」（総合力ランクS・A）の人数と総合力。現在能力の上位から選んで引き上げ、残りの選手で弱さを表現する */
+  playerStars: { min: 1, max: 3, overallMin: 75, overallMax: 82, bMin: 2, bMax: 4, bOverallMin: 66, bOverallMax: 72 },
+  /**
+   * プレイヤー球団のB級（総合力65〜75）の選手は「苦しんでいて結果が出ていない」：開始時の前年成績を能力相応より悪くする
+   * （打者：打率-avg・本塁打×hrRatio・打点×rbiRatio、投手：防御率+eraAdd・勝利×winRatio）
+   */
+  playerSlump: { minOverall: 65, maxOverall: 75, avg: 0.035, hrRatio: 0.65, rbiRatio: 0.7, eraAdd: 1.0, winRatio: 0.7 },
+  /** プロ在籍（全球団の支配下）の総合力の下限（ランクD＝45）。開始時の生成で、これ未満の選手は能力を引き上げる。育成選手は対象外 */
+  minProOverall: 45,
   /** プレイヤー球団が前年最下位になるまで前年シーズンを引き直す最大回数 */
   prevSeasonMaxTries: 20,
   /** 開始時の各球団に作る「FA権取得済みの選手」：人数の範囲と年齢帯（中堅〜ベテラン。現在総合力の高い順に選ぶ＝実績相応）。仮置き */
@@ -253,12 +278,12 @@ export const STARTING = {
   exStars: { min: 2, max: 4, minAge: 26, maxAge: 34, topN: 3, departedYear: -1 },
   /** 球団史（開始前）：A年（2年前＝year -1）は日本一、同年オフに主力が流出（departedYear）、B年（前年＝year 0）はダントツ最下位。A年の成績（仮置き） */
   preHistoryA: { winsMin: 82, winsMax: 92 },
-  faHolders: { min: 2, max: 4, minAge: 29, maxAge: 37 },
+  faHolders: { min: 1, max: 3, minAge: 29, maxAge: 37, minOverall: 65, yearsLeftMax: 3 },
 } as const;
 
 /** 人気（0〜100） */
 export const POPULARITY = {
-  player: 40,
+  player: 20,
   aiMin: 40,
   aiMax: 85,
 } as const;
@@ -282,13 +307,28 @@ export const DRAFT = {
    */
   tiers: {
     SS: { weight: 0.25, potential: [92, 99], current: [78, 86], origin: { highschool: 10, university: 50, corporate: 30, independent: 10 }, growth: { early: 50, normal: 50, late: 0 } },
-    S: { weight: 2.5, potential: [78, 90], current: [60, 72], origin: { highschool: 15, university: 40, corporate: 35, independent: 10 }, growth: { early: 40, normal: 50, late: 10 } },
-    A: { weight: 10, potential: [68, 80], current: [45, 58], origin: { highschool: 30, university: 35, corporate: 20, independent: 15 }, growth: { early: 25, normal: 50, late: 25 } },
-    B: { weight: 32, potential: [62, 80], current: [30, 45], origin: { highschool: 60, university: 15, corporate: 10, independent: 15 }, growth: { early: 10, normal: 40, late: 50 } },
-    C: { weight: 55.25, potential: [35, 58], current: [25, 40], origin: { highschool: 35, university: 20, corporate: 15, independent: 30 }, growth: { early: 25, normal: 50, late: 25 } },
+    S: { weight: 5, potential: [78, 90], current: [60, 72], origin: { highschool: 15, university: 40, corporate: 35, independent: 10 }, growth: { early: 40, normal: 50, late: 10 } },
+    A: { weight: 20, potential: [68, 80], current: [45, 58], origin: { highschool: 30, university: 35, corporate: 20, independent: 15 }, growth: { early: 25, normal: 50, late: 25 } },
+    B: { weight: 28, potential: [62, 80], current: [30, 45], origin: { highschool: 60, university: 15, corporate: 10, independent: 15 }, growth: { early: 10, normal: 40, late: 50 } },
+    C: { weight: 46.75, potential: [35, 58], current: [25, 40], origin: { highschool: 35, university: 20, corporate: 15, independent: 30 }, growth: { early: 25, normal: 50, late: 25 } },
   } as Record<DraftTier, { weight: number; potential: readonly [number, number]; current: readonly [number, number]; origin: Record<'highschool' | 'university' | 'corporate' | 'independent', number>; growth: Record<GrowthType, number> }>,
   /** 出身区分の比率（合計100にしておくと件数がそのまま人数になる） */
   originWeights: { highschool: 35, university: 30, corporate: 20, independent: 15 },
+} as const;
+
+/** スカウト評（ドラフト候補の特徴・長所短所・コメント）の基準。仮置き */
+export const SCOUTING = {
+  /** スカウトの主観のぶれ（能力・総合の見立てに加える標準偏差） */
+  noiseSd: 5,
+  /** 長所とみなす見立ての下限 / 短所とみなす上限 */
+  positiveMin: 62,
+  negativeMax: 36,
+  /** 高校生で現在と潜在の差がこれ以上なら「線が細い」 */
+  rawGap: 22,
+  /** コメント：即戦力（見立ての現在総合）/ 完成度 / 伸びしろ（潜在 − 現在） */
+  immediateMin: 60,
+  polishedMin: 48,
+  growingGap: 24,
 } as const;
 
 /** 成長処理 */
@@ -440,10 +480,8 @@ export const CONTRACTS = {
    * 第二次（ドラフト後）：ドラフトで支配下が rosterTarget 人を超えたら評価の低い順に（契約満了者を除く）、年俸総額が予算を超えていれば年俸の高い低評価の選手を、合計で最大 maxSecond 人。
    */
   /**
-   * 戦力外の段階（第一次・第二次それぞれ）の1球団あたりの上限人数（プレイヤー・AI共通。戦力外＋育成再契約の合計）。
-   * 育成再契約：支配下の選手を戦力外にして育成選手として同じ球団と再契約する（プールを経由しない・違約金なし）。年数・モチベ低下は仮置き。
+   * 育成再契約（NPB の「自由契約 → 育成で再契約」）：支配下の選手を戦力外にして育成選手として同じ球団と再契約する（プールを経由しない・違約金なし）。年数・モチベ低下は仮置き。
    */
-  releaseLimit: 10,
   devReSignYears: 2,
   devReSignMoralePenalty: 5,
   aiCut: { devMaxAge: 24, threshold: 40, minAge: 28, overpaidRatio: 1.5, maxFirst: 2, rosterTarget: 68, maxSecond: 3, maxPenalty: 4000 },
@@ -540,9 +578,9 @@ export const DRAFT_FLOW = {
 
 /** 強豪設定：startGame で選んだ球団以外の11球団に適用。互いに近い戦力で競り合う（仮置き） */
 export const RIVALS = {
-  /** 予算範囲（35〜60億。上限は BUDGET.max） */
-  budgetMin: 350000,
-  budgetMax: 600000,
+  /** 予算範囲（30〜50億。年俸総額は予算の0.85〜0.97倍＝約26〜48億。上限は BUDGET.max） */
+  budgetMin: 300000,
+  budgetMax: 500000,
   /** 11球団の目標戦力（teamStrength）の平均。生成後に能力を一律補正して目標に合わせるので、球団ごとの戦力は設計どおりに揃う */
   strengthMean: 66,
   /** 予算連動の目標戦力幅（予算範囲の両端で ±この値）。小さいほど11球団が団子になる */
@@ -604,14 +642,22 @@ export const OWNER = {
     postseasonJs: 40000,
     postseasonChampion: 60000,
     /** 収入のうち予算に回る割合 */
+    // 予算は減らない（単調非減少）。収入から決まる目標予算を [floor, maxBudget] に収め、現予算より高いときだけ近づく。
+    // 下限：基本 floorBase（35億）、人気が lowPopularity 未満の著しく低いときは floorLow（30億）。
+    floorBase: 350000,
+    floorLow: 300000,
+    lowPopularity: 25,
+    maxBudget: 500000,
     budgetRatio: 0.70,
     /** 目標予算に近づける速さ（0〜1） */
     smoothing: 0.6,
-    minBudget: 150000,
   },
   /** 人気の増減：(勝率-0.5)×係数 + 実績ボーナス */
   popularity: {
-    perPct: 30,
+    // 水準項（勝率-0.5）×perPct は小さめにして、前年比の勝率変化（changeSlope：勝率+0.1で +15、上限 ±maxChange）で動かす
+    perPct: 10,
+    changeSlope: 150,
+    maxChange: 30,
     csBonus: 2,
     jsBonus: 3,
     championBonus: 6,
@@ -626,6 +672,27 @@ export const PLAYER_DEFAULTS = {
   morale: 50,
   /** オフごとにモチベーションが基準値へ戻る量 */
   moraleRecoveryPerYear: 10,
+} as const;
+
+/**
+ * 球団の査定（契約更改の年俸）。仮置き。
+ *   thresholds：成績の標準化スコア z（能力相応の期待値比。1が約1標準偏差）の帯の境界。
+ *   pct：査定帯ごとの現年俸に対する増減率（好成績=中UP、タイトル・大活躍=大幅UP、成績低下=小DOWN、大幅低下=中DOWN）。
+ *   farmWeight：二軍成績の重み（一軍に対する倍率）。
+ *   hold：保留の仕組み。査定額以上の提示は基本合意。査定を下回るほど保留しやすく（1-ratio）×lowOfferSlope、
+ *         好成績（up/bigUp）で提示が査定の rareHoldRatio 倍未満なら稀に（rareHold）不満で保留。性格・モチベで補正。
+ */
+export const APPRAISAL = {
+  thresholds: { up: 0.7, bigUp: 1.8, down: -0.7, bigDown: -1.8 },
+  pct: { bigUp: 0.75, up: 0.3, flat: 0, down: -0.07, bigDown: -0.2 } as Record<'bigUp' | 'up' | 'flat' | 'down' | 'bigDown', number>,
+  farmWeight: 0.4,
+  hold: {
+    lowOfferSlope: 4,
+    rareHold: 0.04,
+    rareHoldRatio: 1.15,
+    personality: { money: 1.2, loyal: 0.7, ambitious: 1, balanced: 1 } as Record<Personality, number>,
+    moralePerPoint: 0.002,
+  },
 } as const;
 
 /** プレイヤー球団の契約更改（交渉）。仮置き */
@@ -653,6 +720,11 @@ export const RENEWAL = {
 export const FA = {
   /** FA宣言確率 = base + 性格 + 年俸不満 + 弱いチーム + モチベ低下 − 高齢。[min,max] に収める */
   declare: {
+    /** 宣言できるのは総合力がこれ以上（ランクB）の選手だけ。リーグ全体で毎年3〜6人程度になるよう scale で調整 */
+    minOverall: 65,
+    scale: 0.8,
+    /** 1年にFA宣言できる人数の上限（リーグ全体）。これを超えたら抽選 */
+    maxPerYear: 6,
     base: 0.55,
     personality: { ambitious: 0.1, money: 0.15, loyal: -0.35, balanced: 0 } as Record<Personality, number>,
     /** 現年俸が相場のこの割合を下回ると不満 */

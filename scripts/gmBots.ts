@@ -22,7 +22,7 @@ import {
   unresolvedContracts,
 } from '../src/sim/contracts';
 import { faOfferInterest, listFaMarket, openFaMarket, submitFaOffer } from '../src/sim/fa';
-import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease, finishRelease2 } from '../src/sim/offseasonFlow';
+import { advanceToDraft, finishFaPhase, finishOffseason, finishRelease } from '../src/sim/offseasonFlow';
 import {
   checkSigning,
   finishDraft,
@@ -381,16 +381,15 @@ export function botOffseason(id: Exclude<StrategyId, 'omakase'>, state: GameStat
 }
 
 function botFlow(s: Strategy, state: GameState, season: SeasonResult | undefined, botRng: RngState): GameState {
-  let cur = advanceToRelease(state).state;
-  // 第一次戦力外：契約満了で明らかに不要な選手だけ先に外す（違約金なし。ドラフト前に支配下枠を空ける）。他は契約更改で判断
+  let cur = advanceToDraft(state).state;
+  cur = runDraft(cur, season, s.draft, botRng);
+  // 戦力外（ドラフト後の1段階）：契約満了で明らかに不要な選手だけ外す（違約金なし）。他は契約更改で判断
   if (s.cutFirst) {
     for (const p of unresolvedContracts(cur)) {
       if (s.cutFirst(p)) cur = releasePlayer(cur, p.id).state;
     }
   }
-  cur = finishRelease(cur).state;
-  cur = runDraft(cur, season, s.draft, botRng);
-  cur = openFaMarket(finishRelease2(cur).state);
+  cur = openFaMarket(finishRelease(cur).state);
   if (cur.fa) cur = s.fa(cur, season, botRng);
   cur = s.pool(cur, botRng);
   cur = finishFaPhase(cur).state;

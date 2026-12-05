@@ -86,13 +86,31 @@ function shiftPlayers(rng: RngState, players: Player[], delta: number | ((p: Pla
   });
 }
 
+/** 支配下の総合力が STARTING.minProOverall（ランクD）に満たない選手の能力を引き上げる（潜在は能力を下回らないよう揃える） */
+function applyFloor(players: Player[]): Player[] {
+  const min = STARTING.minProOverall;
+  return players.map((p) => {
+    if (p.squad !== 'regular' || calcOverall(p) >= min) return p;
+    let cur = p;
+    for (let i = 0; i < 40 && calcOverall(cur) < min; i++) {
+      const up = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Math.min(ABILITY_MAX, (v as number) + 1)])) as T;
+      const abilities = up(cur.abilities);
+      const potential = Object.fromEntries(
+        Object.entries(cur.potential).map(([k, v]) => [k, Math.max(v as number, (abilities as unknown as Record<string, number>)[k] as number)]),
+      );
+      cur = { ...cur, abilities, potential } as unknown as Player;
+    }
+    return cur;
+  });
+}
+
 /** 生成した選手の戦力（teamStrength）が target になるよう、全選手を一律補正する（数回反復）。潜在も一緒にずらす */
 function calibrateStrength(rng: RngState, players: Player[], target: number): Player[] {
   let cur = players;
   for (let i = 0; i < 3; i++) {
     const err = target - teamStrength({ players: cur } as Team);
     if (Math.abs(err) < 0.15) break;
-    cur = shiftPlayers(rng, cur, err);
+    cur = applyFloor(shiftPlayers(rng, cur, err));
   }
   return cur;
 }
@@ -103,16 +121,46 @@ function calibrateStrength(rng: RngState, players: Player[], target: number): Pl
  */
 function weakenCurrentAbilities(rng: RngState, players: Player[], target: number): Player[] {
   const c = TEAM_STRENGTH;
-  let cur = shiftPlayers(
+  const ps = STARTING.playerStars;
+  // 主力が流出した後に残った「柱」（ランクS・A）を1〜3人：現在総合力の上位から選び、75〜82 に引き上げて固定する
+  // 続く数人は B 級（65〜75）：主力級だが結果が出ていない（前年成績は能力相応より下振れ。startGame）
+  const starCount = nextInt(rng, ps.min, ps.max);
+  const bCount = nextInt(rng, ps.bMin, ps.bMax);
+  const ranked = players
+    .filter((p) => p.squad === 'regular')
+    .sort((a, b) => calcOverall(b) - calcOverall(a) || (a.id < b.id ? -1 : 1));
+  const stars = new Map<string, number>([
+    ...ranked.slice(0, starCount).map((p) => [p.id, nextInt(rng, ps.overallMin, ps.overallMax)] as const),
+    ...ranked.slice(starCount, starCount + bCount).map((p) => [p.id, nextInt(rng, ps.bOverallMin, ps.bOverallMax)] as const),
+  ]);
+  const raiseStar = (p: Player): Player => {
+    const tgt = stars.get(p.id);
+    if (tgt === undefined) return p;
+    let cur = p;
+    // 目標の総合力に合わせる（上へも下へも。下げるときは潜在はそのまま）
+    for (let i = 0; i < 80 && calcOverall(cur) < tgt; i++) {
+      const abilities = Object.fromEntries(Object.entries(cur.abilities).map(([k, v]) => [k, Math.min(ABILITY_MAX, (v as number) + 1)]));
+      const potential = Object.fromEntries(Object.entries(cur.potential).map(([k, v]) => [k, Math.max(v as number, abilities[k] as number)]));
+      cur = { ...cur, abilities, potential } as unknown as Player;
+    }
+    for (let i = 0; i < 80 && calcOverall(cur) > tgt + 1; i++) {
+      const abilities = Object.fromEntries(Object.entries(cur.abilities).map(([k, v]) => [k, Math.max(ABILITY_MIN, (v as number) - 1)]));
+      cur = { ...cur, abilities } as unknown as Player;
+    }
+    return cur;
+  };
+  let cur = players.map(raiseStar);
+  // 柱以外：スター級に届く分は圧縮、ベテランは追加で低下
+  cur = shiftPlayers(
     rng,
-    players,
-    (p) => -(Math.max(0, calcOverall(p) - c.playerStarCap) * c.playerStarCompress + (p.age >= c.playerVetAge ? c.playerVetDecline : 0)),
+    cur,
+    (p) => (stars.has(p.id) ? 0 : -(Math.max(0, calcOverall(p) - c.playerStarCap) * c.playerStarCompress + (p.age >= c.playerVetAge ? c.playerVetDecline : 0))),
     true,
   );
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 8; i++) {
     const err = target - teamStrength({ players: cur } as Team);
     if (Math.abs(err) < 0.15) break;
-    cur = shiftPlayers(rng, cur, err, true);
+    cur = applyFloor(shiftPlayers(rng, cur, (p) => (stars.has(p.id) ? 0 : err), true));
   }
   return cur;
 }
@@ -141,14 +189,14 @@ export function generateTeamPlayers(rng: RngState, ids: IdCounter, spec: TeamSpe
   const fh = STARTING.faHolders;
   const holders = new Set(
     players
-      .filter((p) => p.squad === 'regular' && p.age >= fh.minAge && p.age <= fh.maxAge)
+      .filter((p) => p.squad === 'regular' && p.age >= fh.minAge && p.age <= fh.maxAge && calcOverall(p) >= fh.minOverall)
       .sort((a, b) => calcOverall(b) - calcOverall(a) || (a.id < b.id ? -1 : 1))
       .slice(0, nextInt(rng, fh.min, fh.max))
       .map((p) => p.id),
   );
   players = players.map((p) =>
     holders.has(p.id)
-      ? { ...p, contract: { ...p.contract, yearsLeft: 0 }, faRights: { serviceDays: FA_RIGHTS.requiredDays + nextInt(rng, 0, 400), acquired: true } }
+      ? { ...p, contract: { ...p.contract, yearsLeft: nextInt(rng, 0, fh.yearsLeftMax) }, faRights: { serviceDays: FA_RIGHTS.requiredDays + nextInt(rng, 0, 400), acquired: true } }
       : p,
   );
   const target = Math.round(spec.budget * spec.payrollRatio);
@@ -158,7 +206,7 @@ export function generateTeamPlayers(rng: RngState, ids: IdCounter, spec: TeamSpe
       : spec.weakenCurrentOnly
         ? weakenCurrentAbilities(rng, players, spec.targetStrength)
         : calibrateStrength(rng, players, spec.targetStrength);
-  return scaleRegularSalaries(calibrated, target);
+  return scaleRegularSalaries(applyFloor(calibrated), target);
 }
 
 export function generateTeam(rng: RngState, ids: IdCounter, spec: TeamSpec): Team {
@@ -350,6 +398,21 @@ export function startGame(league: League, teamId: string): GameState {
   // プレイヤー球団は「前年最下位」（12球団中、勝率が単独で最も低い）になるまで引き直す（ドラフトのウェーバー順に使う）
   let prev = simulateSeason(teamsWithEx, 0, rng);
   for (let i = 1; i < STARTING.prevSeasonMaxTries && !isLastPlace(prev, teamId); i++) prev = simulateSeason(teamsWithEx, 0, rng);
+  // プレイヤー球団のB級の選手は前年成績が能力相応より悪い（苦しんでいて結果が出ていない）
+  const slump = STARTING.playerSlump;
+  const batting = { ...prev.batting };
+  const pitching = { ...prev.pitching };
+  for (const p of teamsWithEx.find((t) => t.id === teamId)!.players) {
+    const o = calcOverall(p);
+    if (p.squad !== 'regular' || o < slump.minOverall || o >= slump.maxOverall) continue;
+    const b = batting[p.id];
+    if (b) {
+      const avg = Math.max(0.15, b.avg - slump.avg);
+      batting[p.id] = { ...b, avg, hits: Math.round(b.ab * avg), hr: Math.round(b.hr * slump.hrRatio), rbi: Math.round(b.rbi * slump.rbiRatio) };
+    }
+    const l = pitching[p.id];
+    if (l) pitching[p.id] = { ...l, era: Math.round((l.era + slump.eraAdd) * 100) / 100, wins: Math.round(l.wins * slump.winRatio) };
+  }
   const mineRow = prev.final.find((r) => r.teamId === teamId)!;
   preHistory.push({ year: 0, rank: mineRow.rank, wins: mineRow.wins, losses: mineRow.losses, champion: false, note: '主力の流出を埋める選手が台頭せず、リーグ最下位' });
   return {
@@ -360,11 +423,10 @@ export function startGame(league: League, teamId: string): GameState {
     rng: { s: league.rng.s },
     nextPlayerId: ids.next,
     freeAgentPool: [],
-    lastSeasonStats: { year: 0, batting: prev.batting, pitching: prev.pitching, farmBatting: prev.farmBatting, farmPitching: prev.farmPitching },
+    lastSeasonStats: { year: 0, batting, pitching, farmBatting: prev.farmBatting, farmPitching: prev.farmPitching },
     lastSeasonRecords: prev.final,
     preHistory,
     phase: 'summary',
-    releaseCount: {},
     owner: initialOwnerState(),
     fa: null,
   };

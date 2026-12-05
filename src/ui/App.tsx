@@ -8,7 +8,7 @@ import { ContractScreen } from './ContractScreen';
 import { DraftScreen } from './DraftScreen';
 import { EndingScreen } from './EndingScreen';
 import { FaScreen } from './FaScreen';
-import { enterDraft, enterFa, enterRelease2, enterRelease } from './flow';
+import { enterFa, enterRelease2, enterRelease } from './flow';
 import { HomeScreen } from './HomeScreen';
 import { ReleaseScreen } from './ReleaseScreen';
 import { newSeed } from './seed';
@@ -59,24 +59,6 @@ function App() {
     switch (g.phase) {
       case 'summary':
         return <SummaryScreen game={g} season={r.season} onNext={() => advance({ ...enterRelease(g), note: null })} />;
-      case 'release':
-        return (
-          <>
-            {note}
-            <ReleaseScreen
-              key={`rel${g.year}`}
-              game={g}
-              retired={r.retired}
-              expired={r.expired}
-              onSync={(game) => patch({ game })}
-              onFront={goHome}
-              onFinish={(game, auto) => {
-                const e = enterDraft(game, auto);
-                advance({ game: e.game, note: `他球団の戦力外 ${e.released.filter((x) => x.fromTeamId !== game.playerTeamId).length}人が自由契約に、${e.toDevelopment.length}人が育成再契約になりました。` });
-              }}
-            />
-          </>
-        );
       case 'draft': {
         const d = r.draft ?? startDraft(g, r.season);
         return (
@@ -93,12 +75,12 @@ function App() {
           </>
         );
       }
-      case 'release2':
+      case 'release':
         return (
           <>
             {note}
             <ReleaseScreen
-              key={`rel2${g.year}`}
+              key={`rel${g.year}`}
               game={g}
               stage="second"
               retired={[]}
@@ -169,7 +151,7 @@ function App() {
             const result = screen.result;
             if (result.state.owner.status === 'playing') {
               patch({ game: result.state, season: result.season, draft: null, note: null });
-              goStep();
+              setScreen({ name: 'step' });
             } else setScreen({ name: 'ending', before: screen.before, result });
           }}
         />

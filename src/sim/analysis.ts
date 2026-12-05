@@ -1,9 +1,8 @@
 /**
- * シーズンのまとめ用：負けた原因の分析。部門別（打率・本塁打・先発防御率・救援防御率・守備・戦力値）のリーグ内順位と平均との差、
- * 主な要因の短いテキスト候補、元主力（他球団へ流出した選手）の活躍を返す。UI はこれを表示する。
+ * シーズンのまとめ用：部門別（打率・本塁打・先発防御率・救援防御率・守備・戦力値）のリーグ内順位と平均との差を返す。UI はこれを表示する。
  */
 import { selectFirstTeam, teamStrength } from './season';
-import { formerStarsOf, type FormerStar } from './team';
+import { formerStarsOf } from './team';
 import type { PreHistoryEntry, BattingLine, GameState, LeagueId, PitchingLine, SeasonResult, StandingRow, Team } from './types';
 
 export type DepartmentKey = 'batting' | 'power' | 'rotation' | 'bullpen' | 'defense' | 'strength';
@@ -25,14 +24,6 @@ export interface DepartmentStat {
   text: string;
 }
 
-export interface FormerStarNote {
-  star: FormerStar;
-  /** 例：打率.285 18本塁打 / 防御率2.85 12勝 */
-  line: string;
-  /** 移籍先で主力として活躍しているか */
-  active: boolean;
-}
-
 export interface SeasonAnalysis {
   teamId: string;
   rank: number;
@@ -41,11 +32,9 @@ export interface SeasonAnalysis {
   pct: number;
   gamesBehind: number;
   departments: DepartmentStat[];
-  /** 主な要因（深刻な順）。リーグ最下位・最下位に近い部門と、元主力の活躍 */
-  causes: string[];
-  formerStars: FormerStarNote[];
-  /** 球団史の流れ（開始時のまとめのみ。例：2年前は日本一 → 同年オフに主力が流出 → 前年は最下位）。通常のシーズン後は null */
+  /** 球団史の流れ（開始時のまとめのみ。例：2年前は日本一 → 同年オフに主力（元主力の名前）が流出 → 前年は最下位）。通常のシーズン後は null */
   story: string | null;
+  /** 開始前の球団史（GameState.preHistory） */
   history: PreHistoryEntry[];
 }
 
@@ -144,30 +133,12 @@ export function analyzeSeason(state: GameState, opts: { teamId?: string; season?
     };
   });
   const row = s.final.find((r) => r.teamId === teamId);
-  const causes = [...departments]
-    .filter((d) => d.rank >= d.teams - 1 && d.rank >= 2)
-    .sort((a, b) => b.rank - a.rank || a.diff / (Math.abs(a.leagueAvg) || 1) - b.diff / (Math.abs(b.leagueAvg) || 1))
-    .map((d) => `${DEPT[d.key].weak}：${d.text}${d.rank === d.teams ? '＝リーグ最下位' : ''}`);
-  const formerStars: FormerStarNote[] = formerStarsOf(state, teamId).map((star) => {
-    const b = s.batting[star.player.id];
-    const q = s.pitching[star.player.id];
-    const name = `${star.player.name.family}${star.player.name.given}`;
-    let line = '出場なし';
-    let active = false;
-    if (b) {
-      line = `打率${fAvg(b.avg)} ${b.hr}本塁打 ${b.rbi}打点`;
-      active = b.avg >= 0.27 || b.hr >= 20;
-    } else if (q) {
-      line = `防御率${f2(q.era)} ${q.wins}勝${q.losses}敗${q.saves ? ` ${q.saves}S` : ''}`;
-      active = q.era <= 3.5 || q.wins >= 10 || q.saves >= 25;
-    }
-    if (active) causes.push(`流出した元主力 ${name}（現${state.teams.find((t) => t.id === star.currentTeamId)?.name ?? star.currentTeamId}）が移籍先で活躍（${line}）`);
-    return { star, line, active };
-  });
   let story: string | null = null;
   if (teamId === state.playerTeamId && state.owner.history.length === 0 && state.preHistory.length >= 2) {
     const [a, b] = state.preHistory as [PreHistoryEntry, PreHistoryEntry, ...PreHistoryEntry[]];
-    const names = formerStars.filter((f) => f.star.departedYear === a.year).map((f) => `${f.star.player.name.family}${f.star.player.name.given}`);
+    const names = formerStarsOf(state, teamId)
+      .filter((f) => f.departedYear === a.year)
+      .map((f) => `${f.player.name.family}${f.player.name.given}`);
     story = `${-a.year + 1}年前は${a.champion ? '日本一' : `${a.rank}位`}（${a.wins}勝）。同年オフに主力が流出${names.length ? `（${names.join('、')}ら）` : ''}し、代わりの選手が台頭せず、前年は${b.rank}位（${b.wins}勝${b.losses}敗）に沈んだ。`;
   }
   return {
@@ -178,8 +149,6 @@ export function analyzeSeason(state: GameState, opts: { teamId?: string; season?
     pct: row?.pct ?? 0,
     gamesBehind: row?.gamesBehind ?? 0,
     departments,
-    causes: story ? [story, ...causes] : causes,
-    formerStars,
     story,
     history: state.preHistory,
   };

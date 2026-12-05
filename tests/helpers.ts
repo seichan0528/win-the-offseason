@@ -1,7 +1,7 @@
 import { generateLeague, startGame } from '../src/sim/team';
 import { runAutoDraft } from '../src/sim/draftFlow';
 import { openFaMarket } from '../src/sim/fa';
-import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease, finishRelease2 } from '../src/sim/offseasonFlow';
+import { advanceToDraft, finishFaPhase, finishOffseason, finishRelease } from '../src/sim/offseasonFlow';
 import type { GameState, SeasonResult } from '../src/sim/types';
 
 /** テスト用：固定の球団（既定 team-3）を選んで開始する（開始時ドラフトは未実施の状態） */
@@ -33,9 +33,8 @@ export function cpuMsBest(fn: () => void, n = 5): number {
 /** 新しい流れ（戦力外 → ドラフト → FA＋自由契約 → 契約更改 → 次のシーズンへ）を、プレイヤー球団も含めて全自動で通す */
 export function autoOffseason(state: GameState, season?: SeasonResult): GameState {
   const auto = { autoPlayerTeam: true };
-  const adv = advanceToRelease(state).state;
-  const rel = finishRelease(adv, auto).state;
-  const drafted = runAutoDraft(rel, season).state;
-  const opened = openFaMarket(finishRelease2(drafted, auto).state, auto);
+  const adv = advanceToDraft(state).state;
+  const drafted = runAutoDraft(adv, season).state;
+  const opened = openFaMarket(finishRelease(drafted, auto).state, auto);
   return finishOffseason(finishFaPhase(opened, auto).state, auto).state;
 }

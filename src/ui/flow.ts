@@ -1,11 +1,11 @@
 /**
  * オフの遷移（UI の画面遷移と同じ順序で sim API を呼ぶ純粋関数）。
- * summary → release → draft → fa → contracts → ready。テストからも使う。
+ * summary → draft → release → fa → contracts → ready。テストからも使う。
  */
 import { autoRenewPlayerTeam } from '../sim/contracts';
 import { finishDraft, type DraftState } from '../sim/draftFlow';
 import { openFaMarket } from '../sim/fa';
-import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease, finishRelease2 } from '../sim/offseasonFlow';
+import { advanceToDraft, finishFaPhase, finishOffseason, finishRelease } from '../sim/offseasonFlow';
 import type { Retirement, ExpiredContract } from '../sim/offseason';
 import type { GameState, PoolEntry, SeasonResult } from '../sim/types';
 
@@ -13,14 +13,8 @@ export interface ReleaseEntry { retired: Retirement[]; expired: ExpiredContract[
 
 /** シーズンのまとめ → 戦力外 */
 export function enterRelease(g: GameState): { game: GameState } & ReleaseEntry {
-  const r = advanceToRelease(g);
+  const r = advanceToDraft(g);
   return { game: r.state, retired: r.retired, expired: r.expiredContracts };
-}
-
-/** 戦力外 → ドラフト（auto: 自球団もおまかせで戦力外を決める） */
-export function enterDraft(g: GameState, auto = false): { game: GameState; released: PoolEntry[]; toDevelopment: string[] } {
-  const r = finishRelease(g, { autoPlayerTeam: auto });
-  return { game: r.state, released: r.released, toDevelopment: r.toDevelopment };
 }
 
 /** ドラフト → 第二次戦力外 */
@@ -30,7 +24,7 @@ export function enterRelease2(d: DraftState): GameState {
 
 /** 第二次戦力外 → FA市場を開く（auto: 自球団もおまかせで戦力外を決める） */
 export function enterFa(g: GameState, auto = false): { game: GameState; released: PoolEntry[] } {
-  const r = finishRelease2(g, { autoPlayerTeam: auto });
+  const r = finishRelease(g, { autoPlayerTeam: auto });
   return { game: openFaMarket(r.state, {}), released: r.released };
 }
 

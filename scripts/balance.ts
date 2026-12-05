@@ -15,7 +15,7 @@ import { teamStrength } from '../src/sim/season';
 import { playYear } from '../src/sim/year';
 import { runAutoDraft } from '../src/sim/draftFlow';
 import { openFaMarket } from '../src/sim/fa';
-import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease, finishRelease2 } from '../src/sim/offseasonFlow';
+import { advanceToDraft, finishFaPhase, finishOffseason, finishRelease } from '../src/sim/offseasonFlow';
 import type { GameState } from '../src/sim/types';
 import { botOffseason, botStartingFlow, createBotRng, STRATEGY_LABEL, type StrategyId } from './gmBots';
 
@@ -66,9 +66,8 @@ function runOne(d: Difficulty, strat: StrategyId, i: number, st: Stats): void {
   const s0 = startGame(league, team);
   let s: GameState;
   if (strat === 'omakase') {
-    const rel = finishRelease(advanceToRelease(s0).state, { autoPlayerTeam: true }).state;
-    const drafted = runAutoDraft(rel).state;
-    s = finishOffseason(finishFaPhase(openFaMarket(finishRelease2(drafted, { autoPlayerTeam: true }).state, { autoPlayerTeam: true }), { autoPlayerTeam: true }).state, { autoPlayerTeam: true }).state;
+    const drafted = runAutoDraft(advanceToDraft(s0).state).state;
+    s = finishOffseason(finishFaPhase(openFaMarket(finishRelease(drafted, { autoPlayerTeam: true }).state, { autoPlayerTeam: true }), { autoPlayerTeam: true }).state, { autoPlayerTeam: true }).state;
   } else {
     s = botStartingFlow(strat, s0, botRng);
   }

@@ -9,7 +9,7 @@ import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
 import type { GameState, SeasonResult } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { formatMoney, playerLabel, roleLabel, statLines } from './format';
+import { formatMoney, playerLabel, roleLabel, statLines, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { RankBadge } from './RankBadge';
 
@@ -93,7 +93,7 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
       <section className="screen tall">
         {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
         {header}
-        <div className="card player">
+        <div className={`card player${vetClass(sel)}`}>
           <RankBadge rank={rankFromOverall(calcOverall(sel))} />
           <div className="grow">
             <strong>{playerLabel(sel)}</strong>
@@ -159,7 +159,7 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
           const demand = renewalDemand(p, gs.lastSeasonStats);
           return (
             <li key={p.id}>
-              <button type="button" className="card cand" onClick={() => { setForm({ salary: demand.salary, years: demand.years }); setMsg(null); setSelId(p.id); }}>
+              <button type="button" className={`card cand${vetClass(p)}`} onClick={() => { setForm({ salary: demand.salary, years: demand.years }); setMsg(null); setSelId(p.id); }}>
                 <RankBadge rank={rankFromOverall(calcOverall(p))} />
                 <span className="grow">
                   <strong>{playerLabel(p)}{held.has(p.id) ? '（保留中）' : ''}</strong>

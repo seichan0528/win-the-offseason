@@ -6,7 +6,7 @@ import {
 } from '../sim/draftFlow';
 import { calcOverall, calcPotentialOverall, rankFromOverall } from '../sim/player';
 import type { GameState, Player, Rank } from '../sim/types';
-import { ORIGIN_LABEL, formatMoney, playerLabel, roleLabel, teamName } from './format';
+import { ORIGIN_LABEL, formatMoney, playerLabel, roleLabel, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { RankBadge } from './RankBadge';
 
@@ -147,7 +147,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
           {mine.map((k) => {
             const p = cand.get(k.playerId) as Player;
             return (
-              <li key={k.playerId} className="card player">
+              <li key={k.playerId} className={`card player${vetClass(cand.get(k.playerId) as Player)}`}>
                 <RankBadge rank={rankFromOverall(calcOverall(p))} />
                 <div className="grow">
                   <strong>{playerLabel(p)}</strong>
@@ -204,7 +204,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
             <li key={p.id}>
               <button
                 type="button"
-                className={`card cand${p.id === sel ? ' selected' : ''}${ng ? ' ng' : ''}`}
+                className={`card cand${vetClass(p)}${p.id === sel ? ' selected' : ''}${ng ? ' ng' : ''}`}
                 aria-pressed={p.id === sel}
                 onClick={() => setSel(p.id)}
               >

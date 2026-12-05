@@ -1,20 +1,21 @@
 /**
  * オフシーズンの流れ（現実のNPBと同じ順。開始時も同じ流れ）：
  *   playSeason → [summary] シーズンのまとめ（analysis.ts）
- *   → advanceToRelease → [release] 戦力外の選択（プレイヤー：releasePlayer、AI：finishRelease）
- *   → finishRelease → [draft] ドラフト（draftFlow.ts：startDraft … finishDraft）
- *   → [release2] 第二次戦力外（releasePlayer）→ finishRelease2
+ *   → advanceToDraft → [draft] ドラフト（draftFlow.ts：startDraft … finishDraft）
+ *   → [release] 戦力外の選択（プレイヤー：releasePlayer / releaseToDevelopment、AI：finishRelease）→ finishRelease
  *   → openFaMarket → [fa] FA＋自由契約プールの獲得（submitFaOffer / signFromPool）
- *   → finishFaPhase（FA確定・AIのプール獲得・AIの契約更改）→ [contracts] 契約更改（renewPlayer / convertToDevelopment / releasePlayer）
+ *   → finishFaPhase（FA確定・AIのプール獲得・AIの契約更改）→ [contracts] 契約更改（renewPlayer / convertToDevelopment / promoteToRoster / releasePlayer）
  *   → finishOffseason（成長・加齢・プールの経過）→ [ready] 次のシーズンへ
- * 引退・契約年数の消化は advanceToRelease（シーズン終了直後）、成長・加齢は finishOffseason（次のシーズン開始前）。
+ * 引退・契約年数の消化は advanceToDraft（シーズン終了直後）、成長・加齢は finishOffseason（次のシーズン開始前）。
  * 開始時（lastSeasonStats.year === 0）は引退・契約消化・成長を行わない（生成時点の状態が「今」）。
  * 各段階の入力 state は変更しない。
  */
-import { CONTRACTS, PLAYER_DEFAULTS } from '../data/balance';
+import { CONTRACTS, FA, PLAYER_DEFAULTS } from '../data/balance';
 import { calcOverall, calcPotentialOverall, marketSalary } from './player';
 import {
   agePool,
+  autoRenewProtected,
+  isRecentDraftee,
   isRookieProtected,
   keepScore,
   penaltyOf,
@@ -36,7 +37,7 @@ import type { GameState, PoolEntry, Player } from './types';
 /** 開始時（前年シーズンは生成されたもの。引退・契約消化・成長は行わない） */
 const isInitial = (state: GameState): boolean => state.lastSeasonStats.year === 0;
 
-export interface AdvanceToReleaseResult {
+export interface AdvanceToDraftResult {
   state: GameState;
   /** 引退者（年齢・能力は引退時点） */
   retired: Retirement[];
@@ -45,13 +46,13 @@ export interface AdvanceToReleaseResult {
 }
 
 /**
- * シーズンのまとめ → 戦力外の段階へ（phase 'summary' → 'release'）。
+ * シーズンのまとめ → ドラフトの段階へ（phase 'summary' → 'draft'）。
  * シーズン終了直後の処理：引退判定（翌年の年齢・現在の能力で評価）→ 契約年数-1（0なら契約満了）→ モチベーション回復 → year+1。
  * 開始時は何も消化せず phase だけ進める。'summary' 以外では何もしない。
  */
-export function advanceToRelease(state: GameState): AdvanceToReleaseResult {
+export function advanceToDraft(state: GameState): AdvanceToDraftResult {
   if (state.phase !== 'summary') return { state, retired: [], expiredContracts: [] };
-  if (isInitial(state)) return { state: { ...state, phase: 'release', releaseCount: {} }, retired: [], expiredContracts: [] };
+  if (isInitial(state)) return { state: { ...state, phase: 'draft' }, retired: [], expiredContracts: [] };
   const rng = cloneRng(state.rng);
   const retired: Retirement[] = [];
   const expiredContracts: ExpiredContract[] = [];
@@ -73,60 +74,58 @@ export function advanceToRelease(state: GameState): AdvanceToReleaseResult {
     const deadMoney = (team.deadMoney ?? []).map((d) => ({ ...d, yearsLeft: d.yearsLeft - 1 })).filter((d) => d.yearsLeft > 0);
     return { ...team, players: kept, deadMoney };
   });
-  return { state: { ...state, teams, year: state.year + 1, rng: { s: rng.s }, phase: 'release', releaseCount: {} }, retired, expiredContracts };
+  return { state: { ...state, teams, year: state.year + 1, rng: { s: rng.s }, phase: 'draft' }, retired, expiredContracts };
 }
 
 /**
- * AI が戦力外にする選手。新人保護中は切らない。第一次と第二次で役割を分ける：
- *   第一次（ドラフト前）：
- *     ・契約満了で、継続評価が基準未満、FA宣言の対象（FA権取得済み）でない選手
- *     ・契約が残っていても、継続評価が CONTRACTS.aiCut.threshold 未満で、ベテラン（minAge 以上）または年俸が相場の overpaidRatio 倍超の選手（評価の低い順に最大 maxFirst 人）
- *   第二次（ドラフト後）：
- *     ・ドラフトで支配下が rosterTarget 人を超えた分を、評価の低い順に（契約満了者は契約更改・FAで扱うので除く）
- *     ・年俸総額が予算を超えている場合は、評価の低い高年俸の選手
- *     合計で最大 maxSecond 人。
+ * AI が戦力外にする選手（ドラフトの後の1段階）。今年・前年のドラフトで指名した選手（isRecentDraftee）と新人保護中の選手は切らない。
+ *   ・契約満了で、継続評価が基準未満、FA宣言の対象（FA権取得済み）でない選手
+ *   ・契約が残っていても、継続評価が CONTRACTS.aiCut.threshold 未満で、ベテラン（minAge 以上）または年俸が相場の overpaidRatio 倍超の選手
+ *     （違約金が maxPenalty 以内。評価の低い順に最大 maxFirst 人）
+ *   ・ドラフトなどで支配下が rosterTarget 人を超えていれば、評価の低い順に（契約満了者を除く。違約金は maxPenalty × 2 以内）、
+ *     年俸総額が使える予算を超えていれば年俸の高い低評価の選手を、合計で最大 maxSecond 人
  */
-export function aiReleaseCandidates(state: GameState, teamId: string, stage: 'first' | 'second' = 'first'): Player[] {
+export function aiReleaseCandidates(state: GameState, teamId: string): Player[] {
   const team = state.teams.find((t) => t.id === teamId)!;
   const c = CONTRACTS.aiCut;
   const stats = state.lastSeasonStats;
-  const cuttable = team.players.filter((p) => !isRookieProtected(p, state.year) && p.squad === 'regular');
+  const free = (p: Player): boolean => !isRookieProtected(p, state.year) && !isRecentDraftee(p, state.year);
+  const cuttable = team.players.filter((p) => free(p) && p.squad === 'regular');
   const byScore = (a: Player, b: Player): number => keepScore(a, stats) - keepScore(b, stats) || (a.id < b.id ? -1 : 1);
-  if (stage === 'first') {
-    const expired = team.players.filter(
+  const expired = team.players.filter(
+    (p) => p.contract.yearsLeft === 0 && free(p) && !(p.faRights.acquired && p.squad === 'regular' && calcOverall(p) >= FA.declare.minOverall) && !shouldRenew(p, stats),
+  );
+  const extra = cuttable
+    .filter(
       (p) =>
-        p.contract.yearsLeft === 0 &&
-        !isRookieProtected(p, state.year) &&
-        !(p.faRights.acquired && p.squad === 'regular') &&
-        !shouldRenew(p, stats),
-    );
-    const extra = cuttable
-      .filter(
-        (p) =>
-          p.contract.yearsLeft > 0 &&
-          keepScore(p, stats) < c.threshold &&
-          (p.age >= c.minAge || p.contract.salary > marketSalary(calcOverall(p)) * c.overpaidRatio) &&
-          penaltyOf(p).total <= c.maxPenalty,
-      )
-      .sort(byScore)
-      .slice(0, c.maxFirst);
-    return [...expired, ...extra];
-  }
-  const pool = cuttable.filter((p) => p.contract.yearsLeft > 0 && penaltyOf(p).total <= c.maxPenalty * 2).sort(byScore);
-  const out: Player[] = [];
-  let regular = cuttable.length;
+        p.contract.yearsLeft > 0 &&
+        keepScore(p, stats) < c.threshold &&
+        (p.age >= c.minAge || p.contract.salary > marketSalary(calcOverall(p)) * c.overpaidRatio) &&
+        penaltyOf(p).total <= c.maxPenalty,
+    )
+    .sort(byScore)
+    .slice(0, c.maxFirst);
+  const out: Player[] = [...expired, ...extra];
+  const taken = new Set(out.map((p) => p.id));
+  // ドラフト後の整理：枠と予算
+  const pool = cuttable.filter((p) => !taken.has(p.id) && p.contract.yearsLeft > 0 && penaltyOf(p).total <= c.maxPenalty * 2).sort(byScore);
+  let regular = team.players.filter((p) => p.squad === 'regular' && !taken.has(p.id)).length;
+  let trimmed = 0;
   for (const p of pool) {
-    if (out.length >= c.maxSecond || regular <= c.rosterTarget) break;
+    if (trimmed >= c.maxSecond || regular <= c.rosterTarget) break;
     out.push(p);
+    taken.add(p.id);
     regular--;
+    trimmed++;
   }
-  let payroll = team.players.reduce((s, p) => s + p.contract.salary, 0) - out.reduce((s, p) => s + p.contract.salary, 0);
+  let payroll = team.players.filter((p) => !taken.has(p.id)).reduce((s, p) => s + p.contract.salary, 0);
   if (payroll > teamBudget(team)) {
-    const rest = pool.filter((p) => !out.includes(p)).sort((a, b) => b.contract.salary - a.contract.salary);
+    const rest = pool.filter((p) => !taken.has(p.id)).sort((a, b) => b.contract.salary - a.contract.salary);
     for (const p of rest) {
-      if (out.length >= c.maxSecond || payroll <= teamBudget(team)) break;
+      if (trimmed >= c.maxSecond || payroll <= teamBudget(team)) break;
       out.push(p);
       payroll -= p.contract.salary;
+      trimmed++;
     }
   }
   return out;
@@ -140,13 +139,19 @@ export interface FinishReleaseResult {
   toDevelopment: string[];
 }
 
-function aiRelease(state: GameState, stage: 'first' | 'second', opts: { autoPlayerTeam?: boolean }, next: GameState['phase']): FinishReleaseResult {
+/**
+ * 戦力外の段階を締める（phase 'release' → 'fa'）。AI 球団の戦力外（aiReleaseCandidates）を実施して自由契約プールへ入れる。
+ * プレイヤー球団は autoPlayerTeam のときだけ同じ判断を適用（手動なら releasePlayer / releaseToDevelopment で選んだ結果のまま。0人でもよい。人数上限なし）。
+ * 切った選手はその年の自由契約プールに入り、FA段階で獲得できる。
+ */
+export function finishRelease(state: GameState, opts: { autoPlayerTeam?: boolean } = {}): FinishReleaseResult {
+  if (state.phase !== 'release') return { state, released: [], toDevelopment: [] };
   let cur = state;
   const released: PoolEntry[] = [];
   const toDevelopment: string[] = [];
   for (const t of state.teams) {
     if (t.id === state.playerTeamId && !opts.autoPlayerTeam) continue;
-    for (const p of aiReleaseCandidates(state, t.id, stage)) {
+    for (const p of aiReleaseCandidates(state, t.id)) {
       // 若くて潜在のある選手は、戦力外にする代わりに育成で再契約（プールを経由しない）
       if (p.squad === 'regular' && p.age <= CONTRACTS.aiCut.devMaxAge && calcPotentialOverall(p) >= CONTRACTS.developmentKeepPotential) {
         const d = releaseToDevelopment(cur, p.id);
@@ -156,31 +161,13 @@ function aiRelease(state: GameState, stage: 'first' | 'second', opts: { autoPlay
           continue;
         }
       }
-      const r = releasePlayer(cur, p.id); // 上限（CONTRACTS.releaseLimit）に達していれば拒否される
+      const r = releasePlayer(cur, p.id);
       if (!r.ok) continue;
       cur = r.state;
       released.push(cur.freeAgentPool[cur.freeAgentPool.length - 1]!);
     }
   }
-  return { state: { ...cur, phase: next, releaseCount: {} }, released, toDevelopment };
-}
-
-/**
- * 第一次戦力外の段階を締める（phase 'release' → 'draft'）。AI 球団の戦力外（契約満了の「切る」判断と、契約が残っていても戦力にならない選手）を
- * 実施して自由契約プールへ入れる。プレイヤー球団は autoPlayerTeam のときだけ同じ判断を適用（手動なら releasePlayer で選んだ結果のまま。0人でもよい）。
- */
-export function finishRelease(state: GameState, opts: { autoPlayerTeam?: boolean } = {}): FinishReleaseResult {
-  if (state.phase !== 'release') return { state, released: [], toDevelopment: [] };
-  return aiRelease(state, 'first', opts, 'draft');
-}
-
-/**
- * 第二次戦力外の段階を締める（phase 'release2' → 'fa'）。ドラフトで枠が埋まった・年俸が予算を超えた球団の追加の戦力外を AI が実施する（不要なら0人）。
- * プレイヤーは第一次と同様に releasePlayer で切る（0人でもよい）。第二次で切った選手もその年の自由契約プールに入り、FA段階で獲得できる。
- */
-export function finishRelease2(state: GameState, opts: { autoPlayerTeam?: boolean } = {}): FinishReleaseResult {
-  if (state.phase !== 'release2') return { state, released: [], toDevelopment: [] };
-  return aiRelease(state, 'second', opts, 'fa');
+  return { state: { ...cur, phase: 'fa' }, released, toDevelopment };
 }
 
 export interface FinishFaPhaseResult {
@@ -206,7 +193,12 @@ export function finishFaPhase(state: GameState, opts: { autoPlayerTeam?: boolean
   const renewed: string[] = [];
   const released: PoolEntry[] = [];
   const teams = ai.state.teams.map((t) => {
-    if (t.id === state.playerTeamId && !opts.autoPlayerTeam) return t;
+    if (t.id === state.playerTeamId && !opts.autoPlayerTeam) {
+      // 手動でも、今年・前年のドラフトで指名した選手（戦力外にできない）は契約満了なら自動で更改する（詰まり防止）
+      const a = autoRenewProtected(t, state.year, isRecentDraftee);
+      renewed.push(...a.renewed);
+      return a.team;
+    }
     const r = processTeamContracts(rng, t, state.year - 1, state.lastSeasonStats);
     renewed.push(...r.renewed);
     released.push(...r.released);
@@ -267,7 +259,7 @@ export function finishOffseason(state: GameState, opts: GrowthOptions & { autoPl
   return { ok: true, state: { ...aged.state, phase: 'ready' }, poolRetired: aged.retired };
 }
 
-export type OffseasonStep = 'release' | 'draft' | 'release2' | 'fa' | 'contracts';
+export type OffseasonStep = 'draft' | 'release' | 'fa' | 'contracts';
 
 /** 進行を止めている未完了の項目（UI が理由を表示する）。step='summary' はシーズンのまとめから戦力外の段階へ進んでいない状態 */
 export interface OffseasonBlocker {
@@ -288,7 +280,7 @@ export interface OffseasonReadiness {
   blockers: OffseasonBlocker[];
 }
 
-const STEPS: readonly OffseasonStep[] = ['release', 'draft', 'release2', 'fa', 'contracts'];
+const STEPS: readonly OffseasonStep[] = ['draft', 'release', 'fa', 'contracts'];
 
 /** 「次のシーズンを始めてよいか」。phase と契約満了者から、未了の段階とその理由を返す */
 export function offseasonReady(state: GameState): OffseasonReadiness {
@@ -297,16 +289,13 @@ export function offseasonReady(state: GameState): OffseasonReadiness {
   const blockers: OffseasonBlocker[] = [];
   switch (state.phase) {
     case 'summary':
-      blockers.push({ step: 'summary', action: 'advanceToRelease', message: 'シーズンのまとめを終えて、戦力外の段階へ進んでください' });
+      blockers.push({ step: 'summary', action: 'advanceToDraft', message: 'シーズンのまとめを終えて、ドラフトの段階へ進んでください' });
       break;
     case 'release':
       blockers.push({ step: 'release', action: 'finishRelease', message: '戦力外の選択を締め切ってください（誰も切らなくても締め切りが必要です）' });
       break;
     case 'draft':
       blockers.push({ step: 'draft', action: 'finishDraft', message: 'ドラフトが未完了です（指名を終えて確定してください）' });
-      break;
-    case 'release2':
-      blockers.push({ step: 'release2', action: 'finishRelease2', message: '第二次戦力外の選択を締め切ってください（誰も切らなくても締め切りが必要です）' });
       break;
     case 'fa':
       blockers.push({ step: 'fa', action: 'finishFaPhase', message: 'FA・自由契約の段階が未完了です（入札しなくても締め切りが必要です）' });

@@ -1,16 +1,16 @@
 /**
  * 通しテスト：UI と同じ API 呼び出し順で、1年のオフを何通りも通し、「ドラフト後に次のシーズンに入れない」ような詰まりが無いことを保証する。
- *   startGame → analyzeSeason → advanceToRelease → releasePlayer → finishRelease → startDraft … finishDraft
+ *   startGame → analyzeSeason → advanceToDraft → startDraft … finishDraft → releasePlayer → finishRelease
  *   → openFaMarket → submitFaOffer / signFromPool → finishFaPhase → renewPlayer / releasePlayer → finishOffseason → playSeason
  */
 import { describe, expect, it } from 'vitest';
 import { analyzeSeason } from '../src/sim/analysis';
-import { releasePlayer, renewPlayer, renewalDemand, signFromPool, poolAsking, unresolvedContracts } from '../src/sim/contracts';
+import { isRecentDraftee, releasePlayer, releasableRoster, renewPlayer, renewalDemand, signFromPool, poolAsking, unresolvedContracts } from '../src/sim/contracts';
 import {
   autoPlayerAction, finishDraft, pendingAction, startDraft, submitBid, submitPick, type DraftState,
 } from '../src/sim/draftFlow';
 import { listFaMarket, openFaMarket, submitFaOffer } from '../src/sim/fa';
-import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease, finishRelease2 } from '../src/sim/offseasonFlow';
+import { advanceToDraft, finishFaPhase, finishOffseason, finishRelease } from '../src/sim/offseasonFlow';
 import { calcOverall, calcPotentialOverall } from '../src/sim/player';
 import { generateLeague, startGame } from '../src/sim/team';
 import { summarizeRoster, validateTeam } from '../src/sim/constraints';
@@ -20,7 +20,7 @@ import type { GameState, SeasonResult } from '../src/sim/types';
 type DraftMode = 'auto' | 'bidThenQuit' | 'quitImmediately' | 'devQuit' | 'tight';
 type FaMode = 'none' | 'bid';
 type ContractMode = 'all' | 'holdThenRenew' | 'holdThenRelease';
-interface Scenario { release: number; release2: number; draft: DraftMode; fa: FaMode; contracts: ContractMode }
+interface Scenario { release: number; draft: DraftMode; fa: FaMode; contracts: ContractMode }
 
 const stats = { blocked: 0, held: 0, rebid: 0, runs: 0 };
 const me = (s: GameState) => s.teams.find((t) => t.id === s.playerTeamId)!;
@@ -71,31 +71,29 @@ function runOffseason(start: GameState, season: SeasonResult | undefined, sc: Sc
   expect(offseasonReady(start).ok).toBe(false);
   expect(offseasonReady(start).blockers[0]?.step).toBe('summary');
   expect(analyzeSeason(start, season ? { season } : {}).departments.length).toBe(6);
-  const adv = advanceToRelease(start);
+  const adv = advanceToDraft(start);
   let s = adv.state;
-  expect(s.phase).toBe('release');
-  // 戦力外（0人 / 数人）
-  const weakest = [...me(s).players].sort((a, b) => calcOverall(a) - calcOverall(b)).slice(0, sc.release);
-  for (const p of weakest) expect(releasePlayer(s, p.id).ok).toBe(true), (s = releasePlayer(s, p.id).state);
-  expect(offseasonReady(s).blockers[0]?.step).toBe('release');
-  s = finishRelease(s).state;
   expect(s.phase).toBe('draft');
   // ドラフト
   if (sc.draft === 'tight') s = { ...s, teams: s.teams.map((t) => (t.id === s.playerTeamId ? { ...t, budget: summarizeRoster(t.players).payroll } : t)) };
   expect(offseasonReady(s).blockers[0]?.step).toBe('draft');
   s = finishDraft(runDraft(s, season, sc.draft));
-  expect(s.phase).toBe('release2');
-  expect(offseasonReady(s).blockers[0]?.step).toBe('release2');
+  expect(s.phase).toBe('release');
+  expect(offseasonReady(s).blockers[0]?.step).toBe('release');
   for (const t of s.teams) if (t.id !== s.playerTeamId) expect(validateTeam(t)).toEqual([]);
-  // 第二次戦力外（0人 / 数人）。切った選手もその年の自由契約プールに入る
-  const weakest2 = [...me(s).players].sort((a, b) => calcOverall(a) - calcOverall(b)).slice(0, sc.release2);
-  for (const p of weakest2) {
+  // 戦力外（0人 / 数人。人数上限なし）。今年・前年のドラフトで指名した選手は切れない。切った選手はその年の自由契約プールに入る
+  const pickable = releasableRoster(s).map((e) => e.player);
+  expect(pickable.every((p) => !isRecentDraftee(p, s.year))).toBe(true);
+  const recent = me(s).players.find((p) => isRecentDraftee(p, s.year));
+  if (recent) expect(releasePlayer(s, recent.id).reason).toBe('recent_draftee');
+  const weakest = [...pickable].sort((a, b) => calcOverall(a) - calcOverall(b)).slice(0, sc.release);
+  for (const p of weakest) {
     const r = releasePlayer(s, p.id);
     expect(r.ok).toBe(true);
     s = r.state;
     expect(s.freeAgentPool.some((e) => e.player.id === p.id)).toBe(true);
   }
-  s = finishRelease2(s).state;
+  s = finishRelease(s).state;
   expect(s.phase).toBe('fa');
   for (const t of s.teams) if (t.id !== s.playerTeamId) expect(validateTeam(t)).toEqual([]);
   // FA（入札なし／あり）＋自由契約プール
@@ -161,18 +159,18 @@ function runOffseason(start: GameState, season: SeasonResult | undefined, sc: Sc
 }
 
 const SCENARIOS: Scenario[] = [
-  { release: 0, release2: 0, draft: 'auto', fa: 'none', contracts: 'all' },
-  { release: 3, release2: 2, draft: 'bidThenQuit', fa: 'bid', contracts: 'holdThenRenew' },
-  { release: 2, release2: 0, draft: 'quitImmediately', fa: 'none', contracts: 'holdThenRelease' },
-  { release: 1, release2: 1, draft: 'devQuit', fa: 'bid', contracts: 'all' },
-  { release: 0, release2: 3, draft: 'tight', fa: 'bid', contracts: 'holdThenRelease' },
+  { release: 0, draft: 'auto', fa: 'none', contracts: 'all' },
+  { release: 5, draft: 'bidThenQuit', fa: 'bid', contracts: 'holdThenRenew' },
+  { release: 2, draft: 'quitImmediately', fa: 'none', contracts: 'holdThenRelease' },
+  { release: 2, draft: 'devQuit', fa: 'bid', contracts: 'all' },
+  { release: 3, draft: 'tight', fa: 'bid', contracts: 'holdThenRelease' },
 ];
 
 describe('通しテスト：開始時のオフ → 1年目 → 2年目のオフ → 2年目', () => {
   const combos: [string, string][] = [['t1', 'team-1'], ['t2', 'team-5'], ['t3', 'team-9'], ['t4', 'team-12']];
   for (const [seed, team] of combos) {
     SCENARIOS.forEach((sc, k) => {
-      it(`${seed}/${team} シナリオ${k + 1}（戦力外${sc.release}/${sc.release2}人・ドラフト${sc.draft}・FA${sc.fa}・更改${sc.contracts}）`, () => {
+      it(`${seed}/${team} シナリオ${k + 1}（戦力外${sc.release}人・ドラフト${sc.draft}・FA${sc.fa}・更改${sc.contracts}）`, () => {
         const league = generateLeague(seed);
         let s = startGame(league, team);
         // 開始時のオフ → 1年目
@@ -205,11 +203,11 @@ describe('ドラフトが必ず done に到達する', () => {
     for (const seed of ['d1', 'd2']) {
       const league = generateLeague(seed);
       for (const t of league.teams) {
-        const s = finishRelease(advanceToRelease(startGame(league, t.id)).state).state;
+        const s = advanceToDraft(startGame(league, t.id)).state;
         for (const mode of ['quitImmediately', 'bidThenQuit', 'tight'] as DraftMode[]) {
           const base = mode === 'tight' ? { ...s, teams: s.teams.map((x) => (x.id === t.id ? { ...x, budget: summarizeRoster(x.players).payroll } : x)) } : s;
           const d = runDraft(base, undefined, mode);
-          expect(finishDraft(d).phase).toBe('release2');
+          expect(finishDraft(d).phase).toBe('release');
           // 他球団は指名している
           expect(d.picks.filter((p) => p.teamId !== t.id).length).toBeGreaterThan(5);
         }
@@ -218,7 +216,7 @@ describe('ドラフトが必ず done に到達する', () => {
   });
   it('枠が埋まっている（支配下70人）球団でも、指名不可のまま done になる', () => {
     const league = generateLeague('full');
-    const s0 = finishRelease(advanceToRelease(startGame(league, 'team-2')).state).state;
+    const s0 = advanceToDraft(startGame(league, 'team-2')).state;
     const mine = me(s0);
     const filler = s0.teams.find((t) => t.id !== mine.id)!.players.filter((p) => p.squad === 'regular').slice(0, 10).map((p, i) => ({ ...p, id: `fill${i}` }));
     const full: GameState = { ...s0, teams: s0.teams.map((t) => (t.id === mine.id ? { ...t, players: [...t.players, ...filler], budget: 600000 } : t)) };
@@ -246,20 +244,18 @@ describe('進行判定：未完了のとき段階と理由を必ず返す', () =
       }
     };
     check();
-    s = advanceToRelease(s).state;
-    check();
-    s = finishRelease(s).state;
+    s = advanceToDraft(s).state;
     check();
     s = finishDraft(runDraft(s, undefined, 'auto'));
     check();
-    s = finishRelease2(s).state;
+    s = finishRelease(s).state;
     check();
     s = finishFaPhase(openFaMarket(s)).state;
     check();
     for (const p of unresolvedContracts(s)) s = releasePlayer(s, p.id).state;
     s = finishOffseason(s).state;
     check();
-    expect(seen).toEqual(['summary', 'release', 'draft', 'release2', 'fa', 'contracts', 'ready']);
+    expect(seen).toEqual(['summary', 'draft', 'release', 'fa', 'contracts', 'ready']);
   });
 });
 

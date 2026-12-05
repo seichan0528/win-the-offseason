@@ -131,8 +131,11 @@ export function computeFinance(
   const post =
     reached === 'champion' ? f.postseasonChampion : reached === 'japanSeries' ? f.postseasonJs : reached === 'missedPostseason' ? 0 : f.postseasonCs;
   const total = gate + goods + broadcast + sponsor + concessions + fanClub + post;
-  const target = total * f.budgetRatio;
-  const next = clamp(Math.round((budgetBefore + (target - budgetBefore) * f.smoothing) / 1000) * 1000, f.minBudget, BUDGET.max);
+  // 予算は減らない（単調非減少）：収入から決まる目標予算は [下限, 上限] に収め、目標が現予算を上回るときだけ近づく。
+  // 下限は基本 floorBase（約35億）、人気が著しく低いとき（lowPopularity 未満）は floorLow（30億）。上限は maxBudget（50億）。
+  const floor = popularity < f.lowPopularity ? f.floorLow : f.floorBase;
+  const target = clamp(total * f.budgetRatio, floor, Math.min(f.maxBudget, BUDGET.max));
+  const next = Math.max(budgetBefore, Math.min(BUDGET.max, Math.round((budgetBefore + (target - budgetBefore) * f.smoothing) / 1000) * 1000));
   return {
     year,
     gate,
@@ -150,10 +153,15 @@ export function computeFinance(
   };
 }
 
-function nextPopularity(current: number, pct: number, reached: SeasonReach): number {
+/**
+ * 人気の増減＝水準項（(勝率-0.5)×perPct）＋ポストシーズンの実績ボーナス＋前年比の勝率変化項。
+ * 勝率が前年より上がれば上がり幅に応じて人気が増え（最大 +maxChange。入場料・予算が増える）、悪化すれば同様に下がる。
+ */
+export function nextPopularity(current: number, pct: number, reached: SeasonReach, prevPct: number = pct): number {
   const p = OWNER.popularity;
+  const change = clamp((pct - prevPct) * p.changeSlope, -p.maxChange, p.maxChange);
   const bonus = reached === 'champion' ? p.championBonus : reached === 'japanSeries' ? p.jsBonus : reached === 'missedPostseason' ? 0 : p.csBonus;
-  return clamp(Math.round(current + (pct - 0.5) * p.perPct + bonus), p.min, p.max);
+  return clamp(Math.round(current + (pct - 0.5) * p.perPct + bonus + change), p.min, p.max);
 }
 
 export interface OwnerSettlement {
@@ -177,7 +185,8 @@ export function settleOwner(
 ): OwnerSettlement {
   const ev = evaluateSeason(state, season, post, opts);
   const me = state.teams.find((t) => t.id === state.playerTeamId)!;
-  const popularity = nextPopularity(me.popularity, ev.pct, ev.reached);
+  const prevRow = state.lastSeasonRecords.find((r) => r.teamId === state.playerTeamId);
+  const popularity = nextPopularity(me.popularity, ev.pct, ev.reached, prevRow?.pct ?? ev.pct);
   const finance = computeFinance(state.year, popularity, ev.pct, ev.reached, me.budget, me.popularity);
   const teams = state.teams.map((t) => (t.id === me.id ? { ...t, budget: finance.budgetAfter, popularity } : t));
   const playing = ev.statusAfter === 'playing';

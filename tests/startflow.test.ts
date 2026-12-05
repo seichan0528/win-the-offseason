@@ -3,12 +3,12 @@ import { DRAFT_FLOW, FA, FA_RIGHTS, POPULARITY, STARTING } from '../src/data/bal
 import { validateTeam } from '../src/sim/constraints';
 import { resolveFaMarket, faAsk, faOfferInterest, faUtility, listFaMarket, openFaMarket, submitFaOffer } from '../src/sim/fa';
 import { performanceScore, poolAskingDevelopment } from '../src/sim/contracts';
-import { isRookieProtected, releasePlayer, renewPlayer, renewalDemand, unresolvedContracts, rookieProtectionLeft, signFromPool, poolAsking } from '../src/sim/contracts';
+import { isRecentDraftee, isRookieProtected, releasePlayer, renewPlayer, renewalDemand, unresolvedContracts, rookieProtectionLeft, signFromPool, poolAsking } from '../src/sim/contracts';
 import { advanceDraft, finishDraft, pendingAction, runAutoDraft, startDraft, submitBid, submitPick } from '../src/sim/draftFlow';
 import { computeFinance } from '../src/sim/owner';
 import { offseasonReady, playSeason, playYear } from '../src/sim/year';
 import { calcOverall } from '../src/sim/player';
-import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease, finishRelease2 } from '../src/sim/offseasonFlow';
+import { advanceToDraft, finishFaPhase, finishOffseason, finishRelease } from '../src/sim/offseasonFlow';
 import { analyzeSeason } from '../src/sim/analysis';
 import { formerStarsOf } from '../src/sim/team';
 import { autoRenewPlayerTeam } from '../src/sim/contracts';
@@ -16,6 +16,15 @@ import { autoOffseason, newGame } from './helpers';
 import type { GameState } from '../src/sim/types';
 
 const g = newGame('flow');
+/** FA市場に（自球団以外の）宣言者が複数出るシードの開始状態（FA人数は年3〜6人程度なので、シードによっては0人） */
+const gFa: GameState = (() => {
+  for (const seed of ['flow', 'fa-a', 'fa-b', 'fa-c', 'fa-d', 'fa-e', 'fa-f', 'fa-g']) {
+    const st = newGame(seed);
+    const m = openFaMarket(st).fa!;
+    if (m.entries.filter((e) => e.fromTeamId !== st.playerTeamId).length >= 2) return st;
+  }
+  return g;
+})();
 const me = (s: GameState) => s.teams.find((t) => t.id === s.playerTeamId)!;
 
 describe('開始時ドラフト', () => {
@@ -30,14 +39,14 @@ describe('開始時ドラフト', () => {
     expect(d.order[0]).toBe(g.playerTeamId);
   });
   it('操作して終了 → finishDraft で phase が fa に進む。新人は draftYear=1', () => {
-    let d = startDraft(advanceToRelease(g).state);
+    let d = startDraft(advanceToDraft(g).state);
     d = submitBid(d, d.remaining[0] as string).draft;
     let guard = 0;
     while (pendingAction(d).kind === 'pick' && guard++ < 60) d = submitPick(d, null).draft;
     expect(d.phase).toBe('done');
     const s = finishDraft(d);
     expect(g.phase).toBe('summary');
-    expect(s.phase).toBe('release2');
+    expect(s.phase).toBe('release');
     expect(s.year).toBe(1);
     const rookies = me(s).players.filter((p) => p.draftYear === 1);
     expect(rookies.length).toBeGreaterThan(0);
@@ -66,12 +75,15 @@ describe('抜け道の修正：戦力外にした選手の再獲得', () => {
 describe('新人の保護', () => {
   const s0 = runAutoDraft(g).state;
   const rookie = me(s0).players.find((p) => p.draftYear === 1 && p.squad === 'regular')!;
-  it('保護の残りオフ数を返す。プレイヤーの手動の戦力外は保護中でも可能（保護は自動処理のみ）', () => {
+  it('保護の残りオフ数を返す。今年・前年のドラフトで指名した選手は手動でも切れず、それ以降（2年以上前）の新人は保護中でも手動なら切れる', () => {
     expect(rookieProtectionLeft(rookie, 1)).toBe(DRAFT_FLOW.rookieProtectionOffseasons);
     expect([2, 3, 4].map((y) => rookieProtectionLeft(rookie, y))).toEqual([3, 2, 1]);
     expect(isRookieProtected(rookie, 4)).toBe(true);
     expect(isRookieProtected(rookie, 5)).toBe(false);
-    const r = releasePlayer(s0, rookie.id);
+    expect(releasePlayer(s0, rookie.id).reason).toBe('recent_draftee'); // 今年のドラフトで指名
+    const old = { ...rookie, draftYear: rookie.draftYear! - 2 }; // 2年前の新人は保護期間内でも手動なら切れる
+    const st = { ...s0, year: 3, teams: s0.teams.map((t) => (t.id === s0.playerTeamId ? { ...t, players: t.players.map((p) => (p.id === rookie.id ? old : p)) } : t)) };
+    const r = releasePlayer(st, rookie.id);
     expect(r.ok).toBe(true);
     expect(me(r.state).players.some((p) => p.id === rookie.id)).toBe(false);
   });
@@ -91,10 +103,10 @@ describe('新人の保護', () => {
 });
 
 describe('人気・入場料収入', () => {
-  it('勝率.350の球団でも、翌年予算は急減しない（開始予算の95%以上）', () => {
+  it('勝率.350の球団でも、翌年予算は減らない（開始予算以上）', () => {
     const f = computeFinance(1, POPULARITY.player - 4, 0.35, 'missedPostseason', 250000, POPULARITY.player);
     expect(f.gate).toBeGreaterThan(f.broadcast);
-    expect(f.budgetAfter).toBeGreaterThanOrEqual(250000 * 0.95);
+    expect(f.budgetAfter).toBeGreaterThanOrEqual(250000);
   });
 });
 
@@ -128,7 +140,7 @@ describe('ホールド・収入源', () => {
 
 describe('開始時FA', () => {
   it('FA市場には契約満了のFA権取得者が出る（開始時も同じ流れ）。二重に開かない', () => {
-    const o = openFaMarket(g);
+    const o = openFaMarket(gFa);
     expect(o.phase).toBe('fa');
     expect(o.fa).not.toBeNull();
     const rows = listFaMarket(o);
@@ -141,10 +153,10 @@ describe('開始時FA', () => {
     expect(openFaMarket(o)).toBe(o); // 二重に開かない
   });
   it('プレイヤーが提示して獲得でき、締め切ると phase が contracts に進む', () => {
-    const o = openFaMarket(g);
+    const o = openFaMarket(gFa);
     const target = [...listFaMarket(o)].filter((r) => !r.ownPlayer).sort((a, b) => a.ask.salary - b.ask.salary)[0]!; // 予算に収まる最も安い選手
-    const rich: GameState = { ...o, teams: o.teams.map((t) => (t.id === g.playerTeamId ? { ...t, budget: 600000 } : t)) };
-    const offered = submitFaOffer(rich, { teamId: g.playerTeamId, playerId: target.player.id, salary: Math.round(target.ask.salary * 1.5), years: target.ask.years, promise: 'starter' });
+    const rich: GameState = { ...o, teams: o.teams.map((t) => (t.id === gFa.playerTeamId ? { ...t, budget: 600000 } : t)) };
+    const offered = submitFaOffer(rich, { teamId: gFa.playerTeamId, playerId: target.player.id, salary: Math.round(target.ask.salary * 1.5), years: target.ask.years, promise: 'starter' });
     expect(offered.ok).toBe(true);
     const r = finishFaPhase(offered.state);
     expect(r.state.phase).toBe('contracts');
@@ -155,7 +167,7 @@ describe('開始時FA', () => {
     for (const t of r.state.teams) expect(validateTeam(t)).toEqual([]);
   });
   it('再現性', () => {
-    expect(openFaMarket(g)).toEqual(openFaMarket(g));
+    expect(openFaMarket(gFa)).toEqual(openFaMarket(gFa));
   });
 });
 
@@ -195,11 +207,11 @@ describe('FA権取得済みの選手の生成（開始時）', () => {
 });
 
 describe('FA条件提示（年俸・年数・約束）', () => {
-  const o = openFaMarket(g);
+  const o = openFaMarket(gFa);
   const row = listFaMarket(o)[0]!;
   const entry = o.fa!.entries.find((e) => e.player.id === row.player.id)!;
   const strong = { ...o, fa: { ...o.fa!, offers: [] } };
-  const mk = (salary: number, years: number, promise: 'none' | 'starter' = 'none') => ({ teamId: g.playerTeamId, playerId: entry.player.id, salary, years, promise });
+  const mk = (salary: number, years: number, promise: 'none' | 'starter' = 'none') => ({ teamId: gFa.playerTeamId, playerId: entry.player.id, salary, years, promise });
   const u = (offer: ReturnType<typeof mk>) => faUtility(entry, offer, o.fa!.strength);
   it('年俸を上げる・希望年数に近づける・起用を約束すると効用が上がる。年俸は上限で頭打ち', () => {
     const a = entry.ask;
@@ -220,7 +232,7 @@ describe('FA条件提示（年俸・年数・約束）', () => {
     const hi = faOfferInterest(strong, mk(a.salary * 2, a.years, 'starter'));
     expect(rank[hi]).toBeGreaterThanOrEqual(rank[lo]);
     expect(faOfferInterest(strong, { ...mk(a.salary, a.years), playerId: 'zzz' })).toBe('low');
-    const rich: GameState = { ...strong, teams: strong.teams.map((t) => (t.id === g.playerTeamId ? { ...t, budget: 600000 } : t)) };
+    const rich: GameState = { ...strong, teams: strong.teams.map((t) => (t.id === gFa.playerTeamId ? { ...t, budget: 600000 } : t)) };
     expect(submitFaOffer(rich, mk(a.salary, FA.maxYears + 1)).reason).toBe('bad_offer');
     const ok = submitFaOffer(rich, mk(a.salary, 2));
     expect(ok.ok).toBe(true);
@@ -228,7 +240,7 @@ describe('FA条件提示（年俸・年数・約束）', () => {
   });
   it('チームが弱いほど来にくい（同条件で強い球団のほうが効用が高い）', () => {
     const a = entry.ask;
-    const strongTeam = o.teams.find((t) => t.id !== g.playerTeamId)!.id;
+    const strongTeam = o.teams.find((t) => t.id !== gFa.playerTeamId)!.id;
     expect(faUtility(entry, { ...mk(a.salary, a.years), teamId: strongTeam }, o.fa!.strength)).toBeGreaterThan(u(mk(a.salary, a.years)));
   });
 });
@@ -259,18 +271,17 @@ describe('プロ何年目（proYears）', () => {
 describe('新しい1年の流れ（まとめ → 戦力外 → ドラフト → FA＋自由契約 → 契約更改 → 次のシーズン）', () => {
   it('開始時も同じ流れ：phase が summary → release → draft → fa → contracts → ready と進み、1年目の開始前（year=1）で終わる', () => {
     expect(g.phase).toBe('summary');
-    expect(offseasonReady(g).pending).toEqual(['release', 'draft', 'release2', 'fa', 'contracts']);
-    const adv = advanceToRelease(g);
-    expect(adv.state.phase).toBe('release');
+    expect(offseasonReady(g).pending).toEqual(['draft', 'release', 'fa', 'contracts']);
+    const adv = advanceToDraft(g);
+    expect(adv.state.phase).toBe('draft');
     expect(adv.state.year).toBe(1); // 開始時は引退・契約消化・年度の繰り上げをしない
     expect(adv.retired).toEqual([]);
-    const rel = finishRelease(adv.state, {});
-    expect(rel.state.phase).toBe('draft');
-    expect(rel.released.every((e) => e.fromTeamId !== g.playerTeamId)).toBe(true); // 手動ではプレイヤーの戦力外は選んだ分だけ
-    const done = advanceDraft(startDraft(rel.state), { autoPlayer: true });
-    const rel2 = finishDraft(done);
-    expect(rel2.phase).toBe('release2');
-    const fa = finishRelease2(rel2, {}).state;
+    const done = advanceDraft(startDraft(adv.state), { autoPlayer: true });
+    const rel = finishDraft(done);
+    expect(rel.phase).toBe('release');
+    const rel1 = finishRelease(rel, {});
+    expect(rel1.released.every((e) => e.fromTeamId !== g.playerTeamId)).toBe(true); // 手動ではプレイヤーの戦力外は選んだ分だけ
+    const fa = rel1.state;
     expect(fa.phase).toBe('fa');
     const opened = openFaMarket(fa);
     expect(opened.fa).not.toBeNull();
@@ -307,7 +318,7 @@ describe('新しい1年の流れ（まとめ → 戦力外 → ドラフト → 
   });
   it('保留は持ち越せない：保留（低額提示で未合意）のまま finishOffseason は通らない。再提示で合意すれば通る。モチベ低下は残る', () => {
     const y = playSeason(autoOffseason(g));
-    let s = finishFaPhase(openFaMarket(finishDraft(advanceDraft(startDraft(finishRelease(advanceToRelease(y.state).state, {}).state, y.season), { autoPlayer: true })))).state;
+    let s = finishFaPhase(openFaMarket(finishRelease(finishDraft(advanceDraft(startDraft(advanceToDraft(y.state).state, y.season), { autoPlayer: true }))).state)).state;
     const todo = unresolvedContracts(s);
     expect(todo.length).toBeGreaterThan(0);
     const p = todo[0]!;
@@ -323,24 +334,25 @@ describe('新しい1年の流れ（まとめ → 戦力外 → ドラフト → 
       expect(me(s).players.find((x) => x.id === p.id)!.morale).toBeLessThan(p.morale); // 低下したモチベは残る
     }
   });
-  it('年間の手動フロー：playSeason → advanceToRelease（引退・契約消化・year+1）→ 戦力外 → ドラフト（今季成績順）→ FA → 契約更改 → 次のシーズン', () => {
+  it('年間の手動フロー：playSeason → advanceToDraft（引退・契約消化・year+1）→ ドラフト（今季成績順）→ 戦力外 → FA → 契約更改 → 次のシーズン', () => {
     const s0 = autoOffseason(g);
     const y = playSeason(s0);
     expect(y.state.phase).toBe('summary');
     expect(y.state.year).toBe(1);
-    const adv = advanceToRelease(y.state);
+    const adv = advanceToDraft(y.state);
     expect(adv.state.year).toBe(2);
-    expect(adv.state.phase).toBe('release');
+    expect(adv.state.phase).toBe('draft');
     expect(adv.expiredContracts.length).toBeGreaterThan(0);
-    const victim = me(adv.state).players.find((p) => p.squad === 'regular' && p.contract.yearsLeft > 1)!; // 契約が残っていても戦力外にできる
-    const rel0 = releasePlayer(adv.state, victim.id);
+    const d = startDraft(adv.state, y.season);
+    expect(d.prevPct[s0.playerTeamId]).toBe(y.season.final.find((r) => r.teamId === s0.playerTeamId)!.pct);
+    const relPhase = finishDraft(advanceDraft(d, { autoPlayer: true }));
+    expect(relPhase.phase).toBe('release');
+    const victim = me(relPhase).players.find((p) => p.squad === 'regular' && p.contract.yearsLeft > 1 && !isRecentDraftee(p, relPhase.year))!; // 契約が残っていても戦力外にできる
+    const rel0 = releasePlayer(relPhase, victim.id);
     expect(rel0.ok).toBe(true);
     const rel = finishRelease(rel0.state, {});
     expect(rel.state.freeAgentPool.some((e) => e.player.id === victim.id)).toBe(true);
-    const d = startDraft(rel.state, y.season);
-    expect(d.prevPct[s0.playerTeamId]).toBe(y.season.final.find((r) => r.teamId === s0.playerTeamId)!.pct);
-    const fa = finishDraft(advanceDraft(d, { autoPlayer: true }));
-    const opened = openFaMarket(fa);
+    const opened = openFaMarket(rel.state);
     // 自由契約プールからの獲得もこの段階：元球団（自球団）は支配下では不可
     expect(signFromPool(opened, opened.playerTeamId, victim.id, poolAsking(victim)).reason).toBe('former_team');
     const end = finishFaPhase(opened);
@@ -362,7 +374,7 @@ describe('新しい1年の流れ（まとめ → 戦力外 → ドラフト → 
   });
   it('戦力外の段階で AI も戦力外を決める（契約満了で基準未満の選手が自由契約プールへ）。新人保護中の選手は切らない', () => {
     const y = playSeason(autoOffseason(g));
-    const adv = advanceToRelease(y.state).state;
+    const adv = finishDraft(advanceDraft(startDraft(advanceToDraft(y.state).state, y.season), { autoPlayer: true }));
     const rel = finishRelease(adv, {});
     expect(rel.released.length).toBeGreaterThan(0);
     for (const e of rel.released) {
@@ -395,9 +407,7 @@ describe('シーズンのまとめ：負けた原因の分析', () => {
       expect(d.text.length).toBeGreaterThan(0);
     }
     expect(a.departments.find((d) => d.key === 'strength')!.rank).toBe(6);
-    expect(a.causes.length).toBeGreaterThan(0);
-    expect(a.causes.some((c) => c.includes('リーグ最下位'))).toBe(true);
-    expect(a.formerStars.length).toBeGreaterThan(0);
+    expect(a.story).not.toBeNull();
   });
   it('シーズン後は season を渡せる。再現性があり、他球団も分析できる', () => {
     const y = playSeason(autoOffseason(g));
@@ -444,8 +454,8 @@ describe('元主力の流出（演出データ）', () => {
 describe('autoRenewPlayerTeam（プレイヤー球団の契約満了者だけをAIと同じ判断で処理）', () => {
   it('契約満了者がいなくなり、プールへの追加・rng更新まで完結。AI球団は変わらない', () => {
     const y = playSeason(autoOffseason(g));
-    const rel = finishRelease(advanceToRelease(y.state).state, {});
-    const before = finishFaPhase(openFaMarket(finishDraft(advanceDraft(startDraft(rel.state, y.season), { autoPlayer: true })))).state;
+    const drafted = finishDraft(advanceDraft(startDraft(advanceToDraft(y.state).state, y.season), { autoPlayer: true }));
+    const before = finishFaPhase(openFaMarket(finishRelease(drafted, {}).state)).state;
     expect(unresolvedContracts(before).length).toBeGreaterThan(0);
     const r = autoRenewPlayerTeam(before);
     expect(unresolvedContracts(r.state)).toEqual([]);
@@ -473,13 +483,15 @@ describe('球団の背景ストーリー（preHistory）', () => {
       for (const f of formerStarsOf(s, s.playerTeamId)) expect(f.departedYear).toBe(-1);
     }
   });
-  it('開始時のまとめの分析に「優勝 → 主力流出 → 最下位」の流れと、元主力の活躍が入る。シーズン後は story なし', () => {
+  it('開始時のまとめの分析に「優勝 → 主力流出（元主力の名前）→ 最下位」の流れが入る。シーズン後は story なし', () => {
     const a = analyzeSeason(g);
     expect(a.story).toContain('日本一');
     expect(a.story).toContain('主力が流出');
-    expect(a.causes[0]).toBe(a.story);
     expect(a.history).toEqual(g.preHistory);
-    expect(a.formerStars.length).toBeGreaterThan(0);
+    // 流出した元主力の名前が文に入る
+    const names = formerStarsOf(g, g.playerTeamId).map((f) => f.player.name.family + f.player.name.given);
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.some((n) => a.story!.includes(n))).toBe(true);
     const y = playSeason(autoOffseason(g));
     expect(analyzeSeason(y.state, { season: y.season }).story).toBeNull();
   });
@@ -491,7 +503,7 @@ describe('ドラフト階層とAIの評価', () => {
     let drafted = 0;
     for (const seed of ['d1', 'd2', 'd3', 'd4']) {
       const st = newGame(seed);
-      const r = runAutoDraft(advanceToRelease(st).state);
+      const r = runAutoDraft(advanceToDraft(st).state);
       for (const c of r.draft.candidates.filter((x) => x.draftTier === 'SS' || x.draftTier === 'S')) {
         top++;
         const pk = r.draft.picks.find((p) => p.playerId === c.id);

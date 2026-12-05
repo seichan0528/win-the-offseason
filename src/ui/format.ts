@@ -78,3 +78,7 @@ export function statLines(v: PlayerSeasonStats): StatLine[] {
 export const ORIGIN_LABEL: Record<string, string> = {
   highschool: '高校', university: '大学', corporate: '社会人', independent: '独立', pro: 'プロ',
 };
+
+/** プロ21年目以上（proYears > 20）の選手のカードに付ける虹色枠のクラス。選手が出るカードすべてに付ける */
+export const VETERAN_YEARS = 20;
+export const vetClass = (p: { proYears: number }): string => (p.proYears > VETERAN_YEARS ? ' veteran' : '');

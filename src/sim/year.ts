@@ -4,7 +4,7 @@ import type { OffseasonResult } from './offseason';
 import type { GrowthOptions } from './growth';
 import { openFaMarket, type FaResolveResult } from './fa';
 import { runAutoDraft, type DraftState } from './draftFlow';
-import { advanceToRelease, finishFaPhase, finishOffseason, finishRelease, finishRelease2 } from './offseasonFlow';
+import { advanceToDraft, finishFaPhase, finishOffseason, finishRelease } from './offseasonFlow';
 import { cloneRng } from './rng';
 import { applyServiceDays, simulateSeason } from './season';
 import { settleOwner } from './owner';
@@ -23,7 +23,7 @@ export interface SeasonPlayResult {
 /**
  * シーズン + ポストシーズンを進める（年度は進めない）。
  * 順序：ペナントレース → 個人成績 → CS・日本シリーズ → 一軍登録日数の加算 → オーナー評価と精算（人気・予算・解任判定）。
- * この時点では引退・契約消化・成長は行わない（advanceToRelease / finishOffseason。offseasonFlow.ts の流れ）。
+ * この時点では引退・契約消化・成長は行わない（advanceToDraft / finishOffseason。offseasonFlow.ts の流れ）。
  */
 export function playSeason(state: GameState): SeasonPlayResult {
   const rng = cloneRng(state.rng);
@@ -47,11 +47,11 @@ export interface YearResult extends SeasonPlayResult {
 
 /**
  * 1年分の全自動（おまかせ）。新しい順序：
- *   シーズン → ポストシーズン → オーナー評価（playSeason）→ 引退・契約消化（advanceToRelease）→ 戦力外（finishRelease）
- *   → ドラフト（runAutoDraft。ウェーバー順は今季成績）→ 第二次戦力外（finishRelease2）→ FA宣言・入札・確定（openFaMarket / finishFaPhase：AIのプール獲得・契約更改を含む）
+ *   シーズン → ポストシーズン → オーナー評価（playSeason）→ 引退・契約消化（advanceToDraft）
+ *   → ドラフト（runAutoDraft。ウェーバー順は今季成績）→ 戦力外（finishRelease）→ FA宣言・入札・確定（openFaMarket / finishFaPhase：AIのプール獲得・契約更改を含む）
  *   → 成長・加齢（finishOffseason）。戻り値の state は次のシーズンの開始時点（phase='ready'）。
  * autoPlayerTeam でないときは playSeason の結果（phase='summary'）で止まる。以降は UI が各段階の関数で進める
- * （advanceToRelease → releasePlayer → finishRelease → startDraft… → finishDraft → releasePlayer → finishRelease2 → openFaMarket → submitFaOffer/signFromPool → finishFaPhase → renewPlayer… → finishOffseason）。
+ * （advanceToDraft → startDraft… → finishDraft → releasePlayer / releaseToDevelopment → finishRelease → openFaMarket → submitFaOffer/signFromPool → finishFaPhase → renewPlayer… → finishOffseason）。
  * ゲーム終了（cleared / timeUp）ならオフ処理には進まない（ignoreGameOver は分析・テスト用）。
  */
 export function playYear(state: GameState, opts: GrowthOptions & { autoPlayerTeam?: boolean; ignoreGameOver?: boolean } = {}): YearResult {
@@ -59,11 +59,10 @@ export function playYear(state: GameState, opts: GrowthOptions & { autoPlayerTea
   if (played.state.owner.status !== 'playing' && !opts.ignoreGameOver) return { ...played };
   if (!opts.autoPlayerTeam) return { ...played };
   const auto = { autoPlayerTeam: true };
-  const adv = advanceToRelease(played.state);
-  const rel = finishRelease(adv.state, auto);
-  const drafted = runAutoDraft(rel.state, played.season);
-  const rel2 = finishRelease2(drafted.state, auto);
-  const opened = openFaMarket(rel2.state, auto);
+  const adv = advanceToDraft(played.state);
+  const drafted = runAutoDraft(adv.state, played.season);
+  const rel = finishRelease(drafted.state, auto);
+  const opened = openFaMarket(rel.state, auto);
   const fa = finishFaPhase(opened, auto);
   const fin = finishOffseason(fa.state, { ...opts, autoPlayerTeam: true });
   return {
@@ -73,7 +72,7 @@ export function playYear(state: GameState, opts: GrowthOptions & { autoPlayerTea
     contracts: {
       state: fin.state,
       renewed: fa.renewed,
-      released: [...rel.released, ...rel2.released, ...fa.released],
+      released: [...rel.released, ...fa.released],
       signings: fa.poolSignings,
       poolRetired: fin.poolRetired,
     },

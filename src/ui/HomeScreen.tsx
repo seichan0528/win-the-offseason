@@ -2,12 +2,11 @@ import { useMemo, useState } from 'react';
 import { calcOverall, playerRank } from '../sim/player';
 import { summarizeRoster, teamBudget } from '../sim/constraints';
 import { getLastSeasonStats } from '../sim/season';
-import { formerStarsOf } from '../sim/team';
 import { offseasonReady } from '../sim/year';
 import { ROSTER_LIMIT } from '../data/balance';
 import { LEAGUE_NAMES } from '../data/names';
 import type { GameState, Player } from '../sim/types';
-import { formatMoney, playerLabel, roleLabel, statLines } from './format';
+import { formatMoney, playerLabel, roleLabel, statLines, vetClass } from './format';
 import { RankBadge } from './RankBadge';
 
 type SortKey = 'overall' | 'age' | 'proYears' | 'salary' | 'years' | 'avg' | 'hr' | 'rbi' | 'era' | 'wins' | 'saves';
@@ -65,8 +64,7 @@ export function HomeScreen({ game, onPlay, onStep, onQuit }: { game: GameState; 
 
   const goal = game.owner.goal;
   const ready = offseasonReady(game);
-  const former = useMemo(() => formerStarsOf(game, game.playerTeamId).slice(0, 4), [game]);
-  const STEP_BUTTON = { summary: "シーズンのまとめへ", release: "戦力外の選択へ", draft: "ドラフト会議へ", release2: "第二次戦力外の選択へ", fa: "FA・自由契約へ", contracts: "契約更改へ" } as const;
+  const STEP_BUTTON = { summary: "シーズンのまとめへ", draft: "ドラフト会議へ", release: "戦力外の選択へ", fa: "FA・自由契約へ", contracts: "契約更改へ" } as const;
   const blocked = game.phase === 'ready' && !ready.ok;
 
   return (
@@ -98,19 +96,6 @@ export function HomeScreen({ game, onPlay, onStep, onQuit }: { game: GameState; 
         </div>
       </div>
 
-      {former.length > 0 && (
-        <div className="card">
-          <strong>流出した元主力</strong>
-          <div className="muted small">主力が流出して最下位に沈んだ球団です。取り戻すのもGMの腕です。</div>
-          {former.map((f) => (
-            <div key={f.player.id} className="small">
-              <span className="tag">元{team.nickname}</span>{playerLabel(f.player)}（{f.player.age}歳・{roleLabel(f.player)}）→ {game.teams.find((t) => t.id === f.currentTeamId)?.name}
-              <div className="muted">{statLines(getLastSeasonStats(game, f.player.id))[0]?.text}</div>
-            </div>
-          ))}
-        </div>
-      )}
-
       <p className="notice">
         {game.phase === 'ready' ? "今年の目標を確認して、シーズンを開始しましょう。" : "オフの手順：まとめ → 戦力外 → ドラフト → FA・自由契約 → 契約更改。主ボタンで現在の段階に進みます。"}
       </p>
@@ -129,7 +114,7 @@ export function HomeScreen({ game, onPlay, onStep, onQuit }: { game: GameState; 
 
       <ul className="list">
         {rows.map((p) => (
-          <li key={p.id} className="card player">
+          <li key={p.id} className={`card player${vetClass(p)}`}>
             <RankBadge rank={playerRank(p)} />
             <div className="grow">
               <strong>{playerLabel(p)}</strong>
