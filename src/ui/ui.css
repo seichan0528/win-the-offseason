@@ -118,5 +118,11 @@ input[type=text], .field input:not([type=radio]), select {
 .sq-name { font-size: .78rem; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
 .sq-meta { font-size: .68rem; }
 .card.cand-sq .scout { font-size: .66rem; }
-.card.cand-sq:not(.selected) .scout > span { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.card.cand-sq .scout { line-height: 1.25; }
+.card.cand-sq:not(.selected) .scout { max-height: 5em; overflow: hidden; }
 .card.cand-sq .rank-small { width: 24px; height: 24px; font-size: .75rem; }
+.team-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.card.team-sq { aspect-ratio: 1 / 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  gap: 4px; padding: 4px; min-height: 0; cursor: pointer; font-size: .8rem; overflow: hidden; }
+.card.team-sq .team-city { font-size: .75rem; color: var(--muted); }
+.card.team-sq .team-nick { font-size: .95rem; font-weight: 800; overflow-wrap: anywhere; }

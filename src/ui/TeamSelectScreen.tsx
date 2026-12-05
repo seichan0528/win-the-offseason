@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { LEAGUE_NAMES } from '../data/names';
 import { generateLeague, previewTeams } from '../sim/team';
 import type { LeagueId } from '../sim/types';
@@ -9,41 +9,32 @@ interface Props {
   onSelect: (teamId: string) => void;
 }
 
+/** 球団選択。マスをタップするとそのままゲーム開始（確認なし） */
 export function TeamSelectScreen({ seed, onBack, onSelect }: Props) {
   const previews = useMemo(() => previewTeams(generateLeague(seed)), [seed]);
-  const [selected, setSelected] = useState<string | null>(null);
   const leagues: LeagueId[] = ['east', 'west'];
 
   return (
-    <section className="screen">
+    <section className="screen tall">
       <h2>球団を選ぶ</h2>
-      <p className="notice">どの球団を選んでも、最下位からのスタートです。他の球団は強豪ぞろいです。</p>
+      <p className="notice">球団をタップするとゲームが始まります。どの球団でも最下位からのスタートで、他の球団は強豪ぞろいです。</p>
 
       {leagues.map((lg) => (
         <div key={lg}>
           <h3 className="league">{LEAGUE_NAMES[lg]}</h3>
-          <ul className="list">
+          <div className="team-grid">
             {previews.filter((t) => t.league === lg).map((t) => (
-              <li key={t.id}>
-                <button
-                  type="button"
-                  className={`card team${t.id === selected ? ' selected' : ''}`}
-                  aria-pressed={t.id === selected}
-                  onClick={() => setSelected(t.id)}
-                >
-                  <strong>{t.name}</strong>
-                </button>
-              </li>
+              <button key={t.id} type="button" className="card team-sq" aria-label={t.name} onClick={() => onSelect(t.id)}>
+                <span className="team-city">{t.city}</span>
+                <span className="team-nick">{t.nickname}</span>
+              </button>
             ))}
-          </ul>
+          </div>
         </div>
       ))}
 
       <div className="sticky-bar">
-        <button type="button" className="btn" onClick={onBack}>戻る</button>
-        <button type="button" className="btn primary" disabled={!selected} onClick={() => selected && onSelect(selected)}>
-          この球団で決定
-        </button>
+        <button type="button" className="btn" onClick={onBack}>戻る（タイトルへ）</button>
       </div>
     </section>
   );

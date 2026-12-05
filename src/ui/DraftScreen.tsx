@@ -16,7 +16,8 @@ function ScoutLine({ p }: { p: Player }) {
   const r = scoutingReport(p);
   return (
     <span className="small block scout">
-      <span className="block">{r.headline}{r.traits.length > 0 ? ` ／ ${r.traits.join(' ／ ')}` : ''}</span>
+      <span className="block">{r.headline}</span>
+      {r.traits.map((t, i) => <span key={i} className="block">{t}</span>)}
       <span className="muted block">{r.quote}</span>
     </span>
   );
