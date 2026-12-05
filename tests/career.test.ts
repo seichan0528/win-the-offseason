@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ABSENCE, CAREER } from '../src/data/balance';
 import { INJURY_PARTS } from '../src/data/injuries';
+import { moveManyToPool } from '../src/sim/contracts';
 import { absenceReason, applySeasonCareerHighs, careerHigh, seasonScore } from '../src/sim/career';
 import { calcOverall } from '../src/sim/player';
 import { playSeason } from '../src/sim/year';
@@ -59,13 +60,48 @@ describe('前年に出場がなかった理由（absenceReason）', () => {
 });
 
 describe('自由契約プールの選手の出場なし', () => {
-  it('開始時の自由契約プールの即戦力には前年成績がある（出場あり）', () => {
+  it('開始時の自由契約プールの即戦力（ランクB以上）は、前年の出場が「なし」か「極端に少ない」で、故障の理由が必ず付く', () => {
     expect(g.freeAgentPool.length).toBeGreaterThan(0);
+    let none = 0;
+    let few = 0;
     for (const e of g.freeAgentPool) {
       const s = g.lastSeasonStats;
-      expect(e.player.id in s.batting || e.player.id in s.pitching).toBe(true);
-      expect(absenceReason(g, e.player.id)).toBeNull();
+      const p = e.player;
+      expect(calcOverall(p)).toBeGreaterThanOrEqual(ABSENCE.poolLimitedOverall);
+      const r = absenceReason(g, p.id)!;
+      expect(r.kind).toBe('injury');
+      expect(r.part).toBeDefined();
+      expect(r.label.startsWith(r.part!)).toBe(true);
+      expect(p.id in s.farmBatting || p.id in s.farmPitching).toBe(false); // 二軍も出場なし
+      const line = s.batting[p.id] ?? s.pitching[p.id];
+      if (!line) none++;
+      else {
+        few++;
+        expect(r.limited).toBe(true);
+        if ('ab' in line) expect(line.games).toBeLessThan(10);
+        else expect((line as { ip: number }).ip).toBeLessThan(10);
+      }
     }
+    expect(none + few).toBe(g.freeAgentPool.length);
+  });
+  it('戦力外になってプールに入るランクB以上の選手も、同じ扱い（出場なし or 極端に少ない＋理由）。ランクC以下は変わらない', () => {
+    const star = all(g).find((p) => p.squad === 'regular' && calcOverall(p) >= 65 && g.lastSeasonStats.batting[p.id] !== undefined && p.kind === 'batter')!;
+    const lowP = all(g).find((p) => p.squad === 'regular' && calcOverall(p) < 60 && g.lastSeasonStats.batting[p.id] !== undefined)!;
+    const owner = g.teams.find((t) => t.players.some((x) => x.id === star.id))!;
+    const r = moveManyToPool(g, owner.id, [star], g.year);
+    const rr = absenceReason(r.state, star.id)!;
+    expect(rr.kind).toBe('injury');
+    const line = r.state.lastSeasonStats.batting[star.id];
+    if (line) expect(line.games).toBeLessThan(10);
+    expect(star.id in r.state.lastSeasonStats.farmBatting).toBe(false);
+    // 他の選手の成績は変わらない。ランクC以下は変えない
+    const owner2 = g.teams.find((t) => t.players.some((x) => x.id === lowP.id))!;
+    const r2 = moveManyToPool(g, owner2.id, [lowP], g.year);
+    expect(r2.state.lastSeasonStats.batting[lowP.id]).toEqual(g.lastSeasonStats.batting[lowP.id]);
+    expect(absenceReason(r2.state, lowP.id)).toBeNull();
+    expect(r.state.lastSeasonStats.batting[lowP.id]).toEqual(g.lastSeasonStats.batting[lowP.id]);
+    // 決定的
+    expect(moveManyToPool(g, owner.id, [star], g.year).state.lastSeasonStats).toEqual(r.state.lastSeasonStats);
   });
   it('ランクS・Aの選手で、プールにいて出場なしなら、必ず「けが」（部位つき・決定的）。Bより下は理由なしにはならない（その他）', () => {
     const star = all(g).find((p) => calcOverall(p) >= 75)!;

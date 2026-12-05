@@ -36,13 +36,41 @@ describe('simulateSeason', () => {
     expect(r.monthly).toHaveLength(6);
     for (const row of r.final) {
       expect(row.games).toBe(SEASON.games);
-      expect(row.wins + row.losses).toBe(143);
+      expect(row.wins + row.losses + row.ties).toBe(143); // 引き分けを含めて143試合
+      expect(row.pct).toBeCloseTo(row.wins / (row.wins + row.losses), 10); // 勝率は 勝÷(勝+敗)
     }
+    expect(r.final.reduce((s, x) => s + x.ties, 0) % 2).toBe(0); // 引き分けは両チームに付く
     expect(r.final.reduce((s, x) => s + x.wins, 0)).toBe(r.final.reduce((s, x) => s + x.losses, 0));
     expect(r.monthly[0]!.every((x) => x.games < 143 && x.games > 10)).toBe(true);
     for (const lg of ['east', 'west'] as const) {
       expect(r.final.filter((x) => x.league === lg).map((x) => x.rank).sort()).toEqual([1, 2, 3, 4, 5, 6]);
     }
+  });
+  it('引き分け：1球団あたり年平均2〜3試合程度（0〜数試合）。ゲーム差は（勝差＋負差）÷2で .5 も出る。順位は勝率順', () => {
+    let total = 0;
+    let n = 0;
+    let maxTies = 0;
+    let half = false;
+    for (let i = 0; i < 30; i++) {
+      const res = simulateSeason(league.teams, 1, createRng(`ties${i}`));
+      for (const row of res.final) {
+        total += row.ties;
+        n++;
+        maxTies = Math.max(maxTies, row.ties);
+        if (row.gamesBehind % 1 !== 0) half = true;
+        const top = res.final.filter((x) => x.league === row.league).sort((a, b) => a.rank - b.rank)[0]!;
+        expect(row.gamesBehind).toBe((top.wins - row.wins + (row.losses - top.losses)) / 2);
+      }
+      for (const lg of ['east', 'west'] as const) {
+        const rows = res.final.filter((x) => x.league === lg).sort((a, b) => a.rank - b.rank);
+        for (let k = 1; k < rows.length; k++) expect(rows[k - 1]!.pct).toBeGreaterThanOrEqual(rows[k]!.pct);
+      }
+    }
+    expect(total / n).toBeGreaterThan(1.8);
+    expect(total / n).toBeLessThan(3.4);
+    expect(maxTies).toBeLessThanOrEqual(10);
+    expect(half).toBe(true);
+    expect(SEASON.tieRate).toBeGreaterThan(0);
   });
   it('戦力が高いほど勝率が高い傾向（相関が正）', () => {
     const xs = r.final.map((x) => r.strength[x.teamId]!);

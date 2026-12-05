@@ -1,5 +1,6 @@
 import { APPRAISAL, AUTO_MANAGER, CONTRACTS, DEVELOPMENT, DRAFT_FLOW, PLAYER_DEFAULTS, RENEWAL, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY } from '../data/balance';
 import { appraise, type ClubAppraisal } from './appraisal';
+import { limitStatsForPool } from './career';
 import { summarizeRoster, teamBudget, validateSummaryChange, validateTransaction, type RosterSummary, type Violation } from './constraints';
 import { calcOverall, calcPotentialOverall, marketSalary } from './player';
 import { cloneRng, createRng, nextFloat, nextInt, shuffle, type RngState } from './rng';
@@ -573,6 +574,8 @@ export function moveManyToPool(
       ...state,
       teams: state.teams.map((t) => (t.id === teamId ? { ...t, deadMoney: [...(t.deadMoney ?? []), ...dead], players: t.players.filter((p) => !gone.has(p.id)) } : t)),
       freeAgentPool: [...state.freeAgentPool, ...entries],
+      // プールに入るランクB以上の選手は、前年の出場なし or 極端に少ない（理由つき）にする（entries の評価値は変更前の成績で算出済み）
+      lastSeasonStats: limitStatsForPool(state.lastSeasonStats, players, state.year),
     },
   };
 }

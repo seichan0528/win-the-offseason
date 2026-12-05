@@ -145,16 +145,19 @@ function buildSchedule(teams: readonly Team[]): ScheduledGame[] {
   return games;
 }
 
-function standings(teams: readonly Team[], wins: readonly number[], losses: readonly number[]): StandingRow[] {
+function standings(teams: readonly Team[], wins: readonly number[], losses: readonly number[], ties: readonly number[]): StandingRow[] {
   const rows: StandingRow[] = teams.map((t, i) => {
-    const g = (wins[i] as number) + (losses[i] as number);
+    const decided = (wins[i] as number) + (losses[i] as number);
+    const g = decided + (ties[i] as number);
     return {
       teamId: t.id,
       league: t.league,
       wins: wins[i] as number,
       losses: losses[i] as number,
+      ties: ties[i] as number,
       games: g,
-      pct: g === 0 ? 0 : (wins[i] as number) / g,
+      // 勝率は 勝 ÷（勝＋敗）。引き分けは勝率に含めない（NPB と同じ）
+      pct: decided === 0 ? 0 : (wins[i] as number) / decided,
       rank: 0,
       gamesBehind: 0,
     };
@@ -198,13 +201,13 @@ export function batterLine(rng: RngState, b: Batter, starter: boolean): BattingL
   return { games, ab, hits, hr, rbi, sb, avg: ab === 0 ? 0 : hits / ab };
 }
 
-function scaleBatting(l: BattingLine, r: number): BattingLine {
+export function scaleBatting(l: BattingLine, r: number): BattingLine {
   const ab = round(l.ab * r);
   const hits = round(l.hits * r);
   return { games: round(l.games * r), ab, hits, hr: round(l.hr * r), rbi: round(l.rbi * r), sb: round(l.sb * r), avg: ab === 0 ? 0 : hits / ab };
 }
 
-function scalePitching(l: PitchingLine, r: number): PitchingLine {
+export function scalePitching(l: PitchingLine, r: number): PitchingLine {
   return {
     games: round(l.games * r),
     gamesStarted: round(l.gamesStarted * r),
@@ -300,12 +303,19 @@ export function simulateSeason(teams: readonly Team[], year: number, rng: RngSta
   games.sort((a, b) => a.month - b.month);
   const wins = teams.map(() => 0);
   const losses = teams.map(() => 0);
+  const ties = teams.map(() => 0);
   const monthly: StandingRow[][] = [];
   let cur = 0;
   for (const g of games) {
     while (cur < g.month) {
-      monthly.push(standings(teams, wins, losses));
+      monthly.push(standings(teams, wins, losses, ties));
       cur++;
+    }
+    // 引き分け（ペナントレースのみ。CS・日本シリーズは従来どおりなし）
+    if (nextFloat(rng) < SEASON.tieRate) {
+      ties[g.home]!++;
+      ties[g.away]!++;
+      continue;
     }
     const p = winProbability(strengths[g.home] as number, strengths[g.away] as number, SEASON.homeAdvantage);
     if (nextFloat(rng) < p) {
@@ -316,7 +326,7 @@ export function simulateSeason(teams: readonly Team[], year: number, rng: RngSta
       losses[g.home]!++;
     }
   }
-  while (monthly.length < SEASON.months) monthly.push(standings(teams, wins, losses));
+  while (monthly.length < SEASON.months) monthly.push(standings(teams, wins, losses, ties));
   const final = monthly[monthly.length - 1] as StandingRow[];
 
   const { batting, pitching, farmBatting, farmPitching, absences } = generateTeamStats(teams, final.map((r) => r.pct), wins, rng);

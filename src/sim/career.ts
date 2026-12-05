@@ -7,9 +7,9 @@
 import { ABSENCE, CAREER } from '../data/balance';
 import { INJURY_PARTS } from '../data/injuries';
 import { calcOverall } from './player';
-import { createRng, nextInt, type RngState } from './rng';
-import { batterLine, pitcherLine } from './season';
-import type { Absence, BattingLine, CareerHigh, GameState, PitchingLine, Player, Team } from './types';
+import { createRng, nextFloat, nextInt, type RngState } from './rng';
+import { batterLine, pitcherLine, scaleBatting, scalePitching } from './season';
+import type { Absence, BattingLine, CareerHigh, GameState, PitchingLine, Player, SeasonStats, Team } from './types';
 
 /** ベストシーズンの評価値（打者：打率・本塁打・打点・盗塁、投手：勝利・防御率・セーブ・ホールド） */
 export function seasonScore(kind: 'batter' | 'pitcher', line: BattingLine | PitchingLine): number {
@@ -82,11 +82,11 @@ export type AbsenceKind = Absence['kind'] | 'rookie' | 'other';
  * 前年に一軍・二軍とも成績がない理由（成績がある選手は null）。UI 用。
  *   rookie：新人（今回のドラフト・入団前）／ injury：故障（部位つき。label 例「右肘のけが」）／ development_noplay：育成で出場機会なし／ other：理由の記録なし
  */
-export function absenceReason(state: GameState, playerId: string): { kind: AbsenceKind; label: string; part?: string } | null {
+export function absenceReason(state: GameState, playerId: string): { kind: AbsenceKind; label: string; part?: string; limited?: boolean } | null {
   const s = state.lastSeasonStats;
-  if (playerId in s.batting || playerId in s.pitching || playerId in (s.farmBatting ?? {}) || playerId in (s.farmPitching ?? {})) return null;
   const rec = s.absences?.[playerId];
-  if (rec) return rec;
+  if (rec) return rec; // 出場なし、または出場が極端に少ない（limited）選手の理由
+  if (playerId in s.batting || playerId in s.pitching || playerId in (s.farmBatting ?? {}) || playerId in (s.farmPitching ?? {})) return null;
   // 自由契約プールの選手（ランクS・Aの選手は、二軍も含めて出場なしなら必ず「けが」。部位は選手ごとに決定的）
   const pooled = state.freeAgentPool.find((e) => e.player.id === playerId);
   if (pooled && calcOverall(pooled.player) >= ABSENCE.poolStarOverall) {
@@ -100,4 +100,39 @@ export function absenceReason(state: GameState, playerId: string): { kind: Absen
     return { kind: 'other', label: '出場なし' };
   }
   return null;
+}
+
+const LIMITED_LABELS = ['のけがで長期離脱', 'の故障で離脱', 'を痛めて離脱'] as const;
+
+/**
+ * 自由契約プールに入る（入っている）総合力ランクB以上の選手の前年成績を、「出場なし」か「極端に少ない」（一軍10試合未満・投手10投球回未満程度）にして、
+ * 理由（故障の部位つき）を absences に記録する。いい選手が普通に出場していて自由契約、は不自然なため。選手ごとに決定的。
+ * 入力は変更しない。対象外（総合力が ABSENCE.poolLimitedOverall 未満）の選手は何もしない。
+ */
+export function limitStatsForPool(stats: SeasonStats, players: readonly Player[], year: number): SeasonStats {
+  const targets = players.filter((p) => calcOverall(p) >= ABSENCE.poolLimitedOverall);
+  if (targets.length === 0) return stats;
+  const batting = { ...stats.batting };
+  const pitching = { ...stats.pitching };
+  const farmBatting = { ...stats.farmBatting };
+  const farmPitching = { ...stats.farmPitching };
+  const absences = { ...(stats.absences ?? {}) };
+  for (const p of targets) {
+    const rng = createRng(`pool|${p.id}|${year}`);
+    const part = INJURY_PARTS[nextInt(rng, 0, INJURY_PARTS.length - 1)] as string;
+    const label = `${part}${LIMITED_LABELS[nextInt(rng, 0, LIMITED_LABELS.length - 1)] as string}`;
+    const few = nextFloat(rng) < ABSENCE.poolFewRate;
+    const firstBat = batting[p.id];
+    const firstPit = pitching[p.id];
+    delete batting[p.id];
+    delete pitching[p.id];
+    delete farmBatting[p.id];
+    delete farmPitching[p.id];
+    if (few) {
+      if (p.kind === 'batter') batting[p.id] = scaleBatting(firstBat ?? batterLine(rng, p, true), ABSENCE.poolFewRatio);
+      else pitching[p.id] = scalePitching(firstPit ?? pitcherLine(rng, p, p.pitcherRole === 'closer' ? 'closer' : p.pitcherRole === 'starter' ? 'starter' : 'reliever', 0.5, 71), ABSENCE.poolFewRatio);
+    }
+    absences[p.id] = { kind: 'injury', part, label, ...(few ? { limited: true } : {}) };
+  }
+  return { ...stats, batting, pitching, farmBatting, farmPitching, absences };
 }

@@ -226,12 +226,15 @@ export interface StandingRow {
   league: LeagueId;
   wins: number;
   losses: number;
+  /** 引き分け（NPB 程度：1球団あたり年0〜5試合ほど）。表示は「勝-敗-分」 */
+  ties: number;
+  /** 消化試合数（勝＋敗＋分。シーズン終了時は143） */
   games: number;
-  /** wins / games */
+  /** 勝率＝勝 ÷（勝＋敗）。引き分けは含めない */
   pct: number;
   /** リーグ内順位（1始まり） */
   rank: number;
-  /** 首位との差（勝ち数差と負け数差の平均） */
+  /** 首位との差＝（勝ち数差＋負け数差）÷2（引き分けは数えないので .5 刻み） */
   gamesBehind: number;
 }
 
@@ -318,6 +321,8 @@ export interface Absence {
   label: string;
   /** 故障の部位（injury のとき） */
   part?: string;
+  /** true：出場が極端に少ない（自由契約プールのランクA・B・Sの選手：一軍10試合未満など）。false／省略：出場なし */
+  limited?: boolean;
 }
 
 export interface SeasonStats {
@@ -369,6 +374,8 @@ export interface OwnerEvaluation {
   rank: number;
   wins: number;
   losses: number;
+  /** 引き分け（勝敗の表示用。借金＝敗−勝には含めない） */
+  ties: number;
   pct: number;
   /** 借金（負け越し数。貯金なら負の値） */
   debt: number;

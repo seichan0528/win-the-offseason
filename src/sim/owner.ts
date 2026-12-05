@@ -100,6 +100,7 @@ export function evaluateSeason(
     achieved,
     rank: row.rank,
     wins: row.wins,
+    ties: row.ties ?? 0,
     losses: row.losses,
     pct: row.pct,
     debt,

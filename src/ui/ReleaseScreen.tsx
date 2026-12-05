@@ -27,14 +27,13 @@ interface Props {
   onFinish: (g: GameState, auto: boolean) => void;
 }
 
-/** 戦力外の選択。契約が残っていても切れるが、取り返しがつかないので画面内で2段階確認する */
+/** 戦力外の選択。チェックした選手をまとめて戦力外または育成契約にする（確認なしで即実行） */
 export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFront, onFinish }: Props) {
   const [gs, setGs] = useState(game);
   const pp = usePlayerPopup(gs);
   const [tab, setTab] = useState<'expired' | 'pitcher' | 'batter'>(game.teams.find((t) => t.id === game.playerTeamId)!.players.some((p) => p.contract.yearsLeft === 0) ? 'expired' : 'pitcher');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkErr, setBulkErr] = useState<string[]>([]);
-  const [errMsg, setErrMsg] = useState<string | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
   useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -57,20 +56,6 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
     if (n.has(id)) n.delete(id); else n.add(id);
     setSelected(n);
   };
-  const dev = (id: string) => {
-    const p = team.players.find((x) => x.id === id)!;
-    const r = releaseToDevelopment(gs, id);
-    if (!r.ok) {
-      const v = r.violations ?? [];
-      setErrMsg(r.reason === 'recent_draftee' ? '今年・前年のドラフトで指名した選手は対象外です' : r.reason === 'bad_offer' ? '育成の年俸の範囲外です' : r.reason === 'constraint' ? '育成再契約できません：' + (v.length ? v.map((x) => VIO[x.code]).join(' ／ ') : '育成枠・予算の都合') : r.reason === 'not_regular' ? '支配下の選手のみ対象です' : '育成再契約できません');
-      return;
-    }
-    setGs(r.state);
-    if (selected.has(id)) { const n = new Set(selected); n.delete(id); setSelected(n); }
-    setErrMsg(null);
-    setFlash({ title: '育成で再契約', lines: [`${playerLabel(p)}は育成選手として残ります`] });
-  };
-
   // 選択中の選手（一覧に出ている戦力外の対象のみ）
   const picked = roster.filter((e) => selected.has(e.player.id));
   const pickedPenalty = picked.reduce((t, e) => t + e.penalty.total, 0);
@@ -79,6 +64,26 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
     regular: cur.regularCount - picked.filter((e) => e.player.squad === 'regular').length,
     development: cur.developmentCount - picked.filter((e) => e.player.squad === 'development').length,
     payroll: cur.payroll - picked.reduce((t, e) => t + e.player.contract.salary, 0),
+  };
+  const devReason = (reason?: string, v: { code: string }[] = []) =>
+    reason === 'recent_draftee' ? '今年・前年のドラフト指名選手は対象外です'
+    : reason === 'bad_offer' ? '育成の年俸の範囲外です'
+    : reason === 'constraint' ? '育成枠・予算の都合で契約できません' + (v.length ? '（' + v.map((x) => VIO[x.code] ?? x.code).join('／') + '）' : '')
+    : reason === 'not_regular' ? 'すでに育成選手です' : '育成契約にできません';
+  const bulkDev = () => {
+    let st = gs;
+    const failed: string[] = [];
+    const done: string[] = [];
+    for (const e of picked) {
+      if (!e.canToDevelopment) { failed.push(`${playerLabel(e.player)}：${e.player.squad === 'development' ? 'すでに育成選手です' : '育成契約にできません'}`); continue; }
+      const r = releaseToDevelopment(st, e.player.id);
+      if (r.ok) { st = r.state; done.push(e.player.id); }
+      else failed.push(`${playerLabel(e.player)}：${devReason(r.reason, r.violations)}`);
+    }
+    setGs(st);
+    setSelected(new Set(picked.filter((e) => !done.includes(e.player.id)).map((e) => e.player.id)));
+    setBulkErr(failed);
+    if (done.length > 0) setFlash({ title: `${done.length}人を育成契約に`, lines: ['育成選手として残ります（違約金なし）'] });
   };
   const bulkCut = () => {
     let st = gs;
@@ -111,7 +116,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
           {myRetired.map((r) => <div key={r.player.id} className="small">{playerLabel(r.player)}（{r.player.age}歳）</div>)}
         </div>
       )}
-      <p className="notice">チェックした選手をまとめて戦力外にできます。切らなくても進めます。契約満了の選手は、あとでFA・契約更改で扱います。今年・前年のドラフト指名選手は戦力外にできません。</p>
+      <p className="notice">選手をタップして選び、下のボタンで「戦力外」か「育成契約」にします。切らなくても進めます。契約満了の選手は、あとでFA・契約更改で扱います。今年・前年のドラフト指名選手は戦力外にできません。</p>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'expired'} className={tab === 'expired' ? 'active' : ''} onClick={() => setTab('expired')}>契約満了</button>
         <button role="tab" aria-selected={tab === 'pitcher'} className={tab === 'pitcher' ? 'active' : ''} onClick={() => setTab('pitcher')}>投手</button>
@@ -120,8 +125,8 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
       <LongPressHint />
       <ul className="list">
         {rows.length === 0 && <li className="card muted">該当する選手はいません</li>}
-        {rows.map(({ player: p, canToDevelopment, penalty }) => (
-          <li key={p.id} {...pp.bind(p.id)} className={`lp card player${vetClass(p)}${selected.has(p.id) ? " selected" : ""}`}>
+        {rows.map(({ player: p, penalty }) => (
+          <li key={p.id} {...pp.bind(p.id)} role="checkbox" aria-checked={selected.has(p.id)} tabIndex={0} onClick={() => toggle(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(p.id); } }} className={`lp card player${vetClass(p)}${selected.has(p.id) ? " selected" : ""}`}>
             <RankBadge rank={rankFromOverall(calcOverall(p))} />
             <div className="grow">
               <strong>{playerLabel(p)}</strong>
@@ -129,25 +134,20 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
               <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目{careerLabel(p) ? ` ／ ${careerLabel(p)}` : ''} ／ {roleLabel(p)} ／ {p.squad === 'regular' ? '支配下' : '育成'}</div>
               <div className="muted small">年俸 {formatMoney(p.contract.salary)} ／ 残り{p.contract.yearsLeft}年{penalty.total > 0 ? ` ／ 切ると違約金 ${formatMoney(penalty.total)}` : " ／ 違約金なし"}</div>
               {playerLines(gs, p.id).map((l, i) => <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>)}
-              {(
-                <div className="row">
-                  <button type="button" className={`btn grow${selected.has(p.id) ? " active" : ""}`} aria-pressed={selected.has(p.id)} onClick={() => toggle(p.id)}>
-                    {selected.has(p.id) ? "✓ 戦力外に選択中（タップで解除）" : "戦力外に選ぶ"}
-                  </button>
-                  {p.squad === "regular" && <button type="button" className="btn grow" disabled={!canToDevelopment} onClick={() => dev(p.id)}>育成で再契約</button>}
-                </div>
-              )}
+              {selected.has(p.id) && <div className="small"><strong>✓ 選択中（タップで解除）</strong></div>}
             </div>
           </li>
         ))}
       </ul>
       <div className="sticky-bar col">
         {bulkErr.length > 0 && <div className="over small" role="alert">{bulkErr.map((e, i) => <div key={i}>{e}</div>)}</div>}
-        {errMsg && <div className="over small" role="alert">{errMsg}</div>}
         {picked.length > 0 && (
-          <div className="small">選択 {picked.length}人 ／ <strong>違約金の合計 {pickedPenalty > 0 ? formatMoney(pickedPenalty) : "なし"}</strong> ／ 見込み：支配下 {after.regular}人・年俸総額 {formatMoney(after.payroll)}</div>
+          <div className="small">選択 {picked.length}人 ／ <strong>違約金の合計 {pickedPenalty > 0 ? formatMoney(pickedPenalty) : "なし"}</strong> ／ 戦力外にした場合の見込み：支配下 {after.regular}人・年俸総額 {formatMoney(after.payroll)}</div>
         )}
-        <button type="button" className="btn danger-btn" disabled={picked.length === 0} onClick={() => { setBulkErr([]); setErrMsg(null); bulkCut(); }}>選択した {picked.length} 人を戦力外にする</button>
+        <div className="row">
+          <button type="button" className="btn grow danger-btn btn-fit" disabled={picked.length === 0} onClick={() => { setBulkErr([]); bulkCut(); }}>選択した {picked.length} 人を戦力外</button>
+          <button type="button" className="btn grow btn-fit" disabled={picked.length === 0} onClick={() => { setBulkErr([]); bulkDev(); }}>選択した {picked.length} 人を育成契約</button>
+        </div>
         <div className="row">
           <button type="button" className="btn" onClick={onFront}>フロントへ</button>
           <button type="button" className="btn grow" onClick={() => onFinish(gs, true)}>おまかせ</button>

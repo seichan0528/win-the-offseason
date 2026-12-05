@@ -7,6 +7,7 @@
  * 枠・予算は constraints.ts（validateTransaction）で検証する。
  */
 import { CONTRACTS, FA, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY, STARTING } from '../data/balance';
+import { limitStatsForPool } from './career';
 import { teamBudget, validateTransaction, type Violation } from './constraints';
 import { keepScore, performanceScore, type StatsLike } from './contracts';
 import { calcOverall, marketSalary } from './player';
@@ -334,5 +335,8 @@ export function resolveFaMarket(state: GameState, opts: { autoPlayerTeam?: boole
       pool.push({ player: e.player, fromTeamId: e.fromTeamId, releasedYear: m.year - 1, offseasons: 0, score: e.score });
     }
   }
-  return { state: { ...cur, fa: null, freeAgentPool: pool, rng: { s: rng.s } }, signings, stayedAfterDeclaring: stayed, unsigned };
+  // 売れ残ってプールに入るランクB以上の選手は、前年の出場なし or 極端に少ない（理由つき）にする
+  const unsignedPlayers = unsignedEntries.filter((e) => unsigned.includes(e.player.id)).map((e) => e.player);
+  const lastSeasonStats = limitStatsForPool(cur.lastSeasonStats, unsignedPlayers, m.year);
+  return { state: { ...cur, fa: null, freeAgentPool: pool, lastSeasonStats, rng: { s: rng.s } }, signings, stayedAfterDeclaring: stayed, unsigned };
 }
