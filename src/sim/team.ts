@@ -456,7 +456,7 @@ export function startGame(league: League, teamId: string): GameState {
     seed: league.seed,
     year: 1,
     // 開始時のプロ在籍選手の過去のベストシーズン（キャリアハイ）。前年の成績がそれを上回っていれば前年（year=0）が更新する
-    teams: applySeasonCareerHighs(generateStartingCareerHighs(rng, teamsWithEx), batting, pitching, 0),
+    teams: applySeasonCareerHighs(generateStartingCareerHighs(rng, teamsWithEx), batting, pitching, 0, prev.farmBatting, prev.farmPitching),
     playerTeamId: teamId,
     rng: { s: league.rng.s },
     nextPlayerId: ids.next,

@@ -90,6 +90,8 @@ interface PlayerBase {
   proYears: number;
   /** キャリアハイ（過去のシーズンの一軍成績のベスト。career.ts）。未設定は記録なし */
   careerHigh?: CareerHigh;
+  /** 二軍のキャリアハイ（二軍成績のベストシーズン。一軍のキャリアハイがない選手の代わりに表示する）。career.ts */
+  farmCareerHigh?: CareerHigh;
   /** ドラフト候補の真の階層（SS/S/A/B/C）。スカウト未実装のため UI ではぼかして表示する。候補以外は undefined */
   draftTier?: DraftTier;
   /** ドラフト入団した年度（state.year）。新人保護の判定用。開始時の選手・移籍者は undefined */

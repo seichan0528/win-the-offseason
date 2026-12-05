@@ -4,74 +4,108 @@
  *   開始時のプロ在籍選手（支配下で一軍級の総合力）は、年齢・能力・プロ年数から過去のベストシーズンを決定的に生成する。
  *   以降は毎シーズン終了時に更新する（playSeason）。
  */
-import { ABSENCE, CAREER } from '../data/balance';
+import { ABSENCE, CAREER, STATS } from '../data/balance';
 import { INJURY_PARTS } from '../data/injuries';
 import { calcOverall } from './player';
 import { createRng, nextFloat, nextInt, type RngState } from './rng';
 import { batterLine, pitcherLine, scaleBatting, scalePitching } from './season';
 import type { Absence, BattingLine, CareerHigh, GameState, PitchingLine, Player, SeasonStats, Team } from './types';
 
-/** ベストシーズンの評価値（打者：打率・本塁打・打点・盗塁、投手：勝利・防御率・セーブ・ホールド） */
-export function seasonScore(kind: 'batter' | 'pitcher', line: BattingLine | PitchingLine): number {
+/** ベストシーズンの評価値（打者：打率・本塁打・打点・盗塁、投手：勝利・防御率・セーブ・ホールド）。最低出場に満たないシーズンは -Infinity（対象外） */
+export function seasonScore(kind: 'batter' | 'pitcher', line: BattingLine | PitchingLine, level: 'first' | 'farm' = 'first'): number {
+  const minAb = level === 'first' ? CAREER.minAb : CAREER.farmMinAb;
+  const minIp = level === 'first' ? CAREER.minIp : CAREER.farmMinIp;
   if (kind === 'batter') {
     const b = line as BattingLine;
-    return b.ab < CAREER.minAb ? -Infinity : (b.avg - 0.24) * 400 + b.hr * 0.8 + b.rbi * 0.25 + b.sb * 0.4;
+    return b.ab < minAb ? -Infinity : (b.avg - 0.24) * 400 + b.hr * 0.8 + b.rbi * 0.25 + b.sb * 0.4;
   }
   const q = line as PitchingLine;
-  return q.ip < CAREER.minIp ? -Infinity : (4 - q.era) * (q.ip / 10) + q.wins * 0.6 + q.saves * 0.5 + q.holds * 0.3;
+  return q.ip < minIp ? -Infinity : (4 - q.era) * (q.ip / 10) + q.wins * 0.6 + q.saves * 0.5 + q.holds * 0.3;
 }
 
-/** 選手の過去のベストシーズン（記録がなければ null）。UI 用 */
-export function careerHigh(state: Pick<GameState, 'teams'>, playerId: string): CareerHigh | null {
+export type CareerHighResult = CareerHigh & { level: 'first' | 'farm' };
+
+/**
+ * 選手の過去のベストシーズン（UI 用）。一軍のキャリアハイがあれば一軍（level='first'）、なければ二軍のキャリアハイ（level='farm'）。
+ * どちらもなければ null（新人など）。
+ */
+export function careerHigh(state: Pick<GameState, 'teams'>, playerId: string): CareerHighResult | null {
   for (const t of state.teams) {
     const p = t.players.find((x) => x.id === playerId);
-    if (p) return p.careerHigh ?? null;
+    if (!p) continue;
+    if (p.careerHigh) return { ...p.careerHigh, level: 'first' };
+    if (p.farmCareerHigh) return { ...p.farmCareerHigh, level: 'farm' };
+    return null;
   }
   return null;
 }
 
+const roleOf = (p: Extract<Player, { kind: 'pitcher' }>): 'starter' | 'reliever' | 'closer' =>
+  p.pitcherRole === 'starter' ? 'starter' : p.pitcherRole === 'closer' ? 'closer' : 'reliever';
+
 /**
- * 開始時のプロ在籍選手の過去のベストシーズンを生成する（決定的。rng を消費する）。
- * 対象は、支配下でプロ2年目以上、総合力が CAREER.minOverall 以上の選手。最大 CAREER.maxSeasons 年ぶんのシーズンを、
- * 現在の能力から作った成績のうち最も良いものとする。年度は「前年＝0、その前＝-1…」。
+ * 開始時の過去のベストシーズンを生成する（決定的。rng を消費する）。年度は「前年＝0、その前＝-1…」。
+ *   一軍：支配下でプロ2年目以上、総合力が CAREER.minOverall 以上の選手。現在の能力から作った一軍成績（最大 CAREER.maxSeasons 年ぶん）のうち最も良いもの。
+ *   二軍：一軍のキャリアハイがない選手（育成・支配下とも）のうちプロ2年目以上（プロ1年目＝新人は除く）。能力から作った二軍成績（一軍用の生成値の縮小）のベスト。
  */
 export function generateStartingCareerHighs(rng: RngState, teams: readonly Team[]): Team[] {
   return teams.map((t) => ({
     ...t,
     players: t.players.map((p) => {
-      if (p.squad !== 'regular' || p.proYears < 2 || calcOverall(p) < CAREER.minOverall) return p;
+      if (p.proYears < 2) return p; // 新人は記録なし
       const seasons = Math.min(p.proYears - 1, CAREER.maxSeasons);
-      let best: CareerHigh | null = null;
-      let bestScore = -Infinity;
-      for (let k = 0; k < seasons; k++) {
-        const line = p.kind === 'batter' ? batterLine(rng, p, true) : pitcherLine(rng, p, p.pitcherRole === 'starter' ? 'starter' : p.pitcherRole === 'closer' ? 'closer' : 'reliever', 0.5, 71);
-        const score = seasonScore(p.kind, line);
-        if (score > bestScore) {
-          bestScore = score;
-          best = { year: 0 - k, kind: p.kind, line };
+      const lineOf = (farm: boolean): BattingLine | PitchingLine => {
+        const raw = p.kind === 'batter' ? batterLine(rng, p, true) : pitcherLine(rng, p, roleOf(p), 0.5, 71);
+        if (!farm) return raw;
+        return p.kind === 'batter' ? scaleBatting(raw as BattingLine, STATS.farm.batterRatio) : scalePitching(raw as PitchingLine, STATS.farm.pitcherRatio);
+      };
+      const best = (farm: boolean): CareerHigh | null => {
+        let out: CareerHigh | null = null;
+        let bestScore = -Infinity;
+        for (let k = 0; k < seasons; k++) {
+          const line = lineOf(farm);
+          const score = seasonScore(p.kind, line, farm ? 'farm' : 'first');
+          if (score > bestScore) {
+            bestScore = score;
+            out = { year: 0 - k, kind: p.kind, line };
+          }
         }
-      }
-      return best ? { ...p, careerHigh: best } : p;
+        return out;
+      };
+      const first = p.squad === 'regular' && calcOverall(p) >= CAREER.minOverall ? best(false) : null;
+      if (first) return { ...p, careerHigh: first };
+      const farm = best(true);
+      return farm ? { ...p, farmCareerHigh: farm } : p;
     }),
   }));
 }
 
-/** シーズン終了時の更新：今季の一軍成績がキャリアハイを上回れば更新する（入力は変更しない） */
+/**
+ * シーズン終了時の更新：今季の一軍成績が一軍のキャリアハイを、二軍成績が二軍のキャリアハイを上回れば更新する（入力は変更しない）。
+ * 二軍成績（farmBatting / farmPitching）は省略可。
+ */
 export function applySeasonCareerHighs(
   teams: readonly Team[],
   batting: Record<string, BattingLine>,
   pitching: Record<string, PitchingLine>,
   year: number,
+  farmBatting: Record<string, BattingLine> = {},
+  farmPitching: Record<string, PitchingLine> = {},
 ): Team[] {
+  const better = (p: Player, line: BattingLine | PitchingLine | undefined, cur: CareerHigh | undefined, level: 'first' | 'farm'): CareerHigh | null => {
+    if (!line) return null;
+    const s = seasonScore(p.kind, line, level);
+    if (s === -Infinity) return null;
+    const c = cur ? seasonScore(cur.kind, cur.line, level) : -Infinity;
+    return s > c ? { year, kind: p.kind, line } : null;
+  };
   return teams.map((t) => ({
     ...t,
     players: t.players.map((p): Player => {
-      const line = p.kind === 'batter' ? batting[p.id] : pitching[p.id];
-      if (!line) return p;
-      const s = seasonScore(p.kind, line);
-      if (s === -Infinity) return p;
-      const cur = p.careerHigh ? seasonScore(p.careerHigh.kind, p.careerHigh.line) : -Infinity;
-      return s > cur ? { ...p, careerHigh: { year, kind: p.kind, line } } : p;
+      const first = better(p, p.kind === 'batter' ? batting[p.id] : pitching[p.id], p.careerHigh, 'first');
+      const farm = better(p, p.kind === 'batter' ? farmBatting[p.id] : farmPitching[p.id], p.farmCareerHigh, 'farm');
+      if (!first && !farm) return p;
+      return { ...p, ...(first ? { careerHigh: first } : {}), ...(farm ? { farmCareerHigh: farm } : {}) } as Player;
     }),
   }));
 }

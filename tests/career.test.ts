@@ -123,33 +123,49 @@ describe('自由契約プールの選手の出場なし', () => {
 });
 
 describe('キャリアハイ', () => {
-  it('開始時、プロ2年目以上の一軍級の支配下には過去のベストシーズンがある（決定的）。それ以外は null', () => {
-    let n = 0;
+  it('開始時：プロ2年目以上の支配下（総合力35以上）には一軍のキャリアハイ、それ以外のプロ2年目以上（育成など）には二軍のキャリアハイ。新人（プロ1年目で記録なし）は null（決定的）', () => {
+    let first = 0;
+    let farm = 0;
     for (const p of all(g)) {
       const c = careerHigh(g, p.id);
-      const eligible = p.squad === 'regular' && p.proYears >= 2 && calcOverall(p) >= CAREER.minOverall;
-      if (eligible) {
-        expect(c).not.toBeNull();
-        n++;
-        expect(c!.kind).toBe(p.kind);
-        expect(c!.year).toBeLessThanOrEqual(0);
-        expect(c!.year).toBeGreaterThan(-CAREER.maxSeasons);
-        expect(Object.is(c!.year, -0)).toBe(false);
-        if (c!.kind === 'batter') {
-          const b = c!.line as BattingLine;
-          expect(b.avg).toBeGreaterThan(0.1);
-          expect(b.avg).toBeLessThan(0.45);
-          expect(b.ab).toBeGreaterThanOrEqual(CAREER.minAb);
-        }
-      } else if (c) {
-        // 対象外の選手がキャリアハイを持つのは、前年（year=0）の一軍成績がある場合だけ
-        expect(c.year).toBe(0);
-        expect(p.id in g.lastSeasonStats.batting || p.id in g.lastSeasonStats.pitching).toBe(true);
+      const hasLast = p.id in g.lastSeasonStats.batting || p.id in g.lastSeasonStats.pitching || p.id in g.lastSeasonStats.farmBatting || p.id in g.lastSeasonStats.farmPitching;
+      if (p.proYears < 2) {
+        // 新人：前年の成績（一軍・二軍）があれば、その記録だけ。なければ null
+        if (!hasLast) expect(c).toBeNull();
+        continue;
+      }
+      expect(c).not.toBeNull();
+      expect(c!.kind).toBe(p.kind);
+      expect(c!.year).toBeLessThanOrEqual(0);
+      expect(c!.year).toBeGreaterThan(-CAREER.maxSeasons);
+      expect(Object.is(c!.year, -0)).toBe(false);
+      if (p.squad === 'regular' && calcOverall(p) >= CAREER.minOverall) {
+        expect(c!.level).toBe('first');
+        first++;
+        if (c!.kind === 'batter') expect((c!.line as BattingLine).ab).toBeGreaterThanOrEqual(CAREER.minAb);
+      } else {
+        expect(c!.level).toBe('farm'); // 一軍がなければ二軍のキャリアハイ
+        farm++;
+        if (c!.kind === 'batter') expect((c!.line as BattingLine).ab).toBeGreaterThanOrEqual(CAREER.farmMinAb);
+      }
+      if (c!.kind === 'batter') {
+        const b = c!.line as BattingLine;
+        expect(b.avg).toBeGreaterThan(0.1);
+        expect(b.avg).toBeLessThan(0.45);
       }
     }
-    expect(n).toBeGreaterThan(300);
+    expect(first).toBeGreaterThan(300);
+    expect(farm).toBeGreaterThan(20);
     expect(careerHigh(g, 'zzz')).toBeNull();
     expect(newGame('career').teams).toEqual(g.teams); // 再現性
+  });
+  it('一軍があれば一軍を優先して返し、一軍がなければ二軍を返す', () => {
+    const p = all(g).find((x) => x.careerHigh)!;
+    const farmLine: BattingLine = { games: 100, ab: 300, hits: 90, hr: 9, rbi: 40, sb: 3, avg: 0.3 };
+    const both = { ...g, teams: g.teams.map((t) => ({ ...t, players: t.players.map((x) => (x.id === p.id ? { ...x, farmCareerHigh: { year: 0, kind: x.kind, line: farmLine } } : x)) })) };
+    expect(careerHigh(both, p.id)!.level).toBe('first');
+    const onlyFarm = { ...g, teams: g.teams.map((t) => ({ ...t, players: t.players.map((x) => (x.id === p.id ? { ...x, careerHigh: undefined, farmCareerHigh: { year: 0, kind: x.kind, line: farmLine } } : x)) })) };
+    expect(careerHigh(onlyFarm, p.id)).toEqual({ year: 0, kind: p.kind, line: farmLine, level: 'farm' });
   });
   it('能力の高い選手ほどキャリアハイの評価が高い（現実味のある範囲）', () => {
     const sc = (p: ReturnType<typeof all>[number]) => (p.careerHigh ? seasonScore(p.careerHigh.kind, p.careerHigh.line) : null);
@@ -169,8 +185,22 @@ describe('キャリアハイ', () => {
     const same = applySeasonCareerHighs(g.teams, { [p.id]: worse }, {}, 1);
     expect(same.flatMap((t) => t.players).find((x) => x.id === p.id)!.careerHigh).toEqual(p.careerHigh);
     // 打数が少ないシーズンは対象外
-    const few = applySeasonCareerHighs(g.teams, { [p.id]: { ...better, ab: 20 } }, {}, 1);
+    const few = applySeasonCareerHighs(g.teams, { [p.id]: { ...better, ab: CAREER.minAb - 1 } }, {}, 1);
     expect(few.flatMap((t) => t.players).find((x) => x.id === p.id)!.careerHigh).toEqual(p.careerHigh);
+  });
+  it('二軍のキャリアハイも、二軍成績が上回れば更新される（二軍の最低出場は別）', () => {
+    const p = all(g).find((x) => x.kind === 'batter' && x.farmCareerHigh)!;
+    const good: BattingLine = { games: 120, ab: 400, hits: 160, hr: 30, rbi: 100, sb: 10, avg: 0.4 };
+    const up = applySeasonCareerHighs(g.teams, {}, {}, 1, { [p.id]: good }, {});
+    const q = up.flatMap((t) => t.players).find((x) => x.id === p.id)!;
+    expect(q.farmCareerHigh).toEqual({ year: 1, kind: 'batter', line: good });
+    expect(q.careerHigh).toEqual(p.careerHigh); // 一軍は変わらない
+    const few = applySeasonCareerHighs(g.teams, {}, {}, 1, { [p.id]: { ...good, ab: CAREER.farmMinAb - 1 } }, {});
+    expect(few.flatMap((t) => t.players).find((x) => x.id === p.id)!.farmCareerHigh).toEqual(p.farmCareerHigh);
+    // 一軍の最低出場は打数50（二軍は100）
+    const minor = { ...good, ab: 60, hits: 24 };
+    const f2 = applySeasonCareerHighs(g.teams, { [p.id]: minor }, {}, 1);
+    expect(f2.flatMap((t) => t.players).find((x) => x.id === p.id)!.careerHigh?.year).toBe(1);
   });
   it('playSeason で更新され、一軍成績を残した選手は1年目以降のキャリアハイを持つ', () => {
     const y = playSeason(g);
