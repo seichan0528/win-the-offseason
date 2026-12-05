@@ -31,20 +31,19 @@ function fake(state: GameState, rank: number, wins: number, champion = false): {
 
 describe('goalForYear', () => {
   it('年が進むほど段階的に厳しくなる（借金→順位→CS→日本シリーズ）', () => {
-    const kinds = Array.from({ length: 10 }, (_, i) => goalForYear(i + 1).kind);
-    expect(kinds.slice(0, 3).every((k) => k === 'maxDebt')).toBe(true);
-    expect(kinds.slice(3, 6).every((k) => k === 'rank')).toBe(true);
-    expect(kinds[6]).toBe('csFinal');
-    expect(kinds[9]).toBe('japanSeries');
-    const debts = [1, 2, 3].map((y) => goalForYear(y).value);
-    expect(debts[0]).toBeGreaterThan(debts[1]!);
-    expect(debts[1]).toBeGreaterThan(debts[2]!);
+    // 最大5シーズン制：借金 → Aクラス → CS進出 → CSファイナル → 日本シリーズ進出
+    const kinds = Array.from({ length: OWNER.maxYears }, (_, i) => goalForYear(i + 1).kind);
+    expect(OWNER.maxYears).toBe(5);
+    expect(kinds).toEqual(['maxDebt', 'rank', 'cs', 'csFinal', 'japanSeries']);
+    expect(goalForYear(2).value).toBe(3);
     expect(goalForYear(1).text).toContain('借金');
+    expect(goalForYear(2).text).toContain('Aクラス');
+    expect(goalForYear(3).text).toContain('CS進出');
   });
   it('1年目の借金目標は、勝率.350の球団（50勝93敗＝借金43）が少し上積みすれば届く水準', () => {
     const debtAt350 = 93 - 50;
     expect(debtAt350).toBeGreaterThan(goalForYear(1).value);
-    expect(debtAt350 - goalForYear(1).value).toBeLessThanOrEqual(10);
+    expect(debtAt350 - goalForYear(1).value).toBeLessThanOrEqual(25); // 開始時のオフの補強で届く水準（勝率.43前後）
   });
   it('開始時の GameState に1年目の目標が入っている', () => {
     expect(g0.owner).toEqual(initialOwnerState());
@@ -96,15 +95,15 @@ describe('evaluateSeason / settleOwner', () => {
     expect(s.state.owner.status).toBe('cleared');
     expect(s.evaluation.champion).toBe(true);
   });
-  it('10年終了で未達成なら期限切れ。解任とは区別される', () => {
-    const y10 = { ...g0, year: 10, owner: { ...g0.owner, goal: goalForYear(10) } };
+  it('5年終了で未達成なら期限切れ。解任とは区別される', () => {
+    const y10 = { ...g0, year: OWNER.maxYears, owner: { ...g0.owner, goal: goalForYear(OWNER.maxYears) } };
     const ok = fake(y10, 1, 90);
     // 日本シリーズ進出目標：日本シリーズに出ていない → 未達（1回目）→ 期限切れ
     const s = settleOwner(y10, ok.season, ok.post);
     expect(s.state.owner.status).toBe('timeUp');
   });
   it('ステージ目標：CSファイナル/日本シリーズ到達の判定と goalGap', () => {
-    const y7: GameState = { ...g0, year: 7, owner: { ...g0.owner, goal: goalForYear(7) } };
+    const y7: GameState = { ...g0, year: 4, owner: { ...g0.owner, goal: goalForYear(4) } };
     expect(y7.owner.goal.kind).toBe('csFinal');
     const f = fake(y7, 2, 80);
     const ev = evaluateSeason(y7, f.season, f.post);

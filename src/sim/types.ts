@@ -323,7 +323,7 @@ export interface PlayerSeasonStats {
 
 /** ---- オーナー評価 ---- */
 
-export type OwnerGoalKind = 'maxDebt' | 'rank' | 'csFinal' | 'japanSeries';
+export type OwnerGoalKind = 'maxDebt' | 'rank' | 'cs' | 'csFinal' | 'japanSeries';
 export type GameStatus = 'playing' | 'cleared' | 'fired' | 'timeUp';
 /** そのシーズンで到達した段階 */
 export type SeasonReach = 'missedPostseason' | 'csFirst' | 'csFinal' | 'japanSeries' | 'champion';

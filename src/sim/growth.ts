@@ -31,7 +31,7 @@ function nextAbility(rng: RngState, cur: number, pot: number, newAge: number, p:
 /** 1人を1年進める（入力は変更しない）。rng は進む */
 export function growPlayer(player: Player, rng: RngState, opts: GrowthOptions = {}): Player {
   const newAge = player.age + 1;
-  const mult = GROWTH.policyMultiplier[opts.policy ?? 'none'] * (player.squad === 'development' ? GROWTH.developmentBoost : 1);
+  const mult = GROWTH.policyMultiplier[opts.policy ?? 'none'] * GROWTH.growthSpeed * (player.squad === 'development' ? GROWTH.developmentBoost : 1);
   if (player.kind === 'batter') {
     const a = player.abilities;
     const t = player.potential;

@@ -86,7 +86,7 @@ describe('覚醒イベント', () => {
     expect(awakeningChance(eligible, stats)).toBeCloseTo(AWAKENING.perYear * 1.4, 5);
     expect(awakeningChance({ ...eligible, age: 24 }, stats)).toBeCloseTo(AWAKENING.perYear, 5);
     expect(awakeningChance({ ...eligible, age: 30 }, stats)).toBeCloseTo(AWAKENING.perYear * 0.5, 5);
-    expect(awakeningChance({ ...eligible, proYears: 1 }, stats)).toBe(0);
+    expect(awakeningChance({ ...eligible, proYears: AWAKENING.minProYears - 1 }, stats)).toBe(0);
     expect(awakeningChance({ ...eligible, proYears: AWAKENING.maxProYears + 1 }, stats)).toBe(0);
     expect(awakeningChance(eligible, { ...stats, farmBatting: {} })).toBe(0); // 出場なし
     expect(awakeningChance({ ...eligible, hiddenCeiling: undefined }, stats)).toBe(0);

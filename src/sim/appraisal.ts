@@ -158,6 +158,9 @@ export function appraise(p: Player, stats: StatsLike | undefined): ClubAppraisal
     const eff = calcOverall(p) + z * m.zToOverall + (h.titles.length > 0 ? m.titleBonus : 0) + (h.mvp ? m.mvpBonus : 0);
     salary = Math.max(salary, Math.min(marketSalary(eff) * m.factor, p.contract.salary * m.maxMultiple));
   }
+  // 能力相応の相場より低い年俸は、毎年その差の一定割合だけ相場へ近づける（上げる方向のみ）
+  const base = marketSalary(calcOverall(p));
+  if (salary < base) salary += (base - salary) * APPRAISAL.catchUp;
   salary = Math.min(SALARY.max, Math.max(SALARY.min, roundSal(salary)));
   return { salary, years, band, titles: h.titles, mvp: h.mvp };
 }

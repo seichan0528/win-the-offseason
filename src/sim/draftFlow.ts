@@ -9,7 +9,7 @@
  * advanceDraft は AI の手番を、プレイヤーの入力待ちか終了まで進める。
  * 簡易化（仮決め）：リーグ間の優先は設けず、12球団を前年勝率で通しで並べる。
  */
-import { DEVELOPMENT, DRAFT_FLOW, ROSTER_LIMIT, SALARY } from '../data/balance';
+import { DEVELOPMENT, DRAFT_FLOW, ROSTER_LIMIT, SALARY, STARTING } from '../data/balance';
 import { summarizeRoster, teamBudget, validateSummaryChange, type RosterSummary, type Violation } from './constraints';
 import { generateDraftCandidates } from './draft';
 import { calcOverall, calcPotentialOverall } from './player';
@@ -364,7 +364,8 @@ function run(w: DraftState, autoPlayer: boolean): void {
 /** 候補を生成してドラフトを開始。プレイヤーの入力待ち（または終了）まで AI を進めた状態を返す */
 export function startDraft(state: GameState, season?: SeasonResult): DraftState {
   const rng = cloneRng(state.rng);
-  const gen = generateDraftCandidates(rng, state.nextPlayerId);
+  // 開始時のドラフトは、即戦力のS・A層を多めにする（STARTING.draftBoost）
+  const gen = generateDraftCandidates(rng, state.nextPlayerId, state.lastSeasonStats.year === 0 ? { tierBoost: STARTING.draftBoost } : {});
   const game: GameState = { ...state, nextPlayerId: gen.nextPlayerId };
   const d: DraftState = {
     game,

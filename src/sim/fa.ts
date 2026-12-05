@@ -6,7 +6,7 @@
  * 選手は提示額・球団の強さ・性格・起用の約束・元球団への愛着から効用を計算して移籍先を選ぶ。
  * 枠・予算は constraints.ts（validateTransaction）で検証する。
  */
-import { CONTRACTS, FA, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY } from '../data/balance';
+import { CONTRACTS, FA, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY, STARTING } from '../data/balance';
 import { teamBudget, validateTransaction, type Violation } from './constraints';
 import { keepScore, performanceScore, type StatsLike } from './contracts';
 import { calcOverall, marketSalary } from './player';
@@ -125,7 +125,9 @@ export function openFaMarket(state: GameState, opts: { autoPlayerTeam?: boolean 
       if (eligible && chance(rng, declarationProbability(p, gap, state.lastSeasonStats))) declared.push({ teamId: t.id, player: p });
     }
   }
-  const chosen = new Set((declared.length > FA.declare.maxPerYear ? shuffle(rng, declared).slice(0, FA.declare.maxPerYear) : declared).map((d) => d.player.id));
+  // 開始時（前年成績が生成されたもの）は補強の余地を残すため上限を広げる（STARTING.faCap）
+  const cap = state.lastSeasonStats.year === 0 ? STARTING.faCap : FA.declare.maxPerYear;
+  const chosen = new Set((declared.length > cap ? shuffle(rng, declared).slice(0, cap) : declared).map((d) => d.player.id));
   const entries: FaEntry[] = [];
   const teams = state.teams.map((t) => {
     const stay: Player[] = [];

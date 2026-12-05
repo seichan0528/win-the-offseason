@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TEAM_DEFS } from '../src/data/names';
-import { BUDGET, RIVALS, DEVELOPMENT, LEAGUE, ROSTER_LIMIT } from '../src/data/balance';
+import { BUDGET, RIVALS, STARTING, DEVELOPMENT, LEAGUE, ROSTER_LIMIT } from '../src/data/balance';
 import { canApply, summarizeRoster, validateRoster, validateTeam, validateTransaction } from '../src/sim/constraints';
 import { generatePlayer, calcOverall } from '../src/sim/player';
 import { createRng } from '../src/sim/rng';
@@ -48,8 +48,10 @@ describe('newGame', () => {
         expect(validateTeam(t)).toEqual([]);
         expect(t.budget).toBeLessThanOrEqual(BUDGET.max);
         const ratio = summarizeRoster(t.players).payroll / t.budget;
-        expect(ratio).toBeGreaterThan(BUDGET.startPayrollRatio.min - 0.02);
-        expect(ratio).toBeLessThan(BUDGET.startPayrollRatio.max + 0.02);
+        // 他球団は予算の0.85〜0.97倍、プレイヤー球団は補強余地を残すため低め（STARTING.playerPayrollRatio）
+        const r = t.id === g.playerTeamId ? STARTING.playerPayrollRatio : BUDGET.startPayrollRatio;
+        expect(ratio).toBeGreaterThan(r.min - 0.02);
+        expect(ratio).toBeLessThan(r.max + 0.02);
         if (t.id === g.playerTeamId) {
           expect(t.budget).toBe(BUDGET.player);
         } else {

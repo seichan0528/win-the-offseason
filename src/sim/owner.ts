@@ -20,6 +20,8 @@ function goalText(kind: OwnerGoal['kind'], value: number): string {
       return `借金${value}以内`;
     case 'rank':
       return value === 3 ? 'Aクラス（リーグ3位以内）' : `リーグ${value}位以内`;
+    case 'cs':
+      return 'CS進出';
     case 'csFinal':
       return 'CSファイナルステージ進出';
     case 'japanSeries':
@@ -68,6 +70,9 @@ export function evaluateSeason(
       break;
     case 'rank':
       goalGap = row.rank - goal.value;
+      break;
+    case 'cs':
+      goalGap = REACH_LEVEL.csFirst - REACH_LEVEL[reached];
       break;
     case 'csFinal':
       goalGap = REACH_LEVEL.csFinal - REACH_LEVEL[reached];

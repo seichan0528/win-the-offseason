@@ -43,11 +43,11 @@ export interface DraftCandidates {
 export function generateDraftCandidates(
   rng: RngState,
   startPlayerId: number,
-  opts: { count?: number } = {},
+  opts: { count?: number; /** 階層ごとの出現率の倍率（開始時ドラフトは即戦力のS・A層を多めに） */ tierBoost?: Partial<Record<DraftTier, number>> } = {},
 ): DraftCandidates {
   const count = opts.count ?? DRAFT.candidateCount;
   const tiers = Object.keys(DRAFT.tiers) as DraftTier[];
-  const tierEntries = tiers.map((t) => ({ value: t, weight: DRAFT.tiers[t].weight }));
+  const tierEntries = tiers.map((t) => ({ value: t, weight: DRAFT.tiers[t].weight * (opts.tierBoost?.[t] ?? 1) }));
   let id = startPlayerId;
   const list: Player[] = [];
   for (let i = 0; i < count; i++) {

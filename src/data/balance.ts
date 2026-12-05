@@ -273,12 +273,25 @@ export const STARTING = {
   minProOverall: 45,
   /** プレイヤー球団が前年最下位になるまで前年シーズンを引き直す最大回数 */
   prevSeasonMaxTries: 20,
+  /**
+   * 開始時の補強の余地（最大5シーズン制：開始時のオフの補強で1〜2年目にAクラスを狙えるようにする）：
+   *   ・プレイヤー球団の開始時の年俸総額は予算の playerPayrollRatio 倍（他球団より低く、FA・自由契約の補強余地を残す）
+   *   ・開始時のFA市場は人数（宣言上限 faCap。通常は FA.declare.maxPerYear）も質（faHolders.minOverall＝総合力70以上）も厚くする
+   *   ・開始時の自由契約プールに即戦力級（総合力 poolVets.overall、年齢 poolVets.age）を min〜max 人置く
+   *   ・開始時ドラフトは階層ごとの出現率を draftBoost 倍（即戦力のS・A層を多めに）
+   */
+  playerPayrollRatio: { min: 0.66, max: 0.76 },
+  faCap: 14,
+  poolVets: { min: 8, max: 10, overall: [68, 80] as readonly [number, number], age: [27, 33] as readonly [number, number] },
+  draftBoost: { S: 2, A: 1.5 } as Partial<Record<DraftTier, number>>,
+  /** 開始時から在籍する若手（プロ1〜3年目）にも、まれに覚醒の素質持ち（非公開）を置く（確率は1人あたり） */
+  youngTalent: { prob: 0.04, maxProYears: 3 },
   /** 開始時の各球団に作る「FA権取得済みの選手」：人数の範囲と年齢帯（中堅〜ベテラン。現在総合力の高い順に選ぶ＝実績相応）。仮置き */
   /** 開始時、プレイヤー球団がA年（2年前）の優勝後のオフに失った元主力を他球団に在籍させる（演出用のデータ。戦力は他球団の目標戦力の範囲内）。仮置き */
   exStars: { min: 2, max: 4, minAge: 26, maxAge: 34, topN: 3, departedYear: -1 },
   /** 球団史（開始前）：A年（2年前＝year -1）は日本一、同年オフに主力が流出（departedYear）、B年（前年＝year 0）はダントツ最下位。A年の成績（仮置き） */
   preHistoryA: { winsMin: 82, winsMax: 92 },
-  faHolders: { min: 1, max: 3, minAge: 29, maxAge: 37, minOverall: 65, yearsLeftMax: 3 },
+  faHolders: { min: 3, max: 5, minAge: 29, maxAge: 37, minOverall: 70, yearsLeftMax: 2 },
 } as const;
 
 /** 人気（0〜100） */
@@ -337,6 +350,8 @@ export const GROWTH = {
   gainNoiseSd: 1.8,
   /** 衰え期の年間低下のばらつき（標準偏差） */
   declineNoiseSd: 1.2,
+  /** 成長期の伸びの全体倍率（最大5シーズン制：若手が5年以内に戦力になるよう早める。潜在は超えない） */
+  growthSpeed: 1.35,
   /** 成長期でも負になりうる下限（不調年） */
   minGain: -1,
   /** 育成選手の成長倍率（成長期の伸び（潜在までの残り÷残り年数）に掛ける。二軍で出場して鍛えられる分。潜在の上限は超えない） */
@@ -508,8 +523,8 @@ export const AWAKENING = {
   prob: { SS: 0, S: 0, A: 0.01, B: 0.02, C: 0.02 } as Record<'SS' | 'S' | 'A' | 'B' | 'C', number>,
   /** 覚醒後の潜在総合力（一様）。85（ランクS）以上は上側の一部 */
   ceiling: [80, 95] as readonly [number, number],
-  minProYears: 2,
-  maxProYears: 6,
+  minProYears: 1,
+  maxProYears: 4,
   perYear: 0.22,
   ageFactor: [
     { maxAge: 22, factor: 1.4 },
@@ -646,7 +661,7 @@ export const RIVALS = {
 /** オーナー評価・解任（仮置き） */
 export const OWNER = {
   /** この年数で日本一になれなければゲームオーバー（期限切れ） */
-  maxYears: 10,
+  maxYears: 5,
   /** 解任制度の有効化。false の間は評価・警告・連続未達数は記録するが 'fired' にはならない（再設計まで一時廃止。ロジックは残す） */
   firingEnabled: false,
   /** 目標未達がこの回数連続したら解任（1回目は警告）。firingEnabled=true のときだけ有効 */
@@ -654,17 +669,16 @@ export const OWNER = {
   /**
    * 年ごとの目標。各行は fromYear〜toYear に適用。
    * maxDebt: 借金（負け越し数）が value 以内（開始時はダントツ最下位＝借金40台からの上積みを前提）。
-   * rank: リーグ内 value 位以内。csFinal: CSファイナルステージ進出。japanSeries: 日本シリーズ進出。
+   * rank: リーグ内 value 位以内。cs: CS進出。csFinal: CSファイナルステージ進出。japanSeries: 日本シリーズ進出。
+   * 最大5シーズン制：1年目 借金20以内 → 2年目 Aクラス → 3年目 CS進出 → 4年目 CSファイナル → 5年目 日本シリーズ進出（仮置き）。
    */
   goals: [
-    { fromYear: 1, toYear: 1, kind: 'maxDebt', value: 35 },
-    { fromYear: 2, toYear: 2, kind: 'maxDebt', value: 28 },
-    { fromYear: 3, toYear: 3, kind: 'maxDebt', value: 18 },
-    { fromYear: 4, toYear: 4, kind: 'rank', value: 4 },
-    { fromYear: 5, toYear: 6, kind: 'rank', value: 3 },
-    { fromYear: 7, toYear: 8, kind: 'csFinal', value: 0 },
-    { fromYear: 9, toYear: 10, kind: 'japanSeries', value: 0 },
-  ] as readonly { fromYear: number; toYear: number; kind: 'maxDebt' | 'rank' | 'csFinal' | 'japanSeries'; value: number }[],
+    { fromYear: 1, toYear: 1, kind: 'maxDebt', value: 20 },
+    { fromYear: 2, toYear: 2, kind: 'rank', value: 3 },
+    { fromYear: 3, toYear: 3, kind: 'cs', value: 0 },
+    { fromYear: 4, toYear: 4, kind: 'csFinal', value: 0 },
+    { fromYear: 5, toYear: 5, kind: 'japanSeries', value: 0 },
+  ] as readonly { fromYear: number; toYear: number; kind: 'maxDebt' | 'rank' | 'cs' | 'csFinal' | 'japanSeries'; value: number }[],
   /** 目標未達でも成績が大幅に向上していれば連続未達に数えず続投（どちらかを満たせば適用。仮置き） */
   improvement: {
     /** 前年比の勝利数増加 */
@@ -750,6 +764,11 @@ export const APPRAISAL = {
    * 大活躍（bigUp：z が大きい・タイトル・MVP）の選手は、現年俸×(1+率) だけでなく「成績相応の相場」まで一気に近づける（低年俸の若手のブレイク用。現年俸の maxMultiple 倍まで）：
    *   査定額 = max(現年俸×(1+率), 相場(総合力 + z×zToOverall（上限 zMax）+ タイトル加点) × factor)
    */
+  /**
+   * 能力相応の相場への毎年の歩み寄り（上げる方向のみ）：帯による増減のあと、現年俸が相場（総合力の marketSalary）より低ければ、
+   * 相場との差の catchUp の割合だけ追加で埋める。相場より高い場合は何もしない（成績帯のダウンのみ）。
+   */
+  catchUp: 0.25,
   market: { factor: 0.8, zToOverall: 2.5, zMax: 8, titleBonus: 4, mvpBonus: 6, maxMultiple: 6 },
   farmWeight: 0.4,
   hold: {

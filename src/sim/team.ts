@@ -4,6 +4,7 @@ import {
   ABILITY_MIN,
   BUDGET,
   POPULARITY,
+  AWAKENING,
   POSTSEASON_EXP,
   RIVALS,
   STARTING,
@@ -16,8 +17,9 @@ import { initialOwnerState } from './owner';
 import { calcOverall, generatePlayer } from './player';
 import { chance, createRng, nextFloat, nextInt, nextNormal, shuffle, type RngState } from './rng';
 import { summarizeRoster } from './constraints';
+import { keepScore } from './contracts';
 import { selectFirstTeam, simulateSeason, teamStrength } from './season';
-import type { BatterPosition, GameState, PreHistoryEntry, LeagueId, PitcherRole, Player, SeasonResult, Team } from './types';
+import type { BatterPosition, GameState, PreHistoryEntry, LeagueId, PitcherRole, Player, PoolEntry, SeasonResult, Team } from './types';
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
@@ -265,8 +267,8 @@ export function startingConditions(): StartingConditions {
     budget: BUDGET.player,
     popularity: POPULARITY.player,
     targetStrength: TEAM_STRENGTH.player,
-    payrollRatioMin: BUDGET.startPayrollRatio.min,
-    payrollRatioMax: BUDGET.startPayrollRatio.max,
+    payrollRatioMin: STARTING.playerPayrollRatio.min,
+    payrollRatioMax: STARTING.playerPayrollRatio.max,
   };
 }
 
@@ -395,6 +397,7 @@ export function startGame(league: League, teamId: string): GameState {
   // 流出した元主力は高い経験値を持っていく
   const px = POSTSEASON_EXP.start;
   const rivalOrder = teams.filter((t) => t.id !== teamId).sort((a, b) => teamStrength(b) - teamStrength(a) || (a.id < b.id ? -1 : 1)).map((t) => t.id);
+  const yt = STARTING.youngTalent;
   const teamsWithEx = teams.map((t) => {
     const firstIds = new Set(selectFirstTeam(t).lineup.concat([]).map((p) => p.id));
     const ft = selectFirstTeam(t);
@@ -410,10 +413,23 @@ export function startGame(league: League, teamId: string): GameState {
         else if (t.id === teamId) exp = nextInt(rng, 0, px.ownMax);
         else if (firstIds.has(p.id)) exp = clamp(Math.round(base + nextNormal(rng, 0, px.noiseSd)), 0, POSTSEASON_EXP.cap);
         else exp = nextInt(rng, 0, px.benchMax);
-        return { ...p, postseasonExp: exp, ...(dep ? { departedFrom: dep } : {}) };
+        // 開始時から在籍する若手（プロ1〜3年目）にも、まれに覚醒の素質持ち（非公開）を置く
+        const talent = !dep && p.proYears <= yt.maxProYears && nextFloat(rng) < yt.prob ? { hiddenCeiling: nextInt(rng, AWAKENING.ceiling[0], AWAKENING.ceiling[1]) } : {};
+        return { ...p, postseasonExp: exp, ...talent, ...(dep ? { departedFrom: dep } : {}) };
       }),
     };
   });
+  // 開始時の自由契約プール：即戦力級（中堅〜ベテラン）を数人置く（開始時のオフの補強の余地）
+  const sp = STARTING.poolVets;
+  const startingPool: PoolEntry[] = [];
+  const vets = nextInt(rng, sp.min, sp.max);
+  for (let i = 0; i < vets; i++) {
+    const overall = nextInt(rng, sp.overall[0], sp.overall[1]);
+    const gen = generatePlayer(rng, { id: `p${ids.next++}`, origin: 'pro', age: nextInt(rng, sp.age[0], sp.age[1]), currentOverall: overall, potentialOverall: overall + 3 });
+    const player = { ...gen, contract: { ...gen.contract, yearsLeft: 0 }, postseasonExp: nextInt(rng, 0, 3) };
+    const from = rivalOrder[nextInt(rng, 0, rivalOrder.length - 1)] as string;
+    startingPool.push({ player, fromTeamId: from, releasedYear: 0, offseasons: 0, score: keepScore(player) });
+  }
   // 前年（year=0）のシーズンを仮想的に実施して、前年成績・前年順位表を作る
   // プレイヤー球団は「前年最下位」（12球団中、勝率が単独で最も低い）になるまで引き直す（ドラフトのウェーバー順に使う）
   let prev = simulateSeason(teamsWithEx, 0, rng);
@@ -442,7 +458,7 @@ export function startGame(league: League, teamId: string): GameState {
     playerTeamId: teamId,
     rng: { s: league.rng.s },
     nextPlayerId: ids.next,
-    freeAgentPool: [],
+    freeAgentPool: startingPool,
     lastSeasonStats: { year: 0, batting, pitching, farmBatting: prev.farmBatting, farmPitching: prev.farmPitching },
     lastSeasonRecords: prev.final,
     preHistory,

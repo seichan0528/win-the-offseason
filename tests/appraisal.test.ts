@@ -42,7 +42,7 @@ describe('球団の査定（成績連動）', () => {
     expect(bandOf(dev, at(5))).toBe('flat');
   });
   it('査定額＝現年俸 ×（1＋帯の増減率）。UP は中UP・大幅UP、DOWN は小・中', () => {
-    const cur = 10000;
+    const cur = 50000; // 相場より高い年俸（相場への歩み寄りは働かない）
     const p: Player = { ...batter, contract: { salary: cur, yearsLeft: 0 } };
     const mk = (band: keyof typeof APPRAISAL.pct) => Math.round((cur * (1 + APPRAISAL.pct[band])) / SALARY.roundTo) * SALARY.roundTo;
     const a = appraise(p, undefined);
