@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { calcOverall, playerRank } from '../sim/player';
+import { postseasonExperience } from '../sim/experience';
 import { summarizeRoster, teamBudget } from '../sim/constraints';
 import { getLastSeasonStats } from '../sim/season';
 import { offseasonReady } from '../sim/year';
@@ -63,6 +64,7 @@ export function HomeScreen({ game, onPlay, onStep, onQuit }: { game: GameState; 
   }, [game, team, tab, def]);
 
   const goal = game.owner.goal;
+  const exp = postseasonExperience(game, game.playerTeamId);
   const ready = offseasonReady(game);
   const STEP_BUTTON = { summary: "シーズンのまとめへ", draft: "ドラフト会議へ", release: "戦力外の選択へ", fa: "FA・自由契約へ", contracts: "契約更改へ" } as const;
   const blocked = game.phase === 'ready' && !ready.ok;
@@ -80,6 +82,11 @@ export function HomeScreen({ game, onPlay, onStep, onQuit }: { game: GameState; 
         {game.owner.warning && (
           <div className="over" role="alert">⚠ 警告：前年は目標未達でした。（解任制度は現在停止中）</div>
         )}
+      </div>
+
+      <div className="card">
+        <div className="row between"><span>短期決戦の経験</span><strong>{exp.label}</strong></div>
+        <div className="muted small">CS・日本シリーズは経験の差が勝敗に影響します。初出場は不利</div>
       </div>
 
       <div className={`card budget${over > 0 ? ' danger' : ''}`}>

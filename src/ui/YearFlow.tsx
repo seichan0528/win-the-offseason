@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { LEAGUE_NAMES } from '../data/names';
 import type { YearResult } from '../sim/year';
 import type { GameState, LeagueAwards, LeagueId, SeriesResult, StandingRow } from '../sim/types';
+import { experienceLabel } from '../sim/experience';
 import { REACH_LABEL, findPlayer, fmtPct, formatMoney, playerLabel, teamName } from './format';
 
 const LEAGUES: LeagueId[] = ['east', 'west'];
@@ -75,11 +76,21 @@ function SeasonStage({ before, result, onNext }: { before: GameState; result: Ye
   );
 }
 
-function Series({ label, s, teams }: { label: string; s: SeriesResult; teams: GameState['teams'] }) {
+function Series({ label, s, teams, me, exp }: { label: string; s: SeriesResult; teams: GameState['teams']; me?: string; exp?: Record<string, number> }) {
+  const edge = s.experienceEdge ?? 0;
+  // experienceEdge は teamA から見た値
+  const myEdge = me === s.teamA ? edge : me === s.teamB ? -edge : 0;
+  const lab = (id: string) => (exp && exp[id] !== undefined ? experienceLabel(exp[id] as number) : null);
   return (
-    <div className="row between">
-      <span className="muted small">{label}</span>
-      <span>{teamName(teams, s.teamA)} {s.winsA}-{s.winsB} {teamName(teams, s.teamB)}　<strong>勝：{teamName(teams, s.winner)}</strong></span>
+    <div>
+      <div className="row between">
+        <span className="muted small">{label}</span>
+        <span>{teamName(teams, s.teamA)} {s.winsA}-{s.winsB} {teamName(teams, s.teamB)}　<strong>勝：{teamName(teams, s.winner)}</strong></span>
+      </div>
+      {lab(s.teamA) && lab(s.teamB) && (
+        <div className="muted small">短期決戦の経験：{teamName(teams, s.teamA)} {lab(s.teamA)} ／ {teamName(teams, s.teamB)} {lab(s.teamB)}</div>
+      )}
+      {myEdge !== 0 && <div className="small"><strong>経験の差が影響（{myEdge > 0 ? "自球団に有利" : "自球団に不利"}）</strong></div>}
     </div>
   );
 }

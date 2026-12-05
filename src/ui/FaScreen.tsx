@@ -13,7 +13,7 @@ import type { PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { formatMoney, playerLabel, roleLabel, statLines, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
-import { RankBadge } from './RankBadge';
+import { ExpBadge, RankBadge } from './RankBadge';
 
 const INTEREST_LABEL: Record<FaInterest, string> = { high: '脈あり：高', medium: '脈あり：中', low: '脈あり：低' };
 const interestText = (i: FaInterest) => `${i === 'high' ? '◎' : i === 'medium' ? '○' : '△'} ${INTEREST_LABEL[i]}`;
@@ -132,7 +132,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
         <div className={`card player${vetClass(p)}`}>
           <RankBadge rank={rankFromOverall(calcOverall(p))} />
           <div className="grow">
-            <strong>{playerLabel(p)}</strong>
+            <strong>{playerLabel(p)}</strong><ExpBadge p={p} />
             <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目 ／ {roleLabel(p)} ／ 元 {teamName(gs.teams, poolSel.fromTeamId)}</div>
             {statLines(getLastSeasonStats(gs, p.id)).map((l, i) => <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>)}
             <div className="small">要求 {formatMoney(ask.salary)} ／ {ask.years}年</div>
@@ -180,7 +180,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
         <div className={`card player${vetClass(sel.player)}`}>
           <RankBadge rank={rankFromOverall(calcOverall(sel.player))} />
           <div className="grow">
-            <strong>{playerLabel(sel.player)}</strong>
+            <strong>{playerLabel(sel.player)}</strong><ExpBadge p={sel.player} />
             <div className="muted small">{sel.player.age}歳 ／ プロ{sel.player.proYears}年目 ／ {roleLabel(sel.player)} ／ 元 {teamName(gs.teams, sel.fromTeamId)}</div>
             <div className="small">希望 {formatMoney(sel.ask.salary)} ／ {sel.ask.years}年 ／ 他球団の関心 {sel.interest}球団</div>
           </div>
@@ -263,7 +263,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
                 <button type="button" className={`card cand${vetClass(e.player)}`} onClick={() => { const former = e.fromTeamId === me; setPform({ salary: former ? poolAskingDevelopment(e.player).salary : ask.salary, years: ask.years, squad: former ? "development" : "regular" }); setPmsg(null); setPoolId(e.player.id); }}>
                   <RankBadge rank={rankFromOverall(calcOverall(e.player))} />
                   <span className="grow">
-                    <strong>{playerLabel(e.player)}</strong>
+                    <strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} />
                     <span className="muted small block">{e.player.age}歳 ／ プロ{e.player.proYears}年目 ／ {roleLabel(e.player)} ／ 元 {teamName(gs.teams, e.fromTeamId)}</span>
                     {statLines(getLastSeasonStats(gs, e.player.id)).map((l, i) => <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>)}
                     <span className="small block">要求 {formatMoney(ask.salary)}／{ask.years}年</span>
@@ -281,7 +281,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
             <button type="button" className={`card cand${vetClass(r.player)}${r.myOffer ? ' selected' : ''}`} onClick={() => open(r)}>
               <RankBadge rank={rankFromOverall(calcOverall(r.player))} />
               <span className="grow">
-                <strong>{playerLabel(r.player)}</strong>
+                <strong>{playerLabel(r.player)}</strong><ExpBadge p={r.player} />
                 <span className="muted small block">{r.player.age}歳 ／ プロ{r.player.proYears}年目 ／ {roleLabel(r.player)} ／ 元 {teamName(gs.teams, r.fromTeamId)}</span>
                 {statLines(getLastSeasonStats(gs, r.player.id)).map((l, i) => (
                   <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>
