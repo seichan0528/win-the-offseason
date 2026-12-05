@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { DEVELOPMENT, RENEWAL, ROSTER_LIMIT, SALARY } from '../data/balance';
 import { type Violation } from '../sim/constraints';
 import {
-  autoRenewPlayerTeam, convertToDevelopment, releasePenalty, releasePlayer, renewalAcceptRatio, renewalDemand, renewPlayer, unresolvedContracts,
+  autoRenewPlayerTeam, clubAppraisal, convertToDevelopment, promoteToRoster, promotionOffer, releasePenalty, releasePlayer, renewPlayer, unresolvedContracts,
 } from '../sim/contracts';
 import { finishOffseason } from '../sim/offseasonFlow';
 import { calcOverall, rankFromOverall } from '../sim/player';
@@ -20,21 +20,31 @@ const VIO: Record<Violation['code'], string> = {
   budget_over_cap: '予算の上限を超えます',
 };
 const STEP = 100;
-type Mood = 'high' | 'medium' | 'low';
-const MOOD_TEXT: Record<Mood, string> = { high: '◎ 受けてくれそう度：高', medium: '○ 受けてくれそう度：中', low: '△ 受けてくれそう度：低' };
+const BAND: Record<string, { text: string; cls: string }> = {
+  bigUp: { text: '▲▲ 大幅アップ', cls: 'high' },
+  up: { text: '▲ アップ', cls: 'high' },
+  flat: { text: '＝ 据え置き', cls: 'medium' },
+  down: { text: '▼ ダウン', cls: 'low' },
+  bigDown: { text: '▼▼ 大幅ダウン', cls: 'low' },
+};
+
+type Mode = { kind: 'renew' | 'promote'; id: string } | null;
 
 export function ContractScreen({ game, season, onSync, onFront, onFinish }: { game: GameState; season?: SeasonResult; onSync: (g: GameState) => void; onFront: () => void; onFinish: (g: GameState) => void }) {
   const [gs, setGs] = useState<GameState>(game);
   useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [selId, setSelId] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>(null);
+  const [tab, setTab] = useState<'renew' | 'dev'>('renew');
   const [form, setForm] = useState({ salary: 0, years: 1 });
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [flash, setFlash] = useState<Flash | null>(null);
   const [confirmCut, setConfirmCut] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
+  const me = gs.teams.find((t) => t.id === gs.playerTeamId)!;
   const list = unresolvedContracts(gs);
-  const sel = list.find((p) => p.id === selId) ?? null;
+  const devList = me.players.filter((p) => p.squad === 'development');
+  const sel = mode ? me.players.find((p) => p.id === mode.id) ?? null : null;
 
   const header = <BudgetInfo game={gs} />;
 
@@ -45,21 +55,48 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
   const next = () => {
     const fin = finishOffseason(gs);
     if (fin.ok) onFinish(fin.state);
-    else setMsg("契約満了の選手が残っています。合意するか、自由契約にしてください");
+    else setMsg(fin.blockers?.[0]?.message ?? '契約満了の選手が残っています。合意するか、自由契約にしてください');
+  };
+  const back = () => { setMode(null); setConfirmCut(false); setMsg(null); };
+  const openRenew = (id: string) => {
+    const a = clubAppraisal(gs, id);
+    setForm({ salary: a?.salary ?? 0, years: a?.years ?? 1 });
+    setMsg(null);
+    setMode({ kind: 'renew', id });
+  };
+  const openPromote = (id: string) => {
+    const p = me.players.find((x) => x.id === id)!;
+    setForm(promotionOffer(p));
+    setMsg(null);
+    setMode({ kind: 'promote', id });
   };
 
-  if (sel) {
-    const demand = renewalDemand(sel, gs.lastSeasonStats);
-    const acc = renewalAcceptRatio(sel);
-    const ratio = form.salary / demand.salary;
-    const mood: Mood = ratio >= acc + 0.03 ? 'high' : ratio >= acc - 0.05 ? 'medium' : 'low';
+  if (sel && mode) {
+    const promote = mode.kind === 'promote';
     const dev = sel.squad === 'development';
-    const lo = dev ? DEVELOPMENT.minSalary : SALARY.min;
-    const hi = dev ? DEVELOPMENT.maxSalary : SALARY.max;
+    const appraisal = promote ? null : clubAppraisal(gs, sel.id);
+    const lo = promote ? SALARY.min : dev ? DEVELOPMENT.minSalary : SALARY.min;
+    const hi = promote ? SALARY.max : dev ? DEVELOPMENT.maxSalary : SALARY.max;
+    const base = promote ? promotionOffer(sel).salary : appraisal?.salary ?? form.salary;
     const clampSalary = (v: number) => Math.min(hi, Math.max(lo, Math.round(v / SALARY.roundTo) * SALARY.roundTo));
-    const back = () => { setSelId(null); setConfirmCut(false); setMsg(null); };
 
     const offer = () => {
+      if (promote) {
+        const r = promoteToRoster(gs, sel.id, { salary: form.salary, years: form.years });
+        if (r.ok) {
+          setGs(r.state);
+          setFlash({ title: '支配下登録', lines: [`${playerLabel(sel)}　${formatMoney(form.salary)}／${form.years}年`], tone: 'win' });
+          back();
+        } else {
+          const v = r.violations ?? [];
+          setMsg(
+            r.reason === 'constraint' ? `登録できません：${v.length ? v.map((x) => VIO[x.code]).join(' ／ ') : '支配下枠・予算の都合'}`
+            : r.reason === 'bad_offer' ? `年俸は支配下の最低年俸（${formatMoney(SALARY.min)}）以上にしてください`
+            : r.reason === 'wrong_phase' ? '契約更改の段階でのみ登録できます' : '登録できません',
+          );
+        }
+        return;
+      }
       const r = renewPlayer(gs, sel.id, { salary: form.salary, years: form.years });
       setGs(r.state);
       if (r.outcome === 'signed') {
@@ -68,7 +105,7 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
       } else if (r.outcome === 'held') {
         setHeld(new Set(held).add(sel.id));
         setFlash({ title: '保留…', lines: ['モチベーションが下がり、FAのリスクが上がります'], tone: 'lose' });
-        setMsg('保留されました。条件を見直して再提示できます。');
+        setMsg('保留されました。条件を見直して再提示するか、自由契約にしてください。');
       } else if (r.outcome === 'constraint') setMsg(`提示できません：${(r.violations ?? []).map((v) => VIO[v.code]).join(' ／ ')}`);
       else setMsg('この条件は提示できません');
     };
@@ -83,7 +120,7 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
     };
     const cut = () => {
       const r = releasePlayer(gs, sel.id);
-      if (!r.ok) return;
+      if (!r.ok) { setMsg(r.reason === 'recent_draftee' ? '今年・前年のドラフト指名選手は戦力外にできません' : '戦力外にできません'); return; }
       setGs(r.state);
       setFlash({ title: '戦力外通告', lines: [`${playerLabel(sel)}（${sel.age}歳）は自由契約になりました`], tone: 'lose' });
       back();
@@ -101,17 +138,25 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
             {statLines(getLastSeasonStats(gs, sel.id)).map((l, i) => (
               <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>
             ))}
-            <div className="small">現年俸 {formatMoney(sel.contract.salary)} ／ 希望 {formatMoney(demand.salary)}</div>
+            <div className="small">現年俸 {formatMoney(sel.contract.salary)}</div>
           </div>
         </div>
+        {appraisal && (
+          <div className={`card interest-${BAND[appraisal.band]?.cls ?? 'medium'}`} role="status">
+            <div className="muted small">球団査定</div>
+            <strong>{BAND[appraisal.band]?.text}　{formatMoney(appraisal.salary)}／{appraisal.years}年</strong>
+            <div className="muted small">査定どおりの提示が基本です。査定以上ならほぼ合意、まれに保留されます。</div>
+          </div>
+        )}
+        {promote && <div className="notice">育成選手を支配下に登録します。年俸は支配下の最低年俸以上、支配下枠（{ROSTER_LIMIT}人）と予算の範囲内です。</div>}
         <div className="card">
-          <div className="muted small">提示する年俸</div>
+          <div className="muted small">{promote ? '登録時の年俸' : '提示する年俸'}</div>
           <div className="row between">
             <button type="button" className="btn" aria-label="年俸を下げる" onClick={() => setForm({ ...form, salary: clampSalary(form.salary - STEP) })}>－</button>
             <strong>{formatMoney(form.salary)}</strong>
             <button type="button" className="btn" aria-label="年俸を上げる" onClick={() => setForm({ ...form, salary: clampSalary(form.salary + STEP) })}>＋</button>
           </div>
-          <input type="range" className="slider" aria-label="年俸" min={lo} max={Math.min(hi, Math.max(demand.salary * 2, lo + 1000))} step={SALARY.roundTo}
+          <input type="range" className="slider" aria-label="年俸" min={lo} max={Math.min(hi, Math.max(base * 2, lo + 1000))} step={SALARY.roundTo}
             value={Math.min(form.salary, hi)} onChange={(e) => setForm({ ...form, salary: clampSalary(Number(e.target.value)) })} />
         </div>
         <div className="card">
@@ -122,28 +167,25 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
             ))}
           </div>
         </div>
-        <div className={`card interest-${mood}`} role="status">
-          <strong>{MOOD_TEXT[mood]}</strong>
-          <div className="muted small">{sel.yearsWithTeam >= 8 ? '在籍が長い功労者なので、多少の減俸でも受けてくれる可能性があります。' : '希望額に近いほど受けてくれやすくなります。'}</div>
-        </div>
-        {held.has(sel.id) && <div className="notice">保留中：モチベーションが下がっています。</div>}
+        {!promote && held.has(sel.id) && <div className="notice">保留中：モチベーションが下がっています。</div>}
 
         <div className="sticky-bar col">
           {msg && <div className="over small" role="alert">{msg}</div>}
-          {confirmCut && <div className="over small" role="alert">{(releasePenalty(gs, sel.id)?.total ?? 0) > 0 ? `違約金 ${formatMoney(releasePenalty(gs, sel.id)!.total)}（翌シーズンの予算から一括控除）` : '違約金なし（契約満了）'}</div>}
+          {!promote && confirmCut && <div className="over small" role="alert">{(releasePenalty(gs, sel.id)?.total ?? 0) > 0 ? `違約金 ${formatMoney(releasePenalty(gs, sel.id)!.total)}（翌シーズンの予算から一括控除）` : '違約金なし（契約満了）'}</div>}
           <div className="row">
             <button type="button" className="btn grow" onClick={back}>戻る</button>
-            {sel.squad === 'regular' && <button type="button" className="btn grow" onClick={toDev}>育成契約へ</button>}
-            {confirmCut
+            {!promote && sel.squad === 'regular' && <button type="button" className="btn grow" onClick={toDev}>育成契約へ</button>}
+            {!promote && (confirmCut
               ? <button type="button" className="btn grow danger-btn" onClick={cut}>本当に戦力外（取り消し不可）</button>
-              : <button type="button" className="btn grow" onClick={() => setConfirmCut(true)}>戦力外</button>}
+              : <button type="button" className="btn grow" onClick={() => setConfirmCut(true)}>戦力外</button>)}
           </div>
-          <button type="button" className="btn primary" onClick={offer}>この条件で提示</button>
+          <button type="button" className="btn primary" onClick={offer}>{promote ? '支配下に登録する' : 'この条件で提示'}</button>
         </div>
       </section>
     );
   }
 
+  const rows = tab === 'renew' ? list : devList;
   return (
     <section className="screen tall">
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
@@ -152,14 +194,18 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
         <h2>契約更改</h2>
       </header>
       {header}
-      <p className="notice">契約満了 {list.length}人。選手を選んで年俸と年数を提示します。保留（受諾ライン未満）の場合は、条件を見直して再提示するか、自由契約にしてください。全員が決まるまで次へ進めません。</p>
+      <p className="notice">契約満了 {list.length}人。球団査定を目安に提示します。保留された場合は、条件を見直して再提示するか、自由契約にしてください。全員が決まるまで次へ進めません。</p>
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'renew'} className={tab === 'renew' ? 'active' : ''} onClick={() => setTab('renew')}>更改対象（{list.length}）</button>
+        <button role="tab" aria-selected={tab === 'dev'} className={tab === 'dev' ? 'active' : ''} onClick={() => setTab('dev')}>育成選手（{devList.length}）</button>
+      </div>
       <ul className="list">
-        {list.length === 0 && <li className="card muted">契約満了の選手はいません</li>}
-        {list.map((p) => {
-          const demand = renewalDemand(p, gs.lastSeasonStats);
+        {rows.length === 0 && <li className="card muted">{tab === 'renew' ? '契約満了の選手はいません' : '育成選手はいません'}</li>}
+        {rows.map((p) => {
+          const a = tab === 'renew' ? clubAppraisal(gs, p.id) : null;
           return (
             <li key={p.id}>
-              <button type="button" className={`card cand${vetClass(p)}`} onClick={() => { setForm({ salary: demand.salary, years: demand.years }); setMsg(null); setSelId(p.id); }}>
+              <button type="button" className={`card cand${vetClass(p)}`} onClick={() => (tab === 'renew' ? openRenew(p.id) : openPromote(p.id))}>
                 <RankBadge rank={rankFromOverall(calcOverall(p))} />
                 <span className="grow">
                   <strong>{playerLabel(p)}{held.has(p.id) ? '（保留中）' : ''}</strong>
@@ -167,7 +213,11 @@ export function ContractScreen({ game, season, onSync, onFront, onFinish }: { ga
                   {statLines(getLastSeasonStats(gs, p.id)).map((l, i) => (
                     <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>
                   ))}
-                  <span className="small block">現年俸 {formatMoney(p.contract.salary)} → 希望 {formatMoney(demand.salary)}</span>
+                  <span className="small block">
+                    現年俸 {formatMoney(p.contract.salary)}
+                    {a && <> → 査定 <strong>{BAND[a.band]?.text} {formatMoney(a.salary)}</strong></>}
+                    {tab === 'dev' && <> ／ <strong>支配下登録できます</strong></>}
+                  </span>
                 </span>
               </button>
             </li>

@@ -4,21 +4,22 @@ import { type Violation } from '../sim/constraints';
 import {
   advanceDraft, checkSigning, pendingAction, submitBid, submitPick, type DraftState,
 } from '../sim/draftFlow';
-import { calcOverall, calcPotentialOverall, rankFromOverall } from '../sim/player';
-import type { GameState, Player, Rank } from '../sim/types';
+import { calcOverall, rankFromOverall } from '../sim/player';
+import { scoutingReport } from '../sim/scouting';
+import type { GameState, Player } from '../sim/types';
 import { ORIGIN_LABEL, formatMoney, playerLabel, roleLabel, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { RankBadge } from './RankBadge';
 
-/** 潜在のぼかし。選手IDから決まる固定のずれ（±3）を加え、±5の幅で表示する（真値は出さない） */
-function potentialEstimate(p: Player): { center: number; label: string } {
-  let h = 2166136261;
-  for (let i = 0; i < p.id.length; i++) h = Math.imul(h ^ p.id.charCodeAt(i), 16777619);
-  const offset = ((h >>> 0) % 7) - 3;
-  const center = calcPotentialOverall(p) + offset;
-  const lo: Rank = rankFromOverall(center - 5);
-  const hi: Rank = rankFromOverall(center + 5);
-  return { center, label: lo === hi ? `${lo}?` : `${lo}〜${hi}?` };
+/** スカウト評（特徴・長所短所・コメント）。真の能力値は出さない */
+function ScoutLine({ p }: { p: Player }) {
+  const r = scoutingReport(p);
+  return (
+    <span className="small block scout">
+      <span className="block">{r.headline}{r.traits.length > 0 ? ` ／ ${r.traits.join(' ／ ')}` : ''}</span>
+      <span className="muted block">{r.quote}</span>
+    </span>
+  );
 }
 
 const VIOLATION_TEXT: Record<Violation['code'], (v: Violation) => string> = {
@@ -30,7 +31,7 @@ const VIOLATION_TEXT: Record<Violation['code'], (v: Violation) => string> = {
 const reasonText = (vs: Violation[]): string => vs.map((v) => VIOLATION_TEXT[v.code](v)).join(' ／ ');
 
 type Tab = 'all' | 'pitcher' | 'batter';
-type Sort = 'overall' | 'potential' | 'age';
+type Sort = 'overall' | 'age';
 
 export interface Flash { title: string; lines: string[]; tone?: 'win' | 'lose' }
 
@@ -68,7 +69,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
 
   const rows = useMemo(() => {
     const list = d.remaining.map((id) => cand.get(id) as Player).filter((p) => tab === 'all' || p.kind === tab);
-    const key = (p: Player) => (sort === 'overall' ? calcOverall(p) : sort === 'potential' ? potentialEstimate(p).center : -p.age);
+    const key = (p: Player) => (sort === 'overall' ? calcOverall(p) : -p.age);
     return list.sort((a, b) => key(b) - key(a) || (a.id < b.id ? -1 : 1));
   }, [d.remaining, cand, tab, sort]);
 
@@ -154,7 +155,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
                   <div className="muted small">
                     {k.squad === 'development' ? '育成' : ''}{k.round}{k.squad === 'development' ? '巡' : '位'} ／ {ORIGIN_LABEL[p.origin]} ／ {p.age}歳 ／ {roleLabel(p)}
                   </div>
-                  <div className="muted small">潜在 {potentialEstimate(p).label}</div>
+                  <ScoutLine p={p} />
                 </div>
               </li>
             );
@@ -191,7 +192,6 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         並べ替え
         <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
           <option value="overall">総合力</option>
-          <option value="potential">潜在</option>
           <option value="age">若い順</option>
         </select>
         <span className="muted small">残り {rows.length}人</span>
@@ -214,7 +214,8 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
                   <span className="muted small block">
                     {ORIGIN_LABEL[p.origin]} ／ {p.age}歳 ／ {p.kind === 'pitcher' ? '投手' : '野手'} {roleLabel(p)}
                   </span>
-                  <span className="small block">潜在 {potentialEstimate(p).label}{ng ? ' ／ 指名不可' : ''}</span>
+                  <ScoutLine p={p} />
+                  {ng && <span className="small block over">指名不可</span>}
                 </span>
               </button>
             </li>

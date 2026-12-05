@@ -8,7 +8,7 @@ import { ContractScreen } from './ContractScreen';
 import { DraftScreen } from './DraftScreen';
 import { EndingScreen } from './EndingScreen';
 import { FaScreen } from './FaScreen';
-import { enterFa, enterRelease2, enterRelease } from './flow';
+import { enterDraft, enterFa, enterRelease } from './flow';
 import { HomeScreen } from './HomeScreen';
 import { ReleaseScreen } from './ReleaseScreen';
 import { newSeed } from './seed';
@@ -58,7 +58,7 @@ function App() {
     const note = r.note && <p className="notice">{r.note}</p>;
     switch (g.phase) {
       case 'summary':
-        return <SummaryScreen game={g} season={r.season} onNext={() => advance({ ...enterRelease(g), note: null })} />;
+        return <SummaryScreen game={g} season={r.season} onNext={() => advance({ ...enterDraft(g), note: null })} />;
       case 'draft': {
         const d = r.draft ?? startDraft(g, r.season);
         return (
@@ -70,7 +70,7 @@ function App() {
               start={d}
               onSync={(draft) => patch({ draft })}
               onFront={goHome}
-              onFinish={(done) => advance({ game: enterRelease2(done), note: null })}
+              onFinish={(done) => advance({ game: enterRelease(done), note: null })}
             />
           </>
         );
@@ -82,9 +82,8 @@ function App() {
             <ReleaseScreen
               key={`rel${g.year}`}
               game={g}
-              stage="second"
-              retired={[]}
-              expired={[]}
+              retired={r.retired}
+              expired={r.expired}
               onSync={(game) => patch({ game })}
               onFront={goHome}
               onFinish={(game, auto) => advance({ game: enterFa(game, auto).game, note: null })}

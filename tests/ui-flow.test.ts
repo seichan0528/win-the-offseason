@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { releaseToDevelopment, autoRenewPlayerTeam, offseasonPenalties, releasePenalty, releasePlayer, renewPlayer, renewalDemand, unresolvedContracts } from '../src/sim/contracts';
+import { clubAppraisal, promoteToRoster, promotionOffer, releasableRoster, releaseToDevelopment, autoRenewPlayerTeam, offseasonPenalties, releasePenalty, releasePlayer, renewPlayer, unresolvedContracts } from '../src/sim/contracts';
 import { advanceDraft, pendingAction, startDraft, submitBid, submitPick, type DraftState } from '../src/sim/draftFlow';
 import { listFaMarket } from '../src/sim/fa';
 import { offseasonReady, playSeason } from '../src/sim/year';
 import { analyzeSeason } from '../src/sim/analysis';
-import { enterContracts, enterFa, enterReady, enterRelease, enterRelease2 } from '../src/ui/flow';
+import { enterContracts, enterDraft, enterFa, enterReady, enterRelease } from '../src/ui/flow';
 import { newGame } from './helpers';
 import type { GameState } from '../src/sim/types';
 
@@ -28,14 +28,14 @@ function run(manual: boolean, draftMode: 'pass' | 'auto'): GameState {
       expect(played.state.phase).toBe('summary');
       g = played.state;
     }
-    g = enterRelease(g).game;
+    g = enterDraft(g).game;
     expect(g.phase).toBe('draft');
     let d = startDraft(g);
     d = draftMode === 'pass' ? passDraft(d) : advanceDraft(d, { autoPlayer: true });
     expect(pendingAction(d).kind).toBe('done');
-    g = enterRelease2(d);
+    g = enterRelease(d);
     expect(g.phase).toBe('release');
-    g = enterFa(g).game; // 戦力外は0人で締め切り
+    g = enterFa(g).game; // 戦力外は0人で締め切り（人数上限なし）
     expect(g.phase).toBe('fa');
     expect(g.fa).not.toBeNull();
     expect(listFaMarket(g).length).toBeGreaterThanOrEqual(0);
@@ -44,7 +44,7 @@ function run(manual: boolean, draftMode: 'pass' | 'auto'): GameState {
     if (manual) {
       // 手動：更改できる者は更改、残りは自由契約
       for (const p of unresolvedContracts(g)) {
-        const r = renewPlayer(g, p.id, { salary: renewalDemand(p, g.lastSeasonStats).salary * 1.3, years: 1 });
+        const r = renewPlayer(g, p.id, { salary: (clubAppraisal(g, p.id)?.salary ?? 0) * 1.1, years: 1 });
         g = r.ok ? r.state : releasePlayer(g, p.id).state;
       }
       const fin = enterReady(g);
@@ -74,8 +74,8 @@ describe('UI遷移（開始 → 1年目 → 2年目オフ → 2年目）', () =>
   });
   it('契約満了者が残ると次へ進めない（理由つき）', () => {
     let g = newGame('uiflow2');
-    g = enterRelease(g).game;
-    g = enterFa(enterRelease2(advanceDraft(startDraft(g), { autoPlayer: true }))).game;
+    g = enterDraft(g).game;
+    g = enterFa(enterRelease(advanceDraft(startDraft(g), { autoPlayer: true }))).game;
     g = enterContracts(g).state;
     // 契約満了者がいなくても通る／いる場合は ok=false か reason が付く
     const r = enterReady(g);
@@ -84,29 +84,55 @@ describe('UI遷移（開始 → 1年目 → 2年目オフ → 2年目）', () =>
       expect(r.reason).toBe('unresolved_contracts');
     } else expect(r.ok).toBe(true);
   });
-  it('違約金：契約が残る選手を切ると一括控除の対象になる', () => {
-    let g: GameState = { ...enterRelease(newGame('uiflow3')).game, phase: 'release' };
-    const p = g.teams.find((x) => x.id === g.playerTeamId)!.players.find((x) => x.contract.yearsLeft > 1)!;
+  /** 開始 → まとめ → ドラフト（おまかせ）→ 戦力外の段階 */
+  const atRelease = (seed: string): GameState => enterRelease(advanceDraft(startDraft(enterDraft(newGame(seed)).game), { autoPlayer: true }));
+  const mine = (g: GameState) => g.teams.find((x) => x.id === g.playerTeamId)!;
+
+  it('違約金：契約が残る選手を切ると一括控除の対象になる。今年のドラフト指名選手は一覧に出ず切れない', () => {
+    let g = atRelease('uiflow3');
+    expect(g.phase).toBe('release');
+    const list = releasableRoster(g);
+    const draftee = mine(g).players.find((p) => p.draftYear === g.year)!;
+    if (draftee) {
+      expect(list.some((e) => e.player.id === draftee.id)).toBe(false);
+      expect(releasePlayer(g, draftee.id).reason).toBe('recent_draftee');
+    }
+    const p = list.find((e) => e.player.contract.yearsLeft > 1)!.player;
     const info = releasePenalty(g, p.id)!;
     expect(info.total).toBeGreaterThan(0);
     const r = releasePlayer(g, p.id);
     expect(r.penalty?.total).toBe(info.total);
     expect(offseasonPenalties(r.state).newTotal).toBe(info.total);
-    g = enterFa(enterRelease2(advanceDraft(startDraft(r.state), { autoPlayer: true }))).game;
+    g = enterFa(r.state).game;
     expect(g.phase).toBe('fa');
   });
   it('育成再契約：支配下から育成へ（違約金なし）', () => {
-    let g: GameState = { ...enterRelease(newGame('uiflow4')).game, phase: 'release' };
-    const me = () => g.teams.find((x) => x.id === g.playerTeamId)!;
-    const before = me().players.filter((p) => p.squad === 'regular').length;
-    const target = me().players.find((p) => p.squad === 'regular')!;
-    const r = releaseToDevelopment(g, target.id);
+    let g = atRelease('uiflow4');
+    const before = mine(g).players.filter((p) => p.squad === 'regular').length;
+    const entry = releasableRoster(g).find((e) => e.canToDevelopment)!;
+    const r = releaseToDevelopment(g, entry.player.id);
     expect(r.ok).toBe(true);
     g = r.state;
-    expect(me().players.find((p) => p.id === target.id)!.squad).toBe('development');
-    expect(me().players.filter((p) => p.squad === 'regular').length).toBe(before - 1);
+    expect(mine(g).players.find((p) => p.id === entry.player.id)!.squad).toBe('development');
+    expect(mine(g).players.filter((p) => p.squad === 'regular').length).toBe(before - 1);
     expect(offseasonPenalties(g).newTotal).toBe(0);
-    const e = enterFa(g);
-    expect(e.game.phase).toBe('fa');
+    expect(enterFa(g).game.phase).toBe('fa');
+  });
+  it('契約更改：球団査定の額で提示でき、育成選手を支配下に登録できる', () => {
+    let g = enterContracts(enterFa(atRelease('uiflow5')).game).state;
+    expect(g.phase).toBe('contracts');
+    for (const p of unresolvedContracts(g)) {
+      const a = clubAppraisal(g, p.id)!;
+      expect(['bigUp', 'up', 'flat', 'down', 'bigDown']).toContain(a.band);
+      const r = renewPlayer(g, p.id, { salary: a.salary, years: a.years });
+      g = r.ok ? r.state : releasePlayer(g, p.id).state;
+    }
+    const dev = mine(g).players.find((p) => p.squad === 'development');
+    if (dev) {
+      const r = promoteToRoster(g, dev.id, promotionOffer(dev));
+      if (r.ok) g = r.state;
+      else expect(['constraint', 'bad_offer']).toContain(r.reason);
+    }
+    expect(enterReady(g).ok).toBe(true);
   });
 });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { poolAskingDevelopment, releasePenalty, releasePlayer, releaseToDevelopment } from '../sim/contracts';
+import { poolAskingDevelopment, releasableRoster, releasePlayer, releaseToDevelopment } from '../sim/contracts';
 import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
@@ -20,8 +20,6 @@ const VIO: Record<string, string> = {
 
 interface Props {
   game: GameState;
-  /** first=シーズン直後の戦力外 / second=ドラフト後の第二次戦力外（新人を含め枠を整理） */
-  stage?: 'first' | 'second';
   retired?: Retirement[];
   expired?: ExpiredContract[];
   onSync: (g: GameState) => void;
@@ -31,10 +29,9 @@ interface Props {
 }
 
 /** 戦力外の選択。契約が残っていても切れるが、取り返しがつかないので画面内で2段階確認する */
-export function ReleaseScreen({ game, stage = 'first', retired = [], expired = [], onSync, onFront, onFinish }: Props) {
-  const second = stage === 'second';
+export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFront, onFinish }: Props) {
   const [gs, setGs] = useState(game);
-  const [tab, setTab] = useState<'expired' | 'pitcher' | 'batter'>(stage !== 'second' && game.teams.find((t) => t.id === game.playerTeamId)!.players.some((p) => p.contract.yearsLeft === 0) ? 'expired' : 'pitcher');
+  const [tab, setTab] = useState<'expired' | 'pitcher' | 'batter'>(game.teams.find((t) => t.id === game.playerTeamId)!.players.some((p) => p.contract.yearsLeft === 0) ? 'expired' : 'pitcher');
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [confirmKind, setConfirmKind] = useState<'cut' | 'dev'>('cut');
   const [errMsg, setErrMsg] = useState<string | null>(null);
@@ -45,15 +42,16 @@ export function ReleaseScreen({ game, stage = 'first', retired = [], expired = [
   const team = gs.teams.find((t) => t.id === me)!;
   const expiredSet = new Set(expired.map((e) => e.playerId));
   const myRetired = retired.filter((r) => r.teamId === me);
+  const roster = useMemo(() => releasableRoster(gs), [gs]);
   const rows = useMemo(
     () =>
-      team.players
-        .filter((p) => (tab === 'expired' ? p.contract.yearsLeft === 0 : p.kind === tab))
-        .sort((a, b) => calcOverall(a) - calcOverall(b) || (a.id < b.id ? -1 : 1)),
-    [team, tab],
+      roster
+        .filter((e) => (tab === 'expired' ? e.player.contract.yearsLeft === 0 : e.player.kind === tab))
+        .sort((a, b) => calcOverall(a.player) - calcOverall(b.player) || (a.player.id < b.player.id ? -1 : 1)),
+    [roster, tab],
   );
 
-  const full = false;
+  const penaltyOf = (id: string) => roster.find((e) => e.player.id === id)?.penalty.total ?? 0;
   const ask = (id: string, kind: 'cut' | 'dev') => { setConfirmId(id); setConfirmKind(kind); setErrMsg(null); };
   const dev = (id: string) => {
     const p = team.players.find((x) => x.id === id)!;
@@ -84,7 +82,7 @@ export function ReleaseScreen({ game, stage = 'first', retired = [], expired = [
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
         <div className="muted small">{gs.year}年目 オフ</div>
-        <h2>{second ? '第二次戦力外' : '戦力外の選択'}</h2>
+        <h2>戦力外</h2>
       </header>
       <BudgetInfo game={gs} />
       {myRetired.length > 0 && (
@@ -93,7 +91,7 @@ export function ReleaseScreen({ game, stage = 'first', retired = [], expired = [
           {myRetired.map((r) => <div key={r.player.id} className="small">{playerLabel(r.player)}（{r.player.age}歳）</div>)}
         </div>
       )}
-      <p className="notice">{second ? 'ドラフトで指名した新人を含め、枠を整理できます。切らなくても（0人でも）進めます。' : '切る選手を選んでください。切らなくても進めます。契約満了の選手は、あとでFA・契約更改で扱います。'}</p>
+      <p className="notice">切る選手を選んでください。切らなくても進めます。契約満了の選手は、あとでFA・契約更改で扱います。今年・前年のドラフト指名選手は戦力外にできません。</p>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'expired'} className={tab === 'expired' ? 'active' : ''} onClick={() => setTab('expired')}>契約満了</button>
         <button role="tab" aria-selected={tab === 'pitcher'} className={tab === 'pitcher' ? 'active' : ''} onClick={() => setTab('pitcher')}>投手</button>
@@ -101,7 +99,7 @@ export function ReleaseScreen({ game, stage = 'first', retired = [], expired = [
       </div>
       <ul className="list">
         {rows.length === 0 && <li className="card muted">該当する選手はいません</li>}
-        {rows.map((p) => (
+        {rows.map(({ player: p, canToDevelopment }) => (
           <li key={p.id} className={`card player${vetClass(p)}`}>
             <RankBadge rank={rankFromOverall(calcOverall(p))} />
             <div className="grow">
@@ -115,7 +113,7 @@ export function ReleaseScreen({ game, stage = 'first', retired = [], expired = [
                   <div className="small over">
                     {confirmKind === "dev"
                       ? "支配下枠が1つ空き、育成選手として残ります（違約金なし、他球団に取られません）"
-                      : penaltyText(releasePenalty(gs, p.id)?.total ?? 0)}
+                      : penaltyText(penaltyOf(p.id))}
                   </div>
                   {errMsg && <div className="small over" role="alert">{errMsg}</div>}
                   <div className="row">
@@ -127,8 +125,8 @@ export function ReleaseScreen({ game, stage = 'first', retired = [], expired = [
                 </>
               ) : (
                 <div className="row">
-                  <button type="button" className="btn grow" disabled={full} onClick={() => ask(p.id, "cut")}>戦力外（自由契約）</button>
-                  {p.squad === "regular" && <button type="button" className="btn grow" disabled={full} onClick={() => ask(p.id, "dev")}>育成で再契約</button>}
+                  <button type="button" className="btn grow" onClick={() => ask(p.id, "cut")}>戦力外（自由契約）</button>
+                  {p.squad === "regular" && <button type="button" className="btn grow" disabled={!canToDevelopment} onClick={() => ask(p.id, "dev")}>育成で再契約</button>}
                 </div>
               )}
             </div>
@@ -140,7 +138,7 @@ export function ReleaseScreen({ game, stage = 'first', retired = [], expired = [
           <button type="button" className="btn" onClick={onFront}>フロントへ</button>
           <button type="button" className="btn grow" onClick={() => onFinish(gs, true)}>おまかせ</button>
         </div>
-        <button type="button" className="btn primary" onClick={() => onFinish(gs, false)}>{second ? '戦力外を締め切る（FAへ）' : '戦力外を締め切る（ドラフトへ）'}</button>
+        <button type="button" className="btn primary" onClick={() => onFinish(gs, false)}>戦力外を締め切る（FAへ）</button>
       </div>
     </section>
   );

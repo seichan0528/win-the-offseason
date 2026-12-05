@@ -11,18 +11,18 @@ import type { GameState, PoolEntry, SeasonResult } from '../sim/types';
 
 export interface ReleaseEntry { retired: Retirement[]; expired: ExpiredContract[] }
 
-/** シーズンのまとめ → 戦力外 */
-export function enterRelease(g: GameState): { game: GameState } & ReleaseEntry {
+/** シーズンのまとめ → ドラフト */
+export function enterDraft(g: GameState): { game: GameState } & ReleaseEntry {
   const r = advanceToDraft(g);
   return { game: r.state, retired: r.retired, expired: r.expiredContracts };
 }
 
-/** ドラフト → 第二次戦力外 */
-export function enterRelease2(d: DraftState): GameState {
+/** ドラフト → 戦力外 */
+export function enterRelease(d: DraftState): GameState {
   return finishDraft(d);
 }
 
-/** 第二次戦力外 → FA市場を開く（auto: 自球団もおまかせで戦力外を決める） */
+/** 戦力外 → FA市場を開く（auto: 自球団もおまかせで戦力外を決める） */
 export function enterFa(g: GameState, auto = false): { game: GameState; released: PoolEntry[] } {
   const r = finishRelease(g, { autoPlayerTeam: auto });
   return { game: openFaMarket(r.state, {}), released: r.released };
