@@ -8,7 +8,7 @@
  * 日本一でクリア、オーナー目標の連続未達で解任、10年で日本一なしなら期限切れ。
  * 注意：育成重視・補強重視ボットは真の潜在値を見ている（スカウト未実装のため）。scripts/gmBots.ts 参照。
  */
-import * as BALANCE from '../src/data/balance';
+import { applyOverrides } from './overrides';
 import { OWNER } from '../src/data/balance';
 import { generateLeague, startGame } from '../src/sim/team';
 import { teamStrength } from '../src/sim/season';
@@ -115,23 +115,6 @@ function runOne(d: Difficulty, strat: StrategyId, i: number, st: Stats): void {
   if (pennant) st.pennantRuns++;
 }
 
-/**
- * 探索用の一時上書き：--set=OWNER.improvement.winsGain=8,FA.ai.maxBids=4（値はJSON）。ファイルは書き換えない。
- * 実行時にだけ定数オブジェクトを書き換える（sim は定数を import して参照するので反映される）。
- */
-function applyOverrides(): void {
-  const a = process.argv.slice(2).find((x) => x.startsWith('--set='));
-  if (!a) return;
-  for (const kv of a.slice(6).split(';')) {
-    const i = kv.indexOf('=');
-    const path = kv.slice(0, i).split('.');
-    const val = JSON.parse(kv.slice(i + 1)) as unknown;
-    let o = BALANCE as unknown as Record<string, unknown>;
-    for (const k of path.slice(0, -1)) o = o[k] as Record<string, unknown>;
-    o[path[path.length - 1]!] = val;
-    console.log(`[override] ${kv}`);
-  }
-}
 applyOverrides();
 
 const n = parseN();
