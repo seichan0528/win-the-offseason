@@ -7,10 +7,9 @@ import {
 import type { AwakeningRecord } from '../sim/awakening';
 import { finishOffseason } from '../sim/offseasonFlow';
 import { calcOverall, rankFromOverall } from '../sim/player';
-import { getLastSeasonStats } from '../sim/season';
 import type { GameState, SeasonResult } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { careerLabel, formatMoney, playerLabel, roleLabel, statLines, vetClass } from './format';
+import { careerLabel, formatMoney, playerLabel, roleLabel, playerLines, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { RankBadge } from './RankBadge';
 
@@ -136,7 +135,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
           <div className="grow">
             <strong>{playerLabel(sel)}</strong>
             <div className="muted small">{sel.age}歳 ／ プロ{sel.proYears}年目{careerLabel(sel) ? ` ／ ${careerLabel(sel)}` : ''} ／ {roleLabel(sel)} ／ 在籍{sel.yearsWithTeam}年 ／ {dev ? '育成' : '支配下'}</div>
-            {statLines(getLastSeasonStats(gs, sel.id)).map((l, i) => (
+            {playerLines(gs, sel.id).map((l, i) => (
               <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>
             ))}
             <div className="small">現年俸 {formatMoney(sel.contract.salary)}</div>
@@ -227,7 +226,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
                 <span className="grow">
                   <strong>{playerLabel(p)}{held.has(p.id) ? '（保留中）' : ''}</strong>
                   <span className="muted small block">{p.age}歳 ／ プロ{p.proYears}年目{careerLabel(p) ? ` ／ ${careerLabel(p)}` : ''} ／ {roleLabel(p)} ／ 在籍{p.yearsWithTeam}年 ／ {p.squad === 'development' ? '育成' : '支配下'}</span>
-                  {statLines(getLastSeasonStats(gs, p.id)).map((l, i) => (
+                  {playerLines(gs, p.id).map((l, i) => (
                     <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>
                   ))}
                   <span className="small block">

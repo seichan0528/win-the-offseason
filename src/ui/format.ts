@@ -26,7 +26,9 @@ export function roleLabel(p: Player): string {
   return p.kind === 'pitcher' ? ROLE_LABEL[p.pitcherRole] : POSITION_LABEL[p.position] ?? p.position;
 }
 
-import type { PlayerSeasonLine, SeasonReach, Team } from '../sim/types';
+import { absenceReason, careerHigh } from '../sim/career';
+import { getLastSeasonStats } from '../sim/season';
+import type { BattingLine, GameState, PitchingLine, PlayerSeasonLine, SeasonReach, Team } from '../sim/types';
 
 export const REACH_LABEL: Record<SeasonReach, string> = {
   missedPostseason: 'ポストシーズン進出ならず',
@@ -86,4 +88,22 @@ export const vetClass = (p: { proYears: number }): string => (p.proYears > VETER
 /** ドラフト経歴（「ドラフト3位」「育成1位」）。ドラフト入団でなければ null */
 export function careerLabel(p: { draftRound?: number; draftedAs?: string }): string | null {
   return p.draftRound ? `${p.draftedAs === 'development' ? '育成' : 'ドラフト'}${p.draftRound}位` : null;
+}
+
+/** 選手行に出す成績欄：前年成績（なければ理由）＋キャリアハイ */
+export function playerLines(state: GameState, id: string): StatLine[] {
+  const st = getLastSeasonStats(state, id);
+  const lines: StatLine[] = st.first || st.farm ? statLines(st) : [{ label: null, text: absenceReason(state, id)?.label ?? '前年の成績なし' }];
+  const ch = careerHigh(state, id);
+  if (ch) {
+    const ago = state.lastSeasonStats.year - ch.year;
+    const when = ago <= 0 ? '前年' : `${ago + 1}年前`;
+    const l = ch.line;
+    const text =
+      ch.kind === 'batter'
+        ? `打率${fmtAvg((l as BattingLine).avg)} ${(l as BattingLine).hr}本 ${(l as BattingLine).rbi}打点`
+        : `${(l as PitchingLine).wins}勝${(l as PitchingLine).saves > 0 ? ` ${(l as PitchingLine).saves}S` : ''}${(l as PitchingLine).holds > 0 ? ` ${(l as PitchingLine).holds}H` : ''} 防御率${(l as PitchingLine).era.toFixed(2)}`;
+    lines.push({ label: 'キャリアハイ', text: `${text}（${when}）` });
+  }
+  return lines;
 }

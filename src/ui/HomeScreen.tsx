@@ -10,7 +10,7 @@ import { offseasonReady } from '../sim/year';
 import { OWNER, ROSTER_LIMIT } from '../data/balance';
 import { LEAGUE_NAMES } from '../data/names';
 import type { GameState, Player } from '../sim/types';
-import { careerLabel, formatMoney, playerLabel, roleLabel, statLines, vetClass } from './format';
+import { careerLabel, formatMoney, playerLabel, roleLabel, playerLines, vetClass } from './format';
 import { RankBadge } from './RankBadge';
 
 type SortKey = 'overall' | 'age' | 'proYears' | 'salary' | 'years' | 'avg' | 'hr' | 'rbi' | 'era' | 'wins' | 'saves';
@@ -142,7 +142,7 @@ export function HomeScreen({ game, awakenings = [], onAwakeningsClose, onPlay, o
                 {p.contract.yearsLeft === 0 && game.phase !== 'summary' && game.phase !== 'ready' && <span className="tag">契約満了</span>}{roleLabel(p)} ／ {p.age}歳 ／ プロ{p.proYears}年目{careerLabel(p) ? ` ／ ${careerLabel(p)}` : ''} ／ {p.squad === 'regular' ? '支配下' : '育成'}
               </div>
               <div className="muted small">年俸 {formatMoney(p.contract.salary)} ／ 残り{p.contract.yearsLeft}年</div>
-              {statLines(getLastSeasonStats(game, p.id)).map((l, i) => (
+              {playerLines(game, p.id).map((l, i) => (
                 <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>
               ))}
             </div>
