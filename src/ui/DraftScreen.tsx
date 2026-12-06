@@ -104,9 +104,8 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
       const lot = nd.lotteries.find((l) => l.bidRound === round && l.candidateId === target);
       if (lot) lines.push(`${lot.bidders.length}球団が競合 → 抽選`);
       if (mine) {
-        head = lot ? '抽選に当たり！交渉権獲得' : '単独指名で交渉権獲得';
+        head = `【1巡目】${nameOf(target)}を指名！`;
         tone = 'win';
-        lines.push(nameOf(target));
       } else {
         head = '抽選に外れ…';
         tone = 'lose';
@@ -125,7 +124,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
     const nd = res.draft;
     // 自分の指名だけ短い演出を出す（他球団の指名情報は出さない）
     const mine = nd.picks.slice(d.picks.length).find((k) => k.teamId === me);
-    if (mine) setFlash({ title: `${nameOf(mine.playerId)} を指名`, lines: [], tone: 'win' });
+    if (mine) setFlash({ title: `【${mine.squad === 'development' ? '育成' : ''}${mine.round}巡目】${nameOf(mine.playerId)}を指名！`, lines: [], tone: 'win' });
     setD(nd);
     setSel(null);
   };

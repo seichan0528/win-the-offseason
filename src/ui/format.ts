@@ -109,3 +109,19 @@ export function playerLines(state: GameState, id: string): StatLine[] {
   const st = getLastSeasonStats(state, id);
   return st.first || st.farm ? statLines(st) : [{ label: null, text: absenceReason(state, id)?.label ?? '前年の成績なし' }];
 }
+
+export interface StatSummary { big: string; tone: 'good' | 'bad' | 'mid'; sub: string; none: boolean }
+
+/** 戦力外などで目立たせる成績の要約。打者：打率（大）＋試合・本塁打・打点／投手：防御率（大）＋勝敗・S・H・投球回。好成績は good、不振は bad */
+export function statSummary(state: GameState, id: string): StatSummary {
+  const st = getLastSeasonStats(state, id);
+  const line = st.first ?? st.farm;
+  if (!line) return { big: '出場なし', tone: 'mid', sub: absenceReason(state, id)?.label ?? '前年の成績なし', none: true };
+  const farmNote = !st.first ? '一軍出場なし・二軍 ' : '';
+  if (line.kind === 'batter') {
+    const tone = line.avg >= 0.28 ? 'good' : line.avg < 0.22 ? 'bad' : 'mid';
+    return { big: fmtAvg(line.avg), tone, sub: `${farmNote}${line.games}試合 ${line.hr}本 ${line.rbi}点`, none: false };
+  }
+  const tone = line.era <= 2.5 ? 'good' : line.era >= 4.5 ? 'bad' : 'mid';
+  return { big: `防${line.era.toFixed(2)}`, tone, sub: `${farmNote}${line.wins}勝${line.losses}敗${line.saves > 0 ? ` ${line.saves}S` : ''}${line.holds > 0 ? ` ${line.holds}H` : ''} ${line.ip.toFixed(1)}回`, none: false };
+}

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useScrollTop } from './useScrollTop';
+import { StageBar } from './StageBar';
 import { CountUp } from './CountUp';
 import { SceneBackground, preloadImage } from './SceneBackground';
 import { TeamLogo } from './TeamLogo';
@@ -27,12 +28,13 @@ export function YearFlow({ before, result, onDone }: Props) {
   const [idx, setIdx] = useState(0);
   useScrollTop(idx);
   const stage = stages[idx] as Stage;
+  const bar = <StageBar label={`${before.year}年目`} current={idx} />;
   const next = () => (idx + 1 >= stages.length ? onDone() : setIdx(idx + 1));
   const lastLabel = ended ? '結果を見る' : 'ドラフトへ';
 
-  if (stage === 'season') return <SeasonStage before={before} result={result} onNext={next} />;
-  if (stage === 'summary') return <SummaryScreen game={result.state} season={result.season} post={{ before, result }} onNext={next} />;
-  return <OwnerStage before={before} result={result} onNext={next} label={lastLabel} />;
+  if (stage === 'season') return <>{bar}<SeasonStage before={before} result={result} onNext={next} /></>;
+  if (stage === 'summary') return <>{bar}<SummaryScreen game={result.state} season={result.season} post={{ before, result }} onNext={next} /></>;
+  return <>{bar}<OwnerStage before={before} result={result} onNext={next} label={lastLabel} /></>;
 }
 
 function Table({ rows, myId, teams }: { rows: StandingRow[]; myId: string; teams: GameState['teams'] }) {

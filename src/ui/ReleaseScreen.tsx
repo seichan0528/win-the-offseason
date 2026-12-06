@@ -8,7 +8,7 @@ import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import type { GameState } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { careerLabel, formatMoney, playerLabel, roleLabel, playerLines, vetClass } from './format';
+import { careerLabel, formatMoney, playerLabel, roleLabel, statSummary, vetClass } from './format';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
@@ -117,7 +117,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
       <div className={`card compact-card${overLimit ? ' danger' : ''}`} role={overLimit ? 'alert' : 'status'}>
         <div className="row between">
           <span>支配下 <strong className={overLimit ? 'over' : ''}>{cur.regularCount}</strong>/{ROSTER_LIMIT}人 ／ 育成 {cur.developmentCount}人</span>
-          <span className="small">{formatMoney(cur.payroll)} / {formatMoney(teamBudget(team))}</span>
+          <span className="small">年俸 {formatMoney(cur.payroll)} ／ 予算 {formatMoney(teamBudget(team))} → <strong className={teamBudget(team) - cur.payroll < 5000 ? 'over' : ''}>残り {formatMoney(teamBudget(team) - cur.payroll)}</strong></span>
         </div>
         {pen.newTotal > 0 && <div className="small">今オフの違約金 <strong className="over">{formatMoney(pen.newTotal)}</strong></div>}
         {myRetired.length > 0 && <div className="small muted">引退 {myRetired.length}人：{myRetired.map((r) => playerLabel(r.player)).join('、')}</div>}
@@ -140,9 +140,17 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
               {(expiredSet.has(p.id) || p.contract.yearsLeft === 0) && <span className="tag">契約満了</span>}
               <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目{careerLabel(p) ? ` ／ ${careerLabel(p)}` : ''} ／ {roleLabel(p)} ／ {p.squad === 'regular' ? '支配下' : '育成'}</div>
               <div className="muted small">年俸 {formatMoney(p.contract.salary)} ／ 残り{p.contract.yearsLeft}年{penalty.total > 0 ? ` ／ 違約金 ${formatMoney(penalty.total)}` : " ／ 違約金なし"}</div>
-              {playerLines(gs, p.id).map((l, i) => <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>)}
               {selected.has(p.id) && <div className="small"><strong>✓ 選択中（タップで解除）</strong></div>}
             </div>
+            {(() => {
+              const ss = statSummary(gs, p.id);
+              return (
+                <div className="stat-col">
+                  <div className={`stat-big ${ss.tone}${ss.none ? ' none' : ''}`}>{ss.big}</div>
+                  <div className="stat-sub">{ss.sub}</div>
+                </div>
+              );
+            })()}
           </li>
         ))}
       </ul>

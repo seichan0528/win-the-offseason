@@ -76,9 +76,11 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
   const offeredTotal = offered.reduce((s, r) => s + (r.myOffer?.salary ?? 0), 0);
   const sel = rows.find((r) => r.player.id === selId) ?? null;
 
-  const header = (
+  const headerWith = (pending?: number, label?: string) => (
     <BudgetInfo
       game={gs}
+      pending={pending}
+      pendingLabel={label}
       extra={offered.length > 0 && <div className="row between small"><span>提示中 {offered.length}人</span><strong>合計 {formatMoney(offeredTotal)}</strong></div>}
     />
   );
@@ -176,7 +178,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
     return (
       <section className="screen tall">
         {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
-        {header}
+        {headerWith(salary, '契約後の残り')}
         <div className={`card player${vetClass(p)}`}>
           <RankBadge rank={rankFromOverall(calcOverall(p))} />
           <div className="grow">
@@ -226,7 +228,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
     const clampSalary = (v: number) => Math.min(FA_SALARY_MAX, Math.max(FA_SALARY_MIN, Math.round(v / SALARY.roundTo) * SALARY.roundTo));
     return (
       <section className="screen tall">
-        {header}
+        {headerWith(offeredTotal - (sel.myOffer?.salary ?? 0) + form.salary)}
         <div className={`card player${vetClass(sel.player)}`}>
           <RankBadge rank={rankFromOverall(calcOverall(sel.player))} />
           <div className="grow">
@@ -299,7 +301,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
         <div className="muted small">{game.year}年目 オフ FA・自由契約</div>
         <h2>FA市場</h2>
       </header>
-      {header}
+      {headerWith()}
       <p className="notice">今のチーム状況では、高い条件が必要です。気になる選手を選んで条件を出しましょう。</p>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={view === "fa"} className={view === "fa" ? "active" : ""} onClick={() => setView("fa")}>FA選手（{rows.length}）</button>

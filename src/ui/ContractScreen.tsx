@@ -134,7 +134,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
     return (
       <section className="screen tall">
         {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
-        {header}
+        <BudgetInfo game={gs} pending={form.salary - sel.contract.salary} pendingLabel="提示後の残り" />
         <div className={`card player${vetClass(sel)}`}>
           <RankBadge rank={rankFromOverall(calcOverall(sel))} />
           <div className="grow">

@@ -6,6 +6,7 @@ import { generateLeague, startGame } from '../sim/team';
 import type { GameState, SeasonResult } from '../sim/types';
 import { playYear, type YearResult } from '../sim/year';
 import { clearSave, readSave, writeSave } from './saveGame';
+import { PHASE_STAGE, StageBar } from './StageBar';
 import { PreviewEnding } from './PreviewEnding';
 import { useScrollTop } from './useScrollTop';
 import { teamAccent } from './TeamLogo';
@@ -136,8 +137,13 @@ function App() {
     }
   };
 
+  // 1年の流れのバー：フロント・オフの各段階・シーズン経過〜評価で表示（タイトル・球団選択・結果・プレビューでは非表示）
+  const barOn = !!run && (screen.name === 'home' || screen.name === 'step' || screen.name === 'year');
+  const initialYear = !!run && run.game.lastSeasonStats.year === 0;
+  const barLabel = run ? (run.game.phase === 'ready' ? `${run.game.year}年目` : initialYear ? '開始' : `${run.game.year - 1}年目`) : '';
   return (
-    <main className="app" style={{ ['--team' as string]: run && screen.name !== 'title' && screen.name !== 'select' ? teamAccent(run.game.playerTeamId) : '#f5c542' } as React.CSSProperties}>
+    <main className={`app${barOn ? ' has-bar' : ''}`} style={{ ['--team' as string]: run && screen.name !== 'title' && screen.name !== 'select' ? teamAccent(run.game.playerTeamId) : '#f5c542' } as React.CSSProperties}>
+      {run && (screen.name === 'home' || screen.name === 'step') && <StageBar label={barLabel} current={PHASE_STAGE[run.game.phase]} initial={initialYear && run.game.phase !== 'ready'} />}
       {screen.name === 'title' && <TitleScreen onStart={() => setScreen({ name: 'select', seed: newSeed() })} onSecret={() => setScreen({ name: 'preview' })} />}
       {screen.name === 'preview' && <PreviewEnding onClose={() => setScreen({ name: 'title' })} />}
       {screen.name === 'select' && (
