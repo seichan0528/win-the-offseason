@@ -12,6 +12,7 @@ import { LEAGUE_NAMES } from '../data/names';
 import type { GameState, Player } from '../sim/types';
 import { careerLabel, formatMoney, playerLabel, roleLabel, playerLines, vetClass } from './format';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
+import { TeamLogo } from './TeamLogo';
 import { RankBadge } from './RankBadge';
 
 type SortKey = 'overall' | 'age' | 'proYears' | 'salary' | 'years' | 'avg' | 'hr' | 'rbi' | 'era' | 'wins' | 'saves';
@@ -89,7 +90,7 @@ export function HomeScreen({ game, awakenings = [], onAwakeningsClose, onPlay, o
       )}
       <header className="front">
         <div className="muted small">{game.year}年目／最大{OWNER.maxYears}年{game.phase === 'ready' ? "" : "（オフ）"} ／ {LEAGUE_NAMES[team.league]}</div>
-        <h2>{team.name}</h2>
+        <h2 className="row"><TeamLogo teamId={team.id} size={40} />{team.name}</h2>
       </header>
 
       <div className={`card${game.owner.warning ? ' danger' : ''}`}>

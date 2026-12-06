@@ -5,6 +5,7 @@ import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { generateLeague, startGame } from '../sim/team';
 import type { GameState, SeasonResult } from '../sim/types';
 import { playYear, type YearResult } from '../sim/year';
+import { teamAccent } from './TeamLogo';
 import { ContractScreen } from './ContractScreen';
 import { DraftScreen } from './DraftScreen';
 import { EndingScreen } from './EndingScreen';
@@ -120,7 +121,7 @@ function App() {
   };
 
   return (
-    <main className="app">
+    <main className="app" style={{ ['--team' as string]: run && screen.name !== 'title' && screen.name !== 'select' ? teamAccent(run.game.playerTeamId) : '#f5c542' } as React.CSSProperties}>
       {screen.name === 'title' && <TitleScreen onStart={() => setScreen({ name: 'select', seed: newSeed() })} />}
       {screen.name === 'select' && (
         <TeamSelectScreen

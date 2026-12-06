@@ -3,6 +3,7 @@ import { OWNER } from '../data/balance';
 import { LEAGUE_NAMES } from '../data/names';
 import type { GameState } from '../sim/types';
 import type { YearResult } from '../sim/year';
+import { TeamLogo } from './TeamLogo';
 import { gmRank } from './gmRank';
 import { renderResultCard } from './shareImage';
 import type { SeasonReach } from '../sim/types';
@@ -14,19 +15,23 @@ const AWARD_NAMES: [string, string][] = [['mvp', 'MVP'], ['battingAvg', '首位�
 
 /** 日本一のシーズンの自球団の選手成績（一軍成績のある選手のみ） */
 function SeasonStats({ result }: { result: YearResult }) {
+  const [showAll, setShowAll] = useState(false);
   const st = result.state;
   const me = st.teams.find((t) => t.id === st.playerTeamId)!;
   const aw = result.season.awards[me.league] as unknown as Record<string, string | null>;
   const marks = (id: string) => AWARD_NAMES.filter(([k]) => aw[k] === id).map(([, l]) => l);
-  const batters = me.players.filter((p) => p.kind === 'batter' && result.season.batting[p.id]).sort((a, b) => (result.season.batting[b.id]!.ab - result.season.batting[a.id]!.ab));
-  const pitchers = me.players.filter((p) => p.kind === 'pitcher' && result.season.pitching[p.id]).sort((a, b) => (result.season.pitching[b.id]!.ip - result.season.pitching[a.id]!.ip));
+  const allBat = me.players.filter((p) => p.kind === 'batter' && result.season.batting[p.id]).sort((a, b) => (result.season.batting[b.id]!.ab - result.season.batting[a.id]!.ab));
+  const allPit = me.players.filter((p) => p.kind === 'pitcher' && result.season.pitching[p.id]).sort((a, b) => (result.season.pitching[b.id]!.ip - result.season.pitching[a.id]!.ip));
+  const top = <T extends { id: string }>(list: T[]) => (showAll ? list : list.filter((p, i) => i < 5 || marks(p.id).length > 0));
+  const batters = top(allBat);
+  const pitchers = top(allPit);
   const Name = ({ id, p }: { id: string; p: Parameters<typeof playerLabel>[0] }) => (
     <td className="l nm">{playerLabel(p)}{marks(id).length > 0 && <span className="star" title={marks(id).join('・')}>★</span>}</td>
   );
   return (
     <div className="card">
       <strong>{result.evaluation.year}年目 優勝シーズンの成績</strong>
-      <div className="muted small">★ = MVP・タイトル獲得 ／ 野手（打席数の多い順）</div>
+      <div className="muted small">★ = MVP・タイトル獲得 ／ 野手（打席数の多い順{showAll ? '' : '・上位5人とタイトル獲得者'}）</div>
       <div>
         <table className="stat-table compact">
           <thead><tr><th className="l">選手</th><th>試合</th><th>打率</th><th>本</th><th>打点</th><th>盗塁</th></tr></thead>
@@ -48,6 +53,7 @@ function SeasonStats({ result }: { result: YearResult }) {
           </tbody>
         </table>
       </div>
+      <button type="button" className="btn" onClick={() => setShowAll(!showAll)}>{showAll ? '上位だけ表示' : '全選手を見る'}</button>
     </div>
   );
 }
@@ -70,7 +76,7 @@ export function buildShareText(before: GameState, result: YearResult): string {
   const gm = gmRank(st.owner);
   return `${head}
 GMランク：${gm.grade} ${gm.title}
-球団：${me.name}（架空）
+球団：${me.name}
 MVP：${mvpName}
 #ゼロから日本一`;
 }
@@ -122,7 +128,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
         <div className="muted small">{gm.desc}</div>
       </div>
       <div className={`banner${status === 'cleared' ? ' win' : ' lose'}`}>{title}</div>
-      <div className="muted">{me.name} ／ {LEAGUE_NAMES[me.league]}</div>
+      <div className="muted row"><TeamLogo teamId={me.id} size={36} />{me.name} ／ {LEAGUE_NAMES[me.league]}</div>
       <div className="card">
         <strong>年表</strong>
         <div className="tbl-scroll">

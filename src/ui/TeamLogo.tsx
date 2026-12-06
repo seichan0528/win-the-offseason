@@ -1,0 +1,87 @@
+import type { ReactNode } from 'react';
+import { TEAM_DEFS } from '../data/names';
+
+/**
+ * 球団ロゴ（SVG をコード内に描く。外部画像なし）と、チームカラーの定数表。
+ * 実在球団のロゴ・配色に似せない独自デザイン（愛称の動物・モチーフを簡略化したシルエット）。
+ * 球団ID は team-1..team-12（TEAM_DEFS の並び順）。
+ */
+export interface TeamStyle { main: string; sub: string; ink: string }
+
+export const TEAM_STYLES: readonly TeamStyle[] = [
+  { main: '#0e9aa7', sub: '#f4e3b0', ink: '#06272b' }, // 1 ビガーズ
+  { main: '#c98a2b', sub: '#5b1a2a', ink: '#2b1608' }, // 2 チーターズ
+  { main: '#7b3fe4', sub: '#c8f560', ink: '#1a0b3a' }, // 3 ワイバーンズ
+  { main: '#ff7f6e', sub: '#0b3b66', ink: '#3a0f09' }, // 4 サーモンズ
+  { main: '#3aa0ff', sub: '#eef4ff', ink: '#06213f' }, // 5 バードズ
+  { main: '#d63384', sub: '#ffd54a', ink: '#3a0620' }, // 6 シースターズ
+  { main: '#9aa6b8', sub: '#c4262e', ink: '#141a24' }, // 7 ファルコンズ
+  { main: '#1f9d63', sub: '#f2e6c8', ink: '#06261a' }, // 8 ジャガーズ
+  { main: '#8bc34a', sub: '#14213d', ink: '#14240a' }, // 9 セイラーズ
+  { main: '#8d5a2b', sub: '#f1dfbf', ink: '#2b1808' }, // 10 トンビーズ
+  { main: '#5d4037', sub: '#e07b39', ink: '#1d110d' }, // 11 バイソンズ
+  { main: '#2b2f3a', sub: '#a78bfa', ink: '#0d0f16' }, // 12 バトラーズ
+];
+
+export function teamIndex(teamId: string): number {
+  const n = Number(teamId.replace('team-', ''));
+  return Number.isFinite(n) && n >= 1 && n <= TEAM_STYLES.length ? n - 1 : 0;
+}
+export const teamStyle = (teamId: string): TeamStyle => TEAM_STYLES[teamIndex(teamId)] as TeamStyle;
+export const teamInitial = (teamId: string): string => (TEAM_DEFS[teamIndex(teamId)]?.nickname ?? '？').charAt(0);
+
+/** 各球団のモチーフ（100×100 の座標。sub/ink/main を使う） */
+function motif(i: number, s: TeamStyle): ReactNode {
+  const { main, sub, ink } = s;
+  switch (i) {
+    case 0: // ビガーズ：太い B と王冠
+      return (<><path d="M30 28 L38 16 L50 26 L62 16 L70 28 Z" fill={sub} /><text x="50" y="76" textAnchor="middle" fontSize="54" fontWeight="900" fill={sub} fontFamily="sans-serif">B</text></>);
+    case 1: // チーターズ：ネコ科の顔と斑点
+      return (<><path d="M24 44 L30 20 L44 34 Z M76 44 L70 20 L56 34 Z" fill={sub} /><ellipse cx="50" cy="56" rx="26" ry="24" fill={sub} /><circle cx="40" cy="52" r="4" fill={ink} /><circle cx="60" cy="52" r="4" fill={ink} /><path d="M45 64 L55 64 L50 70 Z" fill={ink} /><circle cx="34" cy="68" r="2.5" fill={main} /><circle cx="66" cy="68" r="2.5" fill={main} /><circle cx="50" cy="40" r="2.5" fill={main} /></>);
+    case 2: // ワイバーンズ：コウモリ型の翼
+      return (<><path d="M50 30 L50 74" stroke={sub} strokeWidth="6" strokeLinecap="round" /><path d="M50 40 Q30 22 12 36 Q22 40 24 52 Q32 44 38 54 Q42 46 50 52 Z M50 40 Q70 22 88 36 Q78 40 76 52 Q68 44 62 54 Q58 46 50 52 Z" fill={sub} /><circle cx="50" cy="28" r="6" fill={sub} /></>);
+    case 3: // サーモンズ：魚
+      return (<><ellipse cx="46" cy="52" rx="28" ry="15" fill={sub} /><path d="M70 52 L88 36 L88 68 Z" fill={sub} /><circle cx="33" cy="48" r="3.2" fill={main} /><path d="M46 38 L56 28 L58 40 Z" fill={sub} /><path d="M44 52 q6 5 12 0" stroke={main} strokeWidth="2" fill="none" /></>);
+    case 4: // バードズ：小鳥
+      return (<><ellipse cx="48" cy="56" rx="24" ry="19" fill={sub} /><circle cx="64" cy="42" r="12" fill={sub} /><path d="M74 42 L88 46 L74 50 Z" fill={ink} /><circle cx="67" cy="40" r="2.5" fill={ink} /><path d="M26 56 Q14 52 8 64 Q20 62 30 66 Z" fill={sub} /><path d="M40 52 Q50 40 62 56 Q50 64 40 52 Z" fill={main} opacity="0.6" /></>);
+    case 5: // シースターズ：ヒトデ（5つ星）
+      return (<path d="M50 14 L60 40 L88 40 L66 57 L74 84 L50 68 L26 84 L34 57 L12 40 L40 40 Z" fill={sub} stroke={ink} strokeWidth="2" strokeLinejoin="round" />);
+    case 6: // ファルコンズ：隼の頭
+      return (<><path d="M22 70 Q20 30 52 24 Q74 22 82 44 L62 46 Q58 56 40 58 Z" fill={sub} /><path d="M82 44 L94 54 L74 56 Z" fill={ink} /><circle cx="60" cy="38" r="4" fill={ink} /><path d="M30 60 Q36 74 54 70" stroke={main} strokeWidth="4" fill="none" /></>);
+    case 7: // ジャガーズ：斑点の猫顔
+      return (<><circle cx="30" cy="30" r="10" fill={sub} /><circle cx="70" cy="30" r="10" fill={sub} /><ellipse cx="50" cy="56" rx="28" ry="26" fill={sub} /><circle cx="39" cy="52" r="4" fill={ink} /><circle cx="61" cy="52" r="4" fill={ink} /><path d="M44 64 L56 64 L50 72 Z" fill={ink} /><g fill={main}><circle cx="30" cy="62" r="3" /><circle cx="70" cy="62" r="3" /><circle cx="50" cy="38" r="3" /><circle cx="38" cy="72" r="2.5" /><circle cx="62" cy="72" r="2.5" /></g></>);
+    case 8: // セイラーズ：ヨット
+      return (<><path d="M48 16 L48 62 L20 62 Z" fill={sub} /><path d="M54 24 L54 62 L80 62 Z" fill="#ffffff" /><path d="M14 68 L86 68 L74 82 L26 82 Z" fill={sub} /><path d="M10 88 Q22 82 34 88 T58 88 T82 88 T94 88" stroke={sub} strokeWidth="3" fill="none" /></>);
+    case 9: // トンビーズ：翼を広げた鳶
+      return (<><path d="M50 30 Q30 30 8 52 Q26 48 36 56 Q42 44 50 56 Q58 44 64 56 Q74 48 92 52 Q70 30 50 30 Z" fill={sub} /><path d="M50 56 L44 80 L50 74 L56 80 Z" fill={sub} /><circle cx="50" cy="36" r="6" fill={sub} /><path d="M52 36 L60 38 L52 40 Z" fill={ink} /></>);
+    case 10: // バイソンズ：角とこぶのある頭
+      return (<><path d="M14 40 Q10 20 30 22 Q24 32 30 38 Z M86 40 Q90 20 70 22 Q76 32 70 38 Z" fill={sub} /><path d="M28 36 Q50 12 72 36 L74 62 Q50 84 26 62 Z" fill={ink} stroke={sub} strokeWidth="3" /><circle cx="40" cy="52" r="3.5" fill={sub} /><circle cx="60" cy="52" r="3.5" fill={sub} /><ellipse cx="50" cy="68" rx="10" ry="6" fill={sub} /></>);
+    default: // バトラーズ：蝶ネクタイ
+      return (<><path d="M50 52 L16 34 L16 70 Z M50 52 L84 34 L84 70 Z" fill={sub} /><rect x="42" y="42" width="16" height="20" rx="4" fill={main} stroke={sub} strokeWidth="3" /><path d="M30 24 L70 24 L66 14 L34 14 Z" fill={sub} /></>);
+  }
+}
+
+/** 球団ロゴ。size は px（正方形） */
+export function TeamLogo({ teamId, size = 48, title }: { teamId: string; size?: number; title?: string }) {
+  const i = teamIndex(teamId);
+  const s = TEAM_STYLES[i] as TeamStyle;
+  const gid = `tl-${i}`;
+  return (
+    <svg className="team-logo" width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={title ?? `${TEAM_DEFS[i]?.nickname ?? ''}のロゴ`}>
+      <defs>
+        <radialGradient id={gid} cx="0.35" cy="0.3" r="0.9"><stop offset="0" stopColor={s.main} /><stop offset="1" stopColor={s.ink} /></radialGradient>
+      </defs>
+      <circle cx="50" cy="50" r="47" fill={`url(#${gid})`} stroke={s.sub} strokeWidth="5" />
+      <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth="1.5" />
+      <g>{motif(i, s)}</g>
+    </svg>
+  );
+}
+
+/** 画面のアクセント用の球団色（暗い色は明るい補助色に替えて、暗い背景でも見えるようにする） */
+export function teamAccent(teamId: string): string {
+  const s = teamStyle(teamId);
+  const n = parseInt(s.main.slice(1), 16);
+  const lum = (0.2126 * ((n >> 16) & 255) + 0.7152 * ((n >> 8) & 255) + 0.0722 * (n & 255)) / 255;
+  return lum < 0.3 ? s.sub : s.main;
+}

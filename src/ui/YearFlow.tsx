@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { CountUp } from './CountUp';
+import { TeamLogo } from './TeamLogo';
 import { LEAGUE_NAMES } from '../data/names';
 import type { YearResult } from '../sim/year';
 import type { GameState, LeagueAwards, LeagueId, SeriesResult, StandingRow } from '../sim/types';
@@ -37,7 +39,7 @@ function Table({ rows, myId, teams }: { rows: StandingRow[]; myId: string; teams
         {[...rows].sort((a, b) => a.rank - b.rank).map((r) => (
           <tr key={r.teamId} className={r.teamId === myId ? 'me' : ''}>
             <td>{r.rank}</td>
-            <td className="l">{teamName(teams, r.teamId)}{r.teamId === myId ? ' ★' : ''}</td>
+            <td className="l">{r.teamId === myId && <TeamLogo teamId={r.teamId} size={16} />} {teamName(teams, r.teamId)}{r.teamId === myId ? ' ★' : ''}</td>
             <td>{r.wins}</td><td>{r.losses}</td>{hasTies && <td>{(r as { ties?: number }).ties ?? 0}</td>}<td>{fmtPct(r.pct)}</td>
             <td>{r.gamesBehind === 0 ? '-' : r.gamesBehind.toFixed(1)}</td>
           </tr>
@@ -177,10 +179,10 @@ function OwnerStage({ result, onNext, label }: { before: GameState; result: Year
         <div className="row between small"><span>球場内売上</span><span>{formatMoney(f.concessions)}</span></div>
         <div className="row between small"><span>ファンクラブ</span><span>{formatMoney(f.fanClub)}</span></div>
         <div className="row between small"><span>ポストシーズン</span><span>{formatMoney(f.postseason)}</span></div>
-        <div className="row between"><span>合計</span><strong>{formatMoney(f.total)}</strong></div>
+        <div className="row between"><span>合計</span><strong><CountUp value={f.total} format={formatMoney} /></strong></div>
       </div>
       <div className="card">
-        <div className="row between"><span>予算</span><span>{formatMoney(f.budgetBefore)} → <strong>{formatMoney(f.budgetAfter)}</strong></span></div>
+        <div className="row between"><span>予算</span><span>{formatMoney(f.budgetBefore)} → <strong><CountUp value={f.budgetAfter} format={formatMoney} /></strong></span></div>
         <div className="row between"><span>人気</span><span>{f.popularityBefore} → <strong>{f.popularityAfter}</strong></span></div>
       </div>
       <div className="sticky-bar"><button className="btn primary" onClick={onNext}>{label}</button></div>

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { LEAGUE_NAMES } from '../data/names';
 import { generateLeague, previewTeams } from '../sim/team';
+import { TeamLogo } from './TeamLogo';
 import type { LeagueId } from '../sim/types';
 
 interface Props {
@@ -25,6 +26,7 @@ export function TeamSelectScreen({ seed, onBack, onSelect }: Props) {
           <div className="team-grid">
             {previews.filter((t) => t.league === lg).map((t) => (
               <button key={t.id} type="button" className="card team-sq" aria-label={t.name} onClick={() => onSelect(t.id)}>
+                <TeamLogo teamId={t.id} size={44} />
                 <span className="team-city">{t.city}</span>
                 <span className="team-nick">{t.nickname}</span>
               </button>
