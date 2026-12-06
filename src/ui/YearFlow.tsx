@@ -41,7 +41,7 @@ function Table({ rows, myId, teams }: { rows: StandingRow[]; myId: string; teams
         {[...rows].sort((a, b) => a.rank - b.rank).map((r) => (
           <tr key={r.teamId} className={r.teamId === myId ? 'me' : ''}>
             <td>{r.rank}</td>
-            <td className="l">{r.teamId === myId && <TeamLogo teamId={r.teamId} size={16} />} {teamName(teams, r.teamId)}{r.teamId === myId ? ' ★' : ''}</td>
+            <td className="l"><TeamLogo teamId={r.teamId} size={16} /> {teamName(teams, r.teamId)}{r.teamId === myId ? ' ★' : ''}</td>
             <td>{r.wins}</td><td>{r.losses}</td>{hasTies && <td>{(r as { ties?: number }).ties ?? 0}</td>}<td>{fmtPct(r.pct)}</td>
             <td>{r.gamesBehind === 0 ? '-' : r.gamesBehind.toFixed(1)}</td>
           </tr>
@@ -63,8 +63,10 @@ function SeasonStage({ before, result, onNext }: { before: GameState; result: Ye
   const rows = months[m] ?? result.season.final;
   return (
     <section className="screen">
-      <h2>{before.year}年目 ペナントレース</h2>
-      <div className="muted">{done ? '最終順位' : `${m + 4}月終了時点`}</div>
+      <div className="row between">
+        <h2>{before.year}年目 ペナントレース</h2>
+        <span className="muted">{done ? '最終順位' : `${m + 4}月時点`}</span>
+      </div>
       {LEAGUES.map((lg) => (
         <div key={lg}>
           <h3 className="league">{LEAGUE_NAMES[lg]}</h3>
@@ -131,7 +133,7 @@ function PostStage({ before, result, onNext }: { before: GameState; result: Year
       {showCs.map((lg) => (
         <div key={lg} className="card">
           <strong>{LEAGUE_NAMES[lg]} クライマックスシリーズ</strong>
-          {involved(po.firstStage[lg]) && <Series label="ファースト" s={po.firstStage[lg]} teams={teams} />}
+          {involved(po.firstStage[lg]) && <Series label="1st" s={po.firstStage[lg]} teams={teams} />}
           {involved(po.finalStage[lg]) && <Series label="ファイナル" s={po.finalStage[lg]} teams={teams} />}
         </div>
       ))}

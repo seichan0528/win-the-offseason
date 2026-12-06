@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ROSTER_LIMIT } from '../data/balance';
-import { summarizeRoster } from '../sim/constraints';
+import { summarizeRoster, teamBudget } from '../sim/constraints';
+import { offseasonPenalties } from '../sim/contracts';
 import { finishRelease } from '../sim/offseasonFlow';
 import { releasableRoster, releasePlayer, releaseToDevelopment } from '../sim/contracts';
 import type { ExpiredContract, Retirement } from '../sim/offseason';
@@ -8,7 +9,6 @@ import { calcOverall, rankFromOverall } from '../sim/player';
 import type { GameState } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { careerLabel, formatMoney, playerLabel, roleLabel, playerLines, vetClass } from './format';
-import { BudgetInfo } from './BudgetInfo';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
@@ -72,6 +72,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
     : reason === 'bad_offer' ? '育成の年俸の範囲外です'
     : reason === 'constraint' ? '育成枠・予算の都合で契約できません' + (v.length ? '（' + v.map((x) => VIO[x.code] ?? x.code).join('／') + '）' : '')
     : reason === 'not_regular' ? 'すでに育成選手です' : '育成契約にできません';
+  const pen = offseasonPenalties(gs);
   const overLimit = cur.regularCount > ROSTER_LIMIT;
   const overMsg = useMemo(() => (overLimit ? finishRelease(gs).blockers?.[0]?.message ?? `支配下が${cur.regularCount}人です。${ROSTER_LIMIT}人以下になるまで戦力外にしてください` : ''), [gs, overLimit, cur.regularCount]);
   const bulkDev = () => {
@@ -113,17 +114,15 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
         <div className="muted small">{gs.year}年目 オフ</div>
         <h2>戦力外</h2>
       </header>
-      <div className={`card roster-count${overLimit ? ' danger' : ''}`} role={overLimit ? 'alert' : 'status'}>
-        <div className="row between"><span>支配下</span><strong className="roster-big">{cur.regularCount}<span className="small"> / {ROSTER_LIMIT}人</span></strong></div>
-        {overLimit && <div className="over">{overMsg}</div>}
-      </div>
-      <BudgetInfo game={gs} />
-      {myRetired.length > 0 && (
-        <div className="card">
-          <strong>引退（{myRetired.length}人）</strong>
-          {myRetired.map((r) => <div key={r.player.id} className="small">{playerLabel(r.player)}（{r.player.age}歳）</div>)}
+      <div className={`card compact-card${overLimit ? ' danger' : ''}`} role={overLimit ? 'alert' : 'status'}>
+        <div className="row between">
+          <span>支配下 <strong className={overLimit ? 'over' : ''}>{cur.regularCount}</strong>/{ROSTER_LIMIT}人 ／ 育成 {cur.developmentCount}人</span>
+          <span className="small">{formatMoney(cur.payroll)} / {formatMoney(teamBudget(team))}</span>
         </div>
-      )}
+        {pen.newTotal > 0 && <div className="small">今オフの違約金 <strong className="over">{formatMoney(pen.newTotal)}</strong></div>}
+        {myRetired.length > 0 && <div className="small muted">引退 {myRetired.length}人：{myRetired.map((r) => playerLabel(r.player)).join('、')}</div>}
+        {overLimit && <div className="over small">{overMsg}</div>}
+      </div>
       <p className="notice">選手をタップして選び、下のボタンで「戦力外」か「育成契約」にします。切らなくても進めます。契約満了の選手は、あとでFA・契約更改で扱います。今年・前年のドラフト指名選手は戦力外にできません。</p>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'expired'} className={tab === 'expired' ? 'active' : ''} onClick={() => setTab('expired')}>契約満了</button>

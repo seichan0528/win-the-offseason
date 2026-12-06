@@ -79,6 +79,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   const total = cols.pitchers.length + cols.batters.length;
 
   const violations = (id: string): Violation[] => (pend.kind === 'done' ? [] : checkSigning(d, me, id, squad));
+  const myPicks = d.picks.filter((k) => k.teamId === me);
   const myRegular = d.game.teams.find((t) => t.id === me)!.players.filter((p) => p.squad === 'regular').length;
   const selVio = sel && d.remaining.includes(sel) ? violations(sel) : [];
   const selOk = !!sel && d.remaining.includes(sel) && selVio.length === 0;
@@ -151,24 +152,24 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         <p className="notice">指名した新人は {mine.length} 人です。</p>
         {pp.node}
         <LongPressHint />
-        <ul className="list">
-          {mine.length === 0 && <li className="card muted">指名はありませんでした</li>}
-          {mine.map((k) => {
-            const p = cand.get(k.playerId) as Player;
-            return (
-              <li key={k.playerId} {...pp.bind(k.playerId)} className={`lp card player${vetClass(cand.get(k.playerId) as Player)}`}>
-                <RankBadge rank={rankFromOverall(calcOverall(p))} />
-                <div className="grow">
-                  <strong>{playerLabel(p)}</strong>
-                  <div className="muted small">
-                    {k.squad === 'development' ? '育成' : ''}{k.round}{k.squad === 'development' ? '巡' : '位'} ／ {ORIGIN_LABEL[p.origin]} ／ {p.age}歳 ／ {roleLabel(p)}
+        {mine.length === 0 && <div className="card muted">指名はありませんでした</div>}
+        <div className="pick-grid">
+          {([['支配下指名', mine.filter((k) => k.squad === 'regular')], ['育成指名', mine.filter((k) => k.squad === 'development')]] as const).map(([title, list]) => (
+            <div key={title} className="pick-col">
+              <div className="cand-head">{title}（{list.length}）</div>
+              {list.map((k) => {
+                const p = cand.get(k.playerId) as Player;
+                return (
+                  <div key={k.playerId} {...pp.bind(k.playerId)} className={`lp card cand-sq${vetClass(p)}`}>
+                    <span className="row sq-top"><RankBadge rank={rankFromOverall(calcOverall(p))} small /><strong className="sq-name">{playerLabel(p)}</strong></span>
+                    <span className="muted sq-meta">{k.squad === 'development' ? '育成' : ''}{k.round}{k.squad === 'development' ? '巡' : '位'} ／ {ORIGIN_LABEL[p.origin]} ／ {p.age}歳 ／ {roleLabel(p)}</span>
+                    <ScoutLine p={p} />
                   </div>
-                  <ScoutLine p={p} />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                );
+              })}
+            </div>
+          ))}
+        </div>
         <div className="sticky-bar">
           <button type="button" className="btn primary" onClick={() => onFinish(d)}>戦力外へ</button>
         </div>
@@ -190,7 +191,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         <h2>{title}</h2>
       </header>
       <BudgetInfo game={d.game} />
-      <div className={`small${myRegular > ROSTER_LIMIT ? ' over' : ' muted'}`}>支配下 {myRegular}人（{ROSTER_LIMIT}人を超えた分は、ドラフト後の戦力外で調整が必要です）</div>
+      <div className={`small${myRegular > ROSTER_LIMIT ? ' over' : ' muted'}`}>支配下 {myRegular}人<br />（{ROSTER_LIMIT}人を超えた分は、ドラフト後の戦力外で調整が必要です）</div>
 
       <label className="sort">
         並べ替え
@@ -201,6 +202,12 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         <span className="muted small">残り {total}人</span>
       </label>
 
+      {myPicks.length > 0 && (
+        <div className="card small">
+          <strong>指名済み（{myPicks.length}）</strong>
+          <div>{myPicks.map((k) => `${k.squad === 'development' ? '育成' : ''}${k.round}${k.squad === 'development' ? '巡' : '位'} ${nameOf(k.playerId)}`).join(' ／ ')}</div>
+        </div>
+      )}
       <div className="cand-grid">
         <div className="cand-head">投手（{cols.pitchers.length}）</div>
         <div className="cand-head">野手（{cols.batters.length}）</div>

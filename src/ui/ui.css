@@ -203,7 +203,8 @@ input[type=text], .field input:not([type=radio]), select { background: #0b1330; 
 .lp-hint { color: var(--gold); }
 .gm-rank { background: radial-gradient(circle at 50% 0, rgba(255,248,214,.12), transparent 70%), var(--card); box-shadow: 0 0 22px rgba(245,197,66,.25); }
 /* 画面遷移・数字の更新の短いアニメーション（2秒以内） */
-@keyframes screenIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+/* transform を使わない（transform があると、子の固定バーが一瞬だけ画面中央に描かれるため） */
+@keyframes screenIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes rowIn { from { opacity: 0; transform: translateX(-6px); } to { opacity: 1; transform: none; } }
 @keyframes glow { 0%, 100% { box-shadow: 0 0 14px rgba(245,197,66,.45), 0 3px 8px rgba(0,0,0,.5); } 50% { box-shadow: 0 0 24px rgba(245,197,66,.8), 0 3px 8px rgba(0,0,0,.5); } }
 .screen { animation: screenIn .3s ease-out; }
@@ -265,3 +266,6 @@ input[type=text], .field input:not([type=radio]), select { background: #0b1330; 
 .roster-big { font-size: 1.8rem; font-weight: 900; font-variant-numeric: tabular-nums; }
 .roster-count.danger .roster-big { color: var(--danger); }
 .team-logo-fallback { display: inline-flex; align-items: center; justify-content: center; border: 2px solid; border-radius: 50%; font-weight: 800; line-height: 1; flex: none; }
+.compact-card { padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; font-size: .9rem; }
+.pick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
+.pick-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }

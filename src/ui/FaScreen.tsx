@@ -95,7 +95,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
             <div className="grow">
               <strong>{playerLabel(o.player)}</strong>
               <div className="small">
-                {o.result === 'won' ? `獲得成功${dealText(o.deal)}` : o.result === 'lost' ? `他球団へ（${o.to}）` : o.result === 'stayed' ? '宣言残留・チームに残りました' : 'どの球団とも合意せず自由契約'}
+                {o.result === 'won' ? `獲得成功${dealText(o.deal)}` : o.result === 'lost' ? `他球団へ（${o.to}）` : o.result === 'stayed' ? `宣言残留・${o.to ?? 'チーム'}` : 'どの球団とも合意せず自由契約'}
               </div>
             </div>
           </div>
@@ -127,6 +127,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
   const finish = (noBid = false) => {
     const base: GameState = noBid && gs.fa ? { ...gs, fa: { ...gs.fa, offers: gs.fa.offers.filter((o) => o.teamId !== me) } } : gs;
     const entries = new Map(rows.map((r) => [r.player.id, r.player] as const));
+    const fromOf = new Map(rows.map((r) => [r.player.id, r.fromTeamId] as const));
     const mine = rows.filter((r) => r.ownPlayer || (!noBid && r.myOffer)).map((r) => r.player.id);
     const fin = finishFaPhase(base);
     const r = { ...fin.fa, state: fin.state };
@@ -136,7 +137,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
       const player = entries.get(id) as Player;
       if (s && s.teamId === me) return { player, result: 'won' as const, deal: { salary: s.salary, years: s.years } };
       if (s) return { player, result: 'lost' as const, to: teamName(r.state.teams, s.teamId) };
-      if (r.stayedAfterDeclaring.includes(id)) return { player, result: 'stayed' as const };
+      if (r.stayedAfterDeclaring.includes(id)) return { player, result: 'stayed' as const, to: teamName(r.state.teams, fromOf.get(id) ?? me) };
       return { player, result: 'free' as const };
     });
     const won = list.filter((o) => o.result === 'won').length;
