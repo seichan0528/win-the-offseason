@@ -19,6 +19,9 @@ const jobs: { src: string; out: string; width: number; height?: number; cover?: 
   // シェア画像の背景（縦：保存用 1080×1350、横：X 投稿用 1200×675）。縦横比が違う分は中央で切り抜く
   { src: 'design/share/share-bg-portrait.png', out: 'public/share/share-bg-portrait.jpg', width: 1080, height: 1350, cover: true },
   { src: 'design/share/share-bg-landscape.png', out: 'public/share/share-bg-landscape.jpg', width: 1200, height: 675, cover: true },
+  // 暗いテーマ（E・F・G）専用の背景
+  { src: 'design/share/share-bg-dark-portrait.png', out: 'public/share/share-bg-dark-portrait.jpg', width: 1080, height: 1350, cover: true },
+  { src: 'design/share/share-bg-dark-landscape.png', out: 'public/share/share-bg-dark-landscape.jpg', width: 1200, height: 675, cover: true },
 ];
 // GMランクの紋章（design/rank/SSS.png 〜 G.png → public/rank/*.webp、512×512、背景透過）
 const rankDir = join(root, 'design/rank');

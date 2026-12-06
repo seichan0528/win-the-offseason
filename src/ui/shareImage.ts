@@ -132,8 +132,8 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
     c.fillStyle = bg; c.fillRect(0, 0, W, H);
     if (L.frame.show) { c.strokeStyle = P.panelStroke; c.lineWidth = 3; c.strokeRect(36, 36, W - 72, H - 72); }
   }
-  // 暗いテーマ：ひび割れ線
-  if (d.theme === 'dark') {
+  // 暗いテーマ：ひび割れ線（専用背景にはひび割れが描かれているので、そのときは描かない）
+  if (d.theme === 'dark' && !img.bgThemed) {
     c.save(); c.strokeStyle = 'rgba(150,120,90,.35)'; c.lineWidth = 2;
     for (let i = 0; i < 9; i++) {
       let x = rnd() < 0.5 ? rnd() * W * 0.25 : W - rnd() * W * 0.25;
@@ -292,11 +292,16 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
   // ---- G ランクだけ：クリップボードと「解任」のスタンプ ----
   if (d.grade === 'G' && L.stamp.show) {
     const s = L.stamp;
-    c.save(); c.translate(s.x, s.y); c.rotate(-0.14);
-    c.fillStyle = vgrad(c, -s.size * 0.7, s.size * 0.7, '#cdbfa6', '#8a8068'); c.strokeStyle = '#3a3226'; c.lineWidth = 3;
-    chamfer(c, -s.size * 0.5, -s.size * 0.65, s.size, s.size * 1.3, 8); c.fill(); c.stroke();
-    c.fillStyle = '#2a2a30'; c.fillRect(-s.size * 0.22, -s.size * 0.72, s.size * 0.44, s.size * 0.16);
-    c.rotate(0.3);
+    if (img.bgThemed) {
+      // 専用背景のクリップボードの上にスタンプだけを押す
+      c.save(); c.translate(s.bgX, s.bgY); c.rotate(0.16);
+    } else {
+      c.save(); c.translate(s.x, s.y); c.rotate(-0.14);
+      c.fillStyle = vgrad(c, -s.size * 0.7, s.size * 0.7, '#cdbfa6', '#8a8068'); c.strokeStyle = '#3a3226'; c.lineWidth = 3;
+      chamfer(c, -s.size * 0.5, -s.size * 0.65, s.size, s.size * 1.3, 8); c.fill(); c.stroke();
+      c.fillStyle = '#2a2a30'; c.fillRect(-s.size * 0.22, -s.size * 0.72, s.size * 0.44, s.size * 0.16);
+      c.rotate(0.3);
+    }
     c.strokeStyle = '#b01818'; c.lineWidth = 5; c.strokeRect(-s.size * 0.34, -s.size * 0.18, s.size * 0.68, s.size * 0.36);
     text('解任', 0, s.size * 0.1, s.size * 0.3, { align: 'center', color: '#b01818' });
     c.restore();

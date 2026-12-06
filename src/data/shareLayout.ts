@@ -65,7 +65,8 @@ export interface ShareLayout {
    */
   panel: Rect & { headerSize: number; headerW: number; pad: number; rowH: number; labelSize: number; size: number };
   /** Gランクだけに出る、クリップボードと「解任」のスタンプ。x, y は中心、size は大きさ */
-  stamp: { show: boolean; x: number; y: number; size: number };
+  /** G ランクの「解任」スタンプ。テーマ専用背景（クリップボード入り）のときは bgX, bgY の位置に、スタンプだけを押す */
+  stamp: { show: boolean; x: number; y: number; size: number; bgX: number; bgY: number };
 }
 
 /** 縦 1080×1350（保存用）。背景は金の枠の内側（x 30〜1050, y 330〜1240）が無地。右下のトロフィー（x 870〜）に重ねない */
@@ -90,7 +91,7 @@ export const SHARE_LAYOUT: ShareLayout = {
   headline: { show: true, x: 540, y: 790, size: 92, maxWidth: 780, laurelDx: 440 },
   journey: { show: true, x: 50, y: 830, w: 810, h: 175, headerSize: 22, headerW: 210, pad: 18, gap: 16, yearSize: 20, mainSize: 38, subSize: 17 },
   panel: { show: true, x: 50, y: 1020, w: 810, h: 205, headerSize: 22, headerW: 290, pad: 18, rowH: 46, labelSize: 20, size: 22 },
-  stamp: { show: true, x: 940, y: 1215, size: 150 },
+  stamp: { show: true, x: 940, y: 1215, size: 150, bgX: 950, bgY: 1150 },
 };
 
 /**
@@ -118,5 +119,5 @@ export const SHARE_LAYOUT_LANDSCAPE: ShareLayout = {
   headline: { show: true, x: 730, y: 262, size: 70, maxWidth: 600, laurelDx: 340 },
   journey: { show: true, x: 400, y: 285, w: 660, h: 140, headerSize: 18, headerW: 190, pad: 14, gap: 10, yearSize: 16, mainSize: 28, subSize: 13 },
   panel: { show: true, x: 400, y: 445, w: 660, h: 195, headerSize: 18, headerW: 240, pad: 14, rowH: 38, labelSize: 17, size: 19 },
-  stamp: { show: true, x: 1090, y: 600, size: 120 },
+  stamp: { show: true, x: 1090, y: 600, size: 120, bgX: 1120, bgY: 490 },
 };
