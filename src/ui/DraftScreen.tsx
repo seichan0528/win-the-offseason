@@ -10,6 +10,7 @@ import type { GameState, Player } from '../sim/types';
 import { ORIGIN_LABEL, formatMoney, playerLabel, roleLabel, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { useScrollTop } from './useScrollTop';
+import { NeedBadge, NeedsCard, fitsNeed, useNeedKeys } from './NeedsCard';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
@@ -57,6 +58,7 @@ export function FlashOverlay({ flash, onClose }: { flash: Flash; onClose: () => 
 export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: GameState; start: DraftState; onSync: (d: DraftState) => void; onFront: () => void; onFinish: (d: DraftState) => void }) {
   const [d, setD] = useState<DraftState>(start);
   const pp = usePlayerPopup(d.game);
+  const needKeys = useNeedKeys(d.game);
   // 指名が確定して次の手番（2位以降・巡目の変わり目・自分の番）に移るたびに、一覧の先頭へ戻す
   useScrollTop(pendingAction(d).kind, d.phase, d.round, d.picks.length);
   useEffect(() => { onSync(d); }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -182,6 +184,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         <h2>{title}</h2>
       </header>
       <BudgetInfo game={d.game} />
+      <NeedsCard state={d.game} />
       <div className={`small${myRegular > ROSTER_LIMIT ? ' over' : ' muted'}`}>支配下 {myRegular}人<br />（{ROSTER_LIMIT}人を超えた分は、ドラフト後の戦力外で調整が必要です）</div>
 
       <label className="sort">
@@ -211,6 +214,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
                 <span className="row sq-top">
                   <RankBadge rank={rankFromOverall(calcOverall(p))} small />
                   <strong className="sq-name">{playerLabel(p)}</strong>
+                  <NeedBadge show={fitsNeed(needKeys, p, false)} />
                 </span>
                 <span className="muted sq-meta">{ORIGIN_LABEL[p.origin]} ／ {p.age}歳 ／ {roleLabel(p)}</span>
                 <ScoutLine p={p} />

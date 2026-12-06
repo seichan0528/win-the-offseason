@@ -18,6 +18,7 @@ import { SceneBackground, preloadImage } from './SceneBackground';
 /** FA 結果画面の背景は、アプリの起動時に先読みする（画面を開いてから読み込むと遅い） */
 preloadImage('./bg/office.webp');
 import { useScrollTop } from './useScrollTop';
+import { NeedBadge, NeedsCard, fitsNeed, useNeedKeys } from './NeedsCard';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { ExpBadge, RankBadge } from './RankBadge';
 
@@ -43,6 +44,7 @@ interface PoolSigned { name: string; rank: Rank; salary: number; years: number }
 export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState; onSync: (g: GameState) => void; onFront: () => void; onFinish: (g: GameState) => void }) {
   const [gs, setGs] = useState<GameState>(() => (game.fa ? game : openFaMarket(game)));
   const pp = usePlayerPopup(gs);
+  const needKeys = useNeedKeys(gs);
   const [view, setView] = useState<'fa' | 'pool'>('fa');
   const [poolId, setPoolId] = useState<string | null>(null);
   const [pform, setPform] = useState({ salary: 0, years: 1, squad: 'regular' as 'regular' | 'development' });
@@ -302,6 +304,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
         <h2>FA市場</h2>
       </header>
       {headerWith()}
+      <NeedsCard state={gs} />
       <p className="notice">今のチーム状況では、高い条件が必要です。気になる選手を選んで条件を出しましょう。</p>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={view === "fa"} className={view === "fa" ? "active" : ""} onClick={() => setView("fa")}>FA選手（{rows.length}）</button>
@@ -360,7 +363,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
                         <button type="button" className={`card cand${vetClass(e.player)}`} onClick={() => { const former = e.fromTeamId === me; setPform({ salary: former ? poolAskingDevelopment(e.player).salary : ask.salary, years: ask.years, squad: former ? "development" : "regular" }); setPmsg(null); setPoolId(e.player.id); }}>
                           <RankBadge rank={rankFromOverall(calcOverall(e.player))} />
                           <span className="grow">
-                            <strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} />
+                            <strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} /><NeedBadge show={fitsNeed(needKeys, e.player, true)} />
                             <span className="muted small block">{e.player.age}歳 ／ プロ{e.player.proYears}年目 ／ {roleLabel(e.player)} ／ {teamName(gs.teams, e.fromTeamId)}</span>
                             {playerLines(gs, e.player.id).map((l, i) => <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>)}
                             <span className="small block">目安額 {formatMoney(ask.salary)}／{ask.years}年</span>
@@ -384,7 +387,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
             <button type="button" className={`card cand${vetClass(r.player)}${r.myOffer ? ' selected' : ''}`} onClick={() => open(r)}>
               <RankBadge rank={rankFromOverall(calcOverall(r.player))} />
               <span className="grow">
-                <strong>{playerLabel(r.player)}</strong><ExpBadge p={r.player} />
+                <strong>{playerLabel(r.player)}</strong><ExpBadge p={r.player} /><NeedBadge show={fitsNeed(needKeys, r.player, true)} />
                 <span className="muted small block">{r.player.age}歳 ／ プロ{r.player.proYears}年目 ／ {roleLabel(r.player)} ／ {teamName(gs.teams, r.fromTeamId)}</span>
                 {playerLines(gs, r.player.id).map((l, i) => (
                   <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>

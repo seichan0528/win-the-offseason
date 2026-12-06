@@ -327,3 +327,12 @@ input[type=text], .field input:not([type=radio]), select { background: #0b1330; 
 .has-bar .scene-scroll { padding-top: 40px; }
 .fa-head { top: calc(12 * var(--u) + 30px); }
 .fa-card { top: calc(150 * var(--u) + 30px); }
+/* 補強ポイント */
+.needs-card { padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; }
+.needs-head { all: unset; display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 32px; width: 100%; box-sizing: border-box; }
+.needs-chips { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
+.need-chip { font-size: .8rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid; }
+.need-chip.high { color: var(--danger); border-color: var(--danger); background: var(--danger-bg); }
+.need-chip.mid { color: #ffb74d; border-color: #ffb74d; background: rgba(255,183,77,.12); }
+.needs-list { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; border-top: 1px solid var(--border); }
+.tag.need-tag { background: #1f7a4f; color: #eafff3; }
