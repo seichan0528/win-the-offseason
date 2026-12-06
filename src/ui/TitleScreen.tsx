@@ -1,45 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { OWNER } from '../data/balance';
 
 /**
- * タイトル画面。背景は .title-bg の CSS レイヤー（夜空・照明の光のにじみ・霧・芝・ノイズ）だけで作る（外部画像なし）。
- * 写真に差し替えるときは、CSS 変数 --title-photo（例：url(./photo.jpg)）を .title-screen（または :root）に指定する。
+ * タイトル画面は、用意した画像（public/title/title.png）だけを表示する。
+ * 画像内に文字・ロゴ・「はじめる」ボタンが描かれているので、その位置に透明なタップ領域を重ねる。
+ * 読み込み中は真っ暗な背景だけ。失敗したときだけ、最小限の「はじめる」ボタンを出す。
  */
-function CodeTitle({ onStart, onSecret }: { onStart: () => void; onSecret?: () => void }) {
-  // 隠し操作：ロゴを3秒以内に5回連続タップすると、確認用プレビューを開く
-  const taps = useRef<number[]>([]);
-  const tapLogo = () => {
-    const now = Date.now();
-    taps.current = [...taps.current.filter((t) => now - t < 3000), now];
-    if (taps.current.length >= 5) { taps.current = []; onSecret?.(); }
-  };
-  return (
-    <section className="screen title-screen">
-      <div className="title-bg" aria-hidden="true">
-        <div className="tb-sky" />
-        <div className="tb-light tb-light-l" />
-        <div className="tb-light tb-light-r" />
-        <div className="tb-flare tb-flare-1" />
-        <div className="tb-flare tb-flare-2" />
-        <div className="tb-fog" />
-        <div className="tb-turf" />
-        <div className="tb-noise" />
-        <div className="tb-vignette" />
-      </div>
-      <div className="title-body">
-        <div className="title-copy">
-          <div className="title-catch">采配しない野球ゲーム。</div>
-          <div className="title-catch gold">勝つチームはオフに作られる。</div>
-        </div>
-        <h1 className="title logo" onClick={tapLogo}>ゼロから<span className="gold">日本一</span></h1>
-        <p className="small title-sub">GMとして{OWNER.maxYears}シーズン以内の日本一を目指す球団経営ゲーム（仮称）</p>
-        <button type="button" className="btn primary big" onClick={onStart}>はじめる</button>
-      </div>
-    </section>
-  );
-}
-
-/** タイトル画像（用意した画像。相対パス）。画像内に文字・ボタンが描かれているので、その上に透明なタップ領域を重ねる */
 const TITLE_IMAGE = './title/title.png';
 const IMG_W = 851;
 const IMG_H = 1847;
@@ -53,13 +18,23 @@ const pct = (a: { top: number; bottom: number; left: number; right: number }) =>
   width: `${((a.right - a.left) / IMG_W) * 100}%`,
 });
 
+/** アプリの起動と同時に読み込みを始める（画面が出る前から先読み） */
+type Status = 'loading' | 'ok' | 'fail';
+let loaded: Status = 'loading';
+const waiters = new Set<(s: Status) => void>();
+if (typeof Image !== 'undefined') {
+  const img = new Image();
+  img.onload = () => { loaded = 'ok'; waiters.forEach((f) => f('ok')); };
+  img.onerror = () => { loaded = 'fail'; waiters.forEach((f) => f('fail')); };
+  img.src = TITLE_IMAGE;
+}
+
 export function TitleScreen({ onStart, onSecret }: { onStart: () => void; onSecret?: () => void }) {
-  const [status, setStatus] = useState<'loading' | 'ok' | 'fail'>('loading');
+  const [status, setStatus] = useState<Status>(loaded);
   useEffect(() => {
-    const img = new Image();
-    img.onload = () => setStatus('ok');
-    img.onerror = () => setStatus('fail');
-    img.src = TITLE_IMAGE;
+    setStatus(loaded);
+    waiters.add(setStatus);
+    return () => { waiters.delete(setStatus); };
   }, []);
   // 隠し操作：ロゴの位置を3秒以内に5回連続タップすると、確認用プレビューを開く
   const taps = useRef<number[]>([]);
@@ -69,16 +44,23 @@ export function TitleScreen({ onStart, onSecret }: { onStart: () => void; onSecr
     if (taps.current.length >= 5) { taps.current = []; onSecret?.(); }
   };
 
-  // 読み込み中・失敗時は、コード製のタイトル画面（フォールバック）
-  if (status !== 'ok') return <CodeTitle onStart={onStart} onSecret={onSecret} />;
+  if (status === 'loading') return <div className="title-photo-root"><div className="title-loading" aria-live="polite">読み込み中…</div></div>;
+  if (status === 'fail') {
+    return (
+      <div className="title-photo-root title-fail">
+        <h1 onClick={tapLogo}>ゼロから日本一</h1>
+        <button type="button" className="btn primary" onClick={onStart}>はじめる</button>
+      </div>
+    );
+  }
   return (
     <div className="title-photo-root">
       <div className="title-blur" style={{ backgroundImage: `url(${TITLE_IMAGE})` }} aria-hidden="true" />
       <div className="title-col">
-      <div className="title-photo" style={{ backgroundImage: `url(${TITLE_IMAGE})` }}>
-        <div className="title-hit" style={pct(LOGO_AREA)} onClick={tapLogo} aria-hidden="true" />
-        <button type="button" className="title-hit title-start" style={pct(START_AREA)} aria-label="はじめる" onClick={onStart} />
-      </div>
+        <div className="title-photo" style={{ backgroundImage: `url(${TITLE_IMAGE})` }}>
+          <div className="title-hit" style={pct(LOGO_AREA)} onClick={tapLogo} aria-hidden="true" />
+          <button type="button" className="title-hit title-start" style={pct(START_AREA)} aria-label="はじめる" onClick={onStart} />
+        </div>
       </div>
     </div>
   );
