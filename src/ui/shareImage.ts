@@ -4,7 +4,7 @@
  * 描画の本体 drawShareCard は同期の純粋な描画関数（テストでは何もしない偽の context でも動く）。
  */
 import { OWNER } from '../data/balance';
-import { SHARE_LAYOUT, SHARE_LAYOUT_LANDSCAPE, type ShareLayout } from '../data/shareLayout';
+import { SHARE_FONT, SHARE_LAYOUT, SHARE_LAYOUT_LANDSCAPE, type ShareLayout } from '../data/shareLayout';
 import type { YearResult } from '../sim/year';
 import type { GameState } from '../sim/types';
 import { loadRankImage } from './RankEmblem';
@@ -14,7 +14,9 @@ import { loadImage, loadTeamLogo, teamInitial, teamStyle } from './TeamLogo';
 export { titleLines } from './shareData';
 
 const FONT_FAMILY = '"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif';
-const font = (px: number, bold: boolean, italic = false) => `${italic ? 'italic ' : ''}${bold ? '900' : '600'} ${px}px ${FONT_FAMILY}`;
+const SERIF_STACK = `"${SHARE_FONT.serif}", "Hiragino Mincho ProN", "Yu Mincho", serif`;
+const font = (px: number, bold: boolean, italic = false, serif = false) =>
+  serif ? `${italic ? 'italic ' : ''}${bold ? '800' : '700'} ${px}px ${SERIF_STACK}` : `${italic ? 'italic ' : ''}${bold ? '900' : '600'} ${px}px ${FONT_FAMILY}`;
 
 interface Palette {
   accent: string; accentDark: string; text: string; sub: string;
@@ -23,12 +25,14 @@ interface Palette {
   panelFill: string; panelStroke: string; laurel: string;
 }
 const PALETTES: Record<ShareTheme, Palette> = {
-  gold: { accent: '#ffd54a', accentDark: '#c58a0a', text: '#ffffff', sub: '#c9d3f0', plate: ['#7a1020', '#35060d'], plateStroke: '#ffd54a', box: ['#1a3777', '#0b1736'], boxStroke: '#5a7fd0', champ: ['#ffe27a', '#c58a0a'], champText: '#3a2400', lastBox: null, panelFill: 'rgba(7,14,38,.80)', panelStroke: '#e8b92a', laurel: '#e8b92a' },
-  silver: { accent: '#dbe4f5', accentDark: '#8a98b4', text: '#ffffff', sub: '#c3d0ea', plate: ['#3a5282', '#141f3a'], plateStroke: '#dbe4f5', box: ['#24407a', '#0d1a38'], boxStroke: '#9fb6e0', champ: ['#f2f6ff', '#9aa8c4'], champText: '#1b2540', lastBox: null, panelFill: 'rgba(8,16,40,.80)', panelStroke: '#b8c6e0', laurel: '#cdd7ec' },
-  dark: { accent: '#cdbd92', accentDark: '#7a6540', text: '#ece7dc', sub: '#a9a496', plate: ['#2d2118', '#0d0a08'], plateStroke: '#8a6f4a', box: ['#1e2229', '#0c0e12'], boxStroke: '#6b5a48', champ: ['#cdbd92', '#7a6540'], champText: '#1a1408', lastBox: ['#9a1616', '#3a0707'], panelFill: 'rgba(8,8,10,.82)', panelStroke: '#7a6247', laurel: '#9d8a62' },
+  gold: { accent: '#ffd54a', accentDark: '#c58a0a', text: '#ffffff', sub: '#c9d3f0', plate: ['#7a1020', '#35060d'], plateStroke: '#ffd54a', box: ['#1a3777', '#0b1736'], boxStroke: '#5a7fd0', champ: ['#ffe27a', '#c58a0a'], champText: '#3a2400', lastBox: null, panelFill: 'rgba(7,14,38,.90)', panelStroke: '#e8b92a', laurel: '#e8b92a' },
+  silver: { accent: '#dbe4f5', accentDark: '#8a98b4', text: '#ffffff', sub: '#c3d0ea', plate: ['#3a5282', '#141f3a'], plateStroke: '#dbe4f5', box: ['#24407a', '#0d1a38'], boxStroke: '#9fb6e0', champ: ['#f2f6ff', '#9aa8c4'], champText: '#1b2540', lastBox: null, panelFill: 'rgba(8,16,40,.90)', panelStroke: '#b8c6e0', laurel: '#cdd7ec' },
+  dark: { accent: '#cdbd92', accentDark: '#7a6540', text: '#ece7dc', sub: '#a9a496', plate: ['#2d2118', '#0d0a08'], plateStroke: '#8a6f4a', box: ['#1e2229', '#0c0e12'], boxStroke: '#6b5a48', champ: ['#cdbd92', '#7a6540'], champText: '#1a1408', lastBox: ['#9a1616', '#3a0707'], panelFill: 'rgba(8,8,10,.90)', panelStroke: '#7a6247', laurel: '#9d8a62' },
 };
 
 export interface ShareImages {
+  /** 明朝体が使えるか（読み込めたときだけ true。false ならゴシックで描く） */
+  serif?: boolean;
   bg: CanvasImageSource | null;
   /** テーマ専用の背景画像か（そうでなければ既定の背景にコードで色調整する） */
   bgThemed: boolean;
@@ -100,12 +104,13 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
   const H = L.height;
   const P = PALETTES[d.theme];
   const landscape = W >= H;
+  const serif = !!img.serif;
   const rnd = lcg(20260101 + d.boxes.length * 7 + d.grade.length);
 
   const text = (s: string, x: number, y: number, size: number, o: { bold?: boolean; italic?: boolean; color?: string | CanvasGradient; align?: CanvasTextAlign; spacing?: number; maxWidth?: number; stroke?: string; shadow?: boolean } = {}) => {
     let px = size;
-    c.font = font(px, o.bold ?? true, o.italic);
-    if (o.maxWidth) while (px > 10 && c.measureText(s).width > o.maxWidth) { px -= 2; c.font = font(px, o.bold ?? true, o.italic); }
+    c.font = font(px, o.bold ?? true, o.italic, serif);
+    if (o.maxWidth) while (px > 10 && c.measureText(s).width > o.maxWidth) { px -= 2; c.font = font(px, o.bold ?? true, o.italic, serif); }
     c.textAlign = o.align ?? 'left';
     c.lineJoin = 'round';
     (c as unknown as { letterSpacing: string }).letterSpacing = `${o.spacing ?? 0}px`;
@@ -121,9 +126,13 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
 
   // ---- 背景 ----
   if (img.bg) {
+    const desat = !img.bgThemed && d.theme === 'silver';
+    // 銀青テーマ：専用背景が無いときは、彩度を落として（金の要素を銀に寄せて）から青の膜を重ねる
+    if (desat) (c as unknown as { filter: string }).filter = 'saturate(0.3)';
     c.drawImage(img.bg, 0, 0, W, H);
+    if (desat) (c as unknown as { filter: string }).filter = 'none';
     if (!img.bgThemed && d.theme === 'dark') { c.fillStyle = 'rgba(4,4,8,.55)'; c.fillRect(0, 0, W, H); }
-    if (!img.bgThemed && d.theme === 'silver') { c.fillStyle = 'rgba(70,110,190,.22)'; c.fillRect(0, 0, W, H); }
+    if (!img.bgThemed && d.theme === 'silver') { c.fillStyle = 'rgba(60,100,190,.30)'; c.fillRect(0, 0, W, H); }
   } else {
     const bg = c.createLinearGradient(0, 0, 0, H);
     if (d.theme === 'dark') { bg.addColorStop(0, '#12141c'); bg.addColorStop(1, '#030305'); }
@@ -145,7 +154,7 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
     c.restore();
   }
   // 紙吹雪（金・銀青）
-  const confetti = d.theme === 'gold' ? 38 : d.theme === 'silver' ? 12 : 0;
+  const confetti = d.theme === 'gold' ? 38 : d.theme === 'silver' ? 5 : 0;
   c.save();
   for (let i = 0; i < confetti; i++) {
     const x = rnd() * W;
@@ -167,10 +176,24 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
   // ---- 紋章（SSS は後ろに虹色〜紫の放射光） ----
   if (L.emblem.show) {
     const e = L.emblem;
-    if (d.grade === 'SSS') {
-      const g = c.createRadialGradient(e.x, e.y, e.size * 0.1, e.x, e.y, e.size * 0.95);
-      g.addColorStop(0, 'rgba(255,240,170,.95)'); g.addColorStop(0.3, 'rgba(255,120,200,.55)'); g.addColorStop(0.6, 'rgba(120,90,255,.35)'); g.addColorStop(1, 'rgba(60,40,160,0)');
-      c.fillStyle = g; c.beginPath(); c.arc(e.x, e.y, e.size * 0.95, 0, Math.PI * 2); c.fill();
+    if (d.grade === 'SSS' || d.grade === 'SS') {
+      // 紋章の後ろの爆発的な光：半径 size×1.3、加算合成、放射状の光の筋 20 本
+      const R = e.size * 1.3;
+      const sss = d.grade === 'SSS';
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      const g = c.createRadialGradient(e.x, e.y, e.size * 0.1, e.x, e.y, R);
+      if (sss) { g.addColorStop(0, 'rgba(255,240,170,.95)'); g.addColorStop(0.3, 'rgba(255,120,200,.6)'); g.addColorStop(0.6, 'rgba(120,90,255,.4)'); g.addColorStop(1, 'rgba(60,40,160,0)'); }
+      else { g.addColorStop(0, 'rgba(255,236,150,.9)'); g.addColorStop(0.35, 'rgba(255,190,60,.5)'); g.addColorStop(1, 'rgba(200,120,20,0)'); }
+      c.fillStyle = g; c.beginPath(); c.arc(e.x, e.y, R, 0, Math.PI * 2); c.fill();
+      const rays = 20;
+      for (let i = 0; i < rays; i++) {
+        const ang = (Math.PI * 2 * i) / rays + 0.08;
+        const w = 0.05;
+        c.fillStyle = sss ? `hsla(${(i * 360) / rays}, 90%, 70%, .22)` : 'rgba(255,236,160,.22)';
+        c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(e.x + Math.cos(ang - w) * R, e.y + Math.sin(ang - w) * R); c.lineTo(e.x + Math.cos(ang + w) * R, e.y + Math.sin(ang + w) * R); c.closePath(); c.fill();
+      }
+      c.restore();
     } else if (d.theme !== 'dark') {
       const g = c.createRadialGradient(e.x, e.y, e.size * 0.1, e.x, e.y, e.size * 0.7);
       g.addColorStop(0, d.theme === 'gold' ? 'rgba(255,226,122,.55)' : 'rgba(190,210,255,.4)'); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -185,7 +208,7 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
     const r = L.rankPlate;
     const x = r.x - r.w / 2;
     const y = r.y - r.h / 2;
-    if (d.theme !== 'dark') { laurel(c, x - 6, r.y, r.h * 0.75, -1, P.laurel); laurel(c, x + r.w + 6, r.y, r.h * 0.75, 1, P.laurel); }
+    if (L.showLaurel && d.theme !== 'dark') { laurel(c, x - 6, r.y, r.h * 0.75, -1, P.laurel); laurel(c, x + r.w + 6, r.y, r.h * 0.75, 1, P.laurel); }
     plate(x, y, r.w, r.h, vgrad(c, y, y + r.h, P.plate[0], P.plate[1]), P.plateStroke, 14, 4);
     text(d.gm.title, r.x, r.y + r.titleSize * 0.36, r.titleSize, { align: 'center', maxWidth: r.w - 70, stroke: 'rgba(0,0,0,.6)', shadow: true });
     const lw = r.labelSize * 6.2;
@@ -207,9 +230,9 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
   if (L.teamName.show) text(d.teamName, L.teamName.x, L.teamName.y, L.teamName.size, { align: L.teamName.align, spacing: L.teamName.spacing, maxWidth: L.teamName.maxWidth, shadow: true });
   if (L.leagueName.show) {
     const e = L.leagueName;
-    c.font = font(e.size, e.bold);
+    c.font = font(e.size, e.bold, false, serif);
     const tw = Math.min(c.measureText(d.leagueName).width, 200);
-    if (d.theme !== 'dark') { laurel(c, e.x - tw / 2 - 22, e.y - e.size * 0.35, e.size * 0.7, -1, P.laurel); laurel(c, e.x + tw / 2 + 22, e.y - e.size * 0.35, e.size * 0.7, 1, P.laurel); }
+    if (L.showLaurel && d.theme !== 'dark') { laurel(c, e.x - tw / 2 - 22, e.y - e.size * 0.35, e.size * 0.7, -1, P.laurel); laurel(c, e.x + tw / 2 + 22, e.y - e.size * 0.35, e.size * 0.7, 1, P.laurel); }
     text(d.leagueName, e.x, e.y, e.size, { align: e.align, spacing: e.spacing, bold: e.bold, color: P.sub });
   }
 
@@ -218,7 +241,7 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
     const h = L.headline;
     const tone = d.headline.tone;
     if (tone === 'red') brush(c, h.x - h.maxWidth / 2 - 30, h.y - h.size * 0.95, h.maxWidth + 60, h.size * 1.15, rnd);
-    if (tone === 'gold') { laurel(c, h.x - h.laurelDx + 40, h.y - h.size * 0.35, h.size * 0.55, -1, P.laurel); laurel(c, h.x + h.laurelDx - 40, h.y - h.size * 0.35, h.size * 0.55, 1, P.laurel); }
+    if (L.showLaurel && tone === 'gold') { laurel(c, h.x - h.laurelDx + 40, h.y - h.size * 0.35, h.size * 0.55, -1, P.laurel); laurel(c, h.x + h.laurelDx - 40, h.y - h.size * 0.35, h.size * 0.55, 1, P.laurel); }
     const fill = tone === 'gold' ? vgrad(c, h.y - h.size, h.y, '#fff7c2', '#d99a10') : tone === 'silver' ? vgrad(c, h.y - h.size, h.y, '#ffffff', '#9fb0d0') : vgrad(c, h.y - h.size, h.y, '#f4efe4', '#a9a08e');
     text(d.headline.text, h.x, h.y, h.size, { align: 'center', color: fill, maxWidth: h.maxWidth, stroke: tone === 'gold' ? '#5a3a00' : '#1a1a22', shadow: true });
   }
@@ -226,14 +249,17 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
   // ---- 「5年間の歩み」 ----
   const J = L.journey;
   if (J.show && d.boxes.length > 0) {
-    c.save(); c.fillStyle = P.panelFill; chamfer(c, J.x, J.y, J.w, J.h, 14); c.fill(); c.lineWidth = 3; c.strokeStyle = P.panelStroke; c.stroke(); c.restore();
-    plate(J.x + 12, J.y - J.headerSize * 0.8, J.headerW, J.headerSize * 1.7, '#0c0f18', P.plateStroke, 8, 2);
-    text(`${OWNER.maxYears}年間の歩み`, J.x + 12 + J.headerW / 2, J.y + J.headerSize * 0.4, J.headerSize, { align: 'center', color: P.accent });
+    // 箱の大きさは5年のときと同じ。遊んだ年数が5年未満なら、枠の幅も年数に合わせて縮めて中央に置く
     const n = d.boxes.length;
-    const avail = J.w - J.pad * 2;
-    const boxW = Math.min((avail - J.gap * (n - 1)) / n, 230);
+    const boxW = Math.min((J.w - J.pad * 2 - J.gap * (OWNER.maxYears - 1)) / OWNER.maxYears, 230);
     const total = boxW * n + J.gap * (n - 1);
-    const x0 = J.x + (J.w - total) / 2;
+    const fw = Math.min(J.w, total + J.pad * 2);
+    const fx = J.x + (J.w - fw) / 2;
+    c.save(); c.fillStyle = P.panelFill; chamfer(c, fx, J.y, fw, J.h, 14); c.fill(); c.lineWidth = 3; c.strokeStyle = P.panelStroke; c.stroke(); c.restore();
+    const hw = Math.min(J.headerW, fw - 24);
+    plate(fx + 12, J.y - J.headerSize * 0.8, hw, J.headerSize * 1.7, '#0c0f18', P.plateStroke, 8, 2);
+    text(`${OWNER.maxYears}年間の歩み`, fx + 12 + hw / 2, J.y + J.headerSize * 0.4, J.headerSize, { align: 'center', color: P.accent, maxWidth: hw - 10 });
+    const x0 = fx + J.pad;
     const by = J.y + J.headerSize * 1.2 + 10;
     const bh = J.h - (by - J.y) - J.pad;
     d.boxes.forEach((b, i) => {
@@ -309,6 +335,18 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
 }
 
 /** 画像の読み込み（背景はテーマ専用があればそれ、無ければ既定。ロゴと紋章は完了まで待つ。失敗は null） */
+/** 明朝体（Web フォント）の読み込みを待つ。失敗・タイムアウト（3秒）なら false（ゴシックで描く） */
+async function loadSerif(sample: string): Promise<boolean> {
+  if (typeof document === 'undefined' || !document.fonts?.load) return false;
+  try {
+    const timeout = new Promise<boolean>((r) => window.setTimeout(() => r(false), SHARE_FONT.timeoutMs));
+    const load = Promise.all(SHARE_FONT.weights.map((w) => document.fonts.load(`${w} 40px "${SHARE_FONT.serif}"`, sample))).then((r) => r.every((x) => x.length > 0));
+    return await Promise.race([load, timeout]);
+  } catch {
+    return false;
+  }
+}
+
 async function loadImages(L: ShareLayout, d: ShareData): Promise<ShareImages> {
   let bg: HTMLImageElement | null = null;
   let bgThemed = false;
@@ -318,7 +356,9 @@ async function loadImages(L: ShareLayout, d: ShareData): Promise<ShareImages> {
     else bg = await loadImage(L.defaultBackground);
   }
   const [logo, emblem] = await Promise.all([L.logo.show ? loadTeamLogo(d.teamId) : Promise.resolve(null), L.emblem.show ? loadRankImage(d.grade) : Promise.resolve(null)]);
-  return { bg, bgThemed, logo, emblem };
+  const sample = [d.teamName, d.leagueName, d.gm.title, d.headline.text, '＃オフで勝て！シーズン結果GMランク年間の歩み日本一位勝敗主なタイトル取得者主力選手の成績年目王本打点防御率盗塁MVP首位最多優秀', ...d.boxes.map((b) => b.main + b.sub), ...d.panel.titles.map((t) => t.label + t.name + t.stat), ...d.panel.players.map((p) => p.name + p.stat)].join('');
+  const serif = await loadSerif(sample);
+  return { bg, bgThemed, logo, emblem, serif };
 }
 
 async function renderCard(result: YearResult, L: ShareLayout): Promise<Blob> {

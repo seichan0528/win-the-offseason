@@ -15,6 +15,12 @@
  * 詳しくは docs/share-image.md を見てください。
  */
 
+/**
+ * シェア画像の文字に使う明朝体（Google Fonts。index.html で読み込む）。ゲーム画面の UI のフォントは変えません。
+ * 読み込めなかったとき（3秒待っても使えないとき）は、ゴシック体で描きます。
+ */
+export const SHARE_FONT = { serif: 'Shippori Mincho B1', weights: [700, 800] as const, timeoutMs: 3000 };
+
 export type Align = 'left' | 'center' | 'right';
 
 export interface TextEl {
@@ -39,6 +45,8 @@ export interface ShareLayout {
   defaultBackground: string;
   /** テーマ別の背景画像（あれば既定より優先。無ければ既定の画像に色調整） */
   themeBackgrounds: { gold: string; silver: string; dark: string };
+  /** 線画の月桂樹の飾りを描くか（今は false。立体の金の月桂樹の部品画像が届いたら戻す） */
+  showLaurel: boolean;
   /** コード製の背景のときだけ描く金の枠線 */
   frame: { show: boolean };
   /** 「#オフで勝て！」（斜体・金）。x は中心、y は文字の下端 */
@@ -80,17 +88,18 @@ export const SHARE_LAYOUT: ShareLayout = {
     silver: './share/share-bg-silver-portrait.jpg',
     dark: './share/share-bg-dark-portrait.jpg',
   },
+  showLaurel: false,
   frame: { show: true },
   hashtag: { show: true, x: 540, y: 74, align: 'center', size: 56, bold: true, spacing: 2 },
   badge: { show: true, x: 540, y: 112, w: 300, h: 40, size: 24 },
-  emblem: { show: true, x: 540, y: 305, size: 330 },
-  rankPlate: { show: true, x: 540, y: 508, w: 600, h: 76, labelSize: 22, titleSize: 46 },
-  logo: { show: true, x: 90, y: 565, size: 140 },
-  teamName: { show: true, x: 650, y: 625, align: 'center', size: 56, bold: true, spacing: 2, maxWidth: 520 },
-  leagueName: { show: true, x: 650, y: 672, align: 'center', size: 28, bold: false, spacing: 4 },
-  headline: { show: true, x: 540, y: 790, size: 92, maxWidth: 780, laurelDx: 440 },
-  journey: { show: true, x: 50, y: 830, w: 810, h: 175, headerSize: 22, headerW: 210, pad: 18, gap: 16, yearSize: 20, mainSize: 38, subSize: 17 },
-  panel: { show: true, x: 50, y: 1020, w: 810, h: 205, headerSize: 22, headerW: 290, pad: 18, rowH: 46, labelSize: 20, size: 22 },
+  emblem: { show: true, x: 540, y: 300, size: 370 },
+  rankPlate: { show: true, x: 540, y: 528, w: 640, h: 88, labelSize: 22, titleSize: 54 },
+  logo: { show: true, x: 250, y: 575, size: 150 },
+  teamName: { show: true, x: 700, y: 645, align: 'center', size: 56, bold: true, spacing: 2, maxWidth: 520 },
+  leagueName: { show: true, x: 700, y: 690, align: 'center', size: 28, bold: false, spacing: 4 },
+  headline: { show: true, x: 540, y: 810, size: 92, maxWidth: 780, laurelDx: 440 },
+  journey: { show: true, x: 60, y: 850, w: 960, h: 175, headerSize: 22, headerW: 210, pad: 18, gap: 16, yearSize: 20, mainSize: 38, subSize: 17 },
+  panel: { show: true, x: 60, y: 1050, w: 800, h: 190, headerSize: 22, headerW: 290, pad: 18, rowH: 46, labelSize: 20, size: 22 },
   stamp: { show: true, x: 940, y: 1215, size: 150, bgX: 950, bgY: 1150 },
 };
 
@@ -108,16 +117,17 @@ export const SHARE_LAYOUT_LANDSCAPE: ShareLayout = {
     silver: './share/share-bg-silver-landscape.jpg',
     dark: './share/share-bg-dark-landscape.jpg',
   },
+  showLaurel: false,
   frame: { show: false },
   hashtag: { show: true, x: 60, y: 76, align: 'left', size: 40, bold: true, spacing: 2 },
   badge: { show: true, x: 730, y: 50, w: 260, h: 38, size: 22 },
-  emblem: { show: true, x: 235, y: 250, size: 330 },
-  rankPlate: { show: true, x: 235, y: 468, w: 340, h: 70, labelSize: 18, titleSize: 30 },
+  emblem: { show: true, x: 235, y: 265, size: 330 },
+  rankPlate: { show: true, x: 235, y: 500, w: 420, h: 86, labelSize: 18, titleSize: 38 },
   logo: { show: true, x: 400, y: 80, size: 110 },
   teamName: { show: true, x: 760, y: 135, align: 'center', size: 48, bold: true, spacing: 2, maxWidth: 470 },
   leagueName: { show: true, x: 760, y: 172, align: 'center', size: 24, bold: false, spacing: 4 },
-  headline: { show: true, x: 730, y: 262, size: 70, maxWidth: 600, laurelDx: 340 },
-  journey: { show: true, x: 400, y: 285, w: 660, h: 140, headerSize: 18, headerW: 190, pad: 14, gap: 10, yearSize: 16, mainSize: 28, subSize: 13 },
-  panel: { show: true, x: 400, y: 445, w: 660, h: 195, headerSize: 18, headerW: 240, pad: 14, rowH: 38, labelSize: 17, size: 19 },
+  headline: { show: true, x: 730, y: 262, size: 84, maxWidth: 660, laurelDx: 340 },
+  journey: { show: true, x: 400, y: 300, w: 660, h: 150, headerSize: 18, headerW: 190, pad: 14, gap: 10, yearSize: 16, mainSize: 28, subSize: 13 },
+  panel: { show: true, x: 400, y: 485, w: 660, h: 140, headerSize: 18, headerW: 240, pad: 14, rowH: 36, labelSize: 17, size: 19 },
   stamp: { show: true, x: 1090, y: 600, size: 120, bgX: 1120, bgY: 490 },
 };

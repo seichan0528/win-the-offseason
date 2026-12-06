@@ -7,22 +7,22 @@
 <text x="307" y="38" font-size="18" font-weight="700" fill="#ff5252">#オフで勝て！（x=301, y=18）</text>
 <rect x="390" y="92" width="300" height="40" fill="#ffb300" fill-opacity="0.12" stroke="#ffb300" stroke-width="3" stroke-dasharray="10 6"/>
 <text x="396" y="112" font-size="18" font-weight="700" fill="#ffb300">シーズン結果の札（x=390, y=92）</text>
-<rect x="375" y="140" width="330" height="330" fill="#00c853" fill-opacity="0.12" stroke="#00c853" stroke-width="3" stroke-dasharray="10 6"/>
-<text x="381" y="160" font-size="18" font-weight="700" fill="#00c853">GMランクの紋章（画像）（x=375, y=140）</text>
-<rect x="240" y="470" width="600" height="76" fill="#00b0ff" fill-opacity="0.12" stroke="#00b0ff" stroke-width="3" stroke-dasharray="10 6"/>
-<text x="246" y="490" font-size="18" font-weight="700" fill="#00b0ff">GMランクの帯（称号）（x=240, y=470）</text>
-<rect x="90" y="565" width="140" height="140" fill="#d500f9" fill-opacity="0.12" stroke="#d500f9" stroke-width="3" stroke-dasharray="10 6"/>
-<text x="96" y="585" font-size="18" font-weight="700" fill="#d500f9">球団ロゴ（x=90, y=565）</text>
-<rect x="464" y="569" width="372" height="70" fill="#ff6e40" fill-opacity="0.12" stroke="#ff6e40" stroke-width="3" stroke-dasharray="10 6"/>
-<text x="470" y="589" font-size="18" font-weight="700" fill="#ff6e40">球団名（x=464, y=569）</text>
-<rect x="584" y="644" width="133" height="35" fill="#64dd17" fill-opacity="0.12" stroke="#64dd17" stroke-width="3" stroke-dasharray="10 6"/>
-<text x="590" y="664" font-size="18" font-weight="700" fill="#64dd17">リーグ名（x=584, y=644）</text>
-<rect x="150" y="698" width="780" height="110" fill="#18ffff" fill-opacity="0.12" stroke="#18ffff" stroke-width="3" stroke-dasharray="10 6"/>
-<text x="156" y="718" font-size="18" font-weight="700" fill="#18ffff">大見出し（x=150, y=698）</text>
-<rect x="50" y="830" width="810" height="175" fill="#ff5252" fill-opacity="0.12" stroke="#ff5252" stroke-width="3" stroke-dasharray="10 6"/>
-<text x="56" y="850" font-size="18" font-weight="700" fill="#ff5252">5年間の歩み（x=50, y=830）</text>
-<rect x="50" y="1020" width="810" height="205" fill="#ffb300" fill-opacity="0.12" stroke="#ffb300" stroke-width="3" stroke-dasharray="10 6"/>
-<text x="56" y="1040" font-size="18" font-weight="700" fill="#ffb300">タイトル取得者／主力選手（x=50, y=1020）</text>
+<rect x="355" y="115" width="370" height="370" fill="#00c853" fill-opacity="0.12" stroke="#00c853" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="361" y="135" font-size="18" font-weight="700" fill="#00c853">GMランクの紋章（画像）（x=355, y=115）</text>
+<rect x="220" y="484" width="640" height="88" fill="#00b0ff" fill-opacity="0.12" stroke="#00b0ff" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="226" y="504" font-size="18" font-weight="700" fill="#00b0ff">GMランクの帯（称号）（x=220, y=484）</text>
+<rect x="250" y="575" width="150" height="150" fill="#d500f9" fill-opacity="0.12" stroke="#d500f9" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="256" y="595" font-size="18" font-weight="700" fill="#d500f9">球団ロゴ（x=250, y=575）</text>
+<rect x="514" y="589" width="372" height="70" fill="#ff6e40" fill-opacity="0.12" stroke="#ff6e40" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="520" y="609" font-size="18" font-weight="700" fill="#ff6e40">球団名（x=514, y=589）</text>
+<rect x="634" y="662" width="133" height="35" fill="#64dd17" fill-opacity="0.12" stroke="#64dd17" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="640" y="682" font-size="18" font-weight="700" fill="#64dd17">リーグ名（x=634, y=662）</text>
+<rect x="150" y="718" width="780" height="110" fill="#18ffff" fill-opacity="0.12" stroke="#18ffff" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="156" y="738" font-size="18" font-weight="700" fill="#18ffff">大見出し（x=150, y=718）</text>
+<rect x="60" y="850" width="960" height="175" fill="#ff5252" fill-opacity="0.12" stroke="#ff5252" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="66" y="870" font-size="18" font-weight="700" fill="#ff5252">5年間の歩み（x=60, y=850）</text>
+<rect x="60" y="1050" width="800" height="190" fill="#ffb300" fill-opacity="0.12" stroke="#ffb300" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="66" y="1070" font-size="18" font-weight="700" fill="#ffb300">タイトル取得者／主力選手（x=60, y=1050）</text>
 <rect x="865" y="1140" width="150" height="150" fill="#00c853" fill-opacity="0.12" stroke="#00c853" stroke-width="3" stroke-dasharray="10 6"/>
 <text x="871" y="1160" font-size="18" font-weight="700" fill="#00c853">（Gのみ）解任スタンプ（x=865, y=1140）</text>
 </svg>
