@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1350" viewBox="0 0 1080 1350" font-family="'Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic',sans-serif">
+<rect width="100%" height="100%" fill="#10172e"/>
+<g stroke="#ffffff" stroke-opacity="0.08"><line x1="77" y1="0" x2="77" y2="1350"/><line x1="154" y1="0" x2="154" y2="1350"/><line x1="231" y1="0" x2="231" y2="1350"/><line x1="308" y1="0" x2="308" y2="1350"/><line x1="385" y1="0" x2="385" y2="1350"/><line x1="462" y1="0" x2="462" y2="1350"/><line x1="539" y1="0" x2="539" y2="1350"/><line x1="616" y1="0" x2="616" y2="1350"/><line x1="693" y1="0" x2="693" y2="1350"/><line x1="770" y1="0" x2="770" y2="1350"/><line x1="847" y1="0" x2="847" y2="1350"/><line x1="924" y1="0" x2="924" y2="1350"/><line x1="1001" y1="0" x2="1001" y2="1350"/><line x1="1078" y1="0" x2="1078" y2="1350"/><line x1="0" y1="77" x2="1080" y2="77"/><line x1="0" y1="154" x2="1080" y2="154"/><line x1="0" y1="231" x2="1080" y2="231"/><line x1="0" y1="308" x2="1080" y2="308"/><line x1="0" y1="385" x2="1080" y2="385"/><line x1="0" y1="462" x2="1080" y2="462"/><line x1="0" y1="539" x2="1080" y2="539"/><line x1="0" y1="616" x2="1080" y2="616"/><line x1="0" y1="693" x2="1080" y2="693"/><line x1="0" y1="770" x2="1080" y2="770"/><line x1="0" y1="847" x2="1080" y2="847"/><line x1="0" y1="924" x2="1080" y2="924"/><line x1="0" y1="1001" x2="1080" y2="1001"/><line x1="0" y1="1078" x2="1080" y2="1078"/><line x1="0" y1="1155" x2="1080" y2="1155"/><line x1="0" y1="1232" x2="1080" y2="1232"/><line x1="0" y1="1309" x2="1080" y2="1309"/></g>
+<rect x="1.5" y="1.5" width="1077" height="1347" fill="none" stroke="#ffffff" stroke-opacity="0.6" stroke-width="3"/>
+<text x="540" y="1326" text-anchor="middle" font-size="26" fill="#ffffff" fill-opacity="0.7">ガイド画像 1080×1350（点線の枠が各要素のおおよその位置・大きさ。この上に背景を作り、public/share/share-bg.png として保存）</text>
+<rect x="244" y="82" width="593" height="33" fill="#ff5252" fill-opacity="0.12" stroke="#ff5252" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="250" y="106" font-size="22" font-weight="700" fill="#ff5252">キャッチコピー（x=244, y=82）</text>
+<rect x="90" y="105" width="120" height="120" fill="#ffb300" fill-opacity="0.12" stroke="#ffb300" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="96" y="129" font-size="22" font-weight="700" fill="#ffb300">球団ロゴ（x=90, y=105）</text>
+<rect x="328" y="117" width="585" height="110" fill="#00c853" fill-opacity="0.12" stroke="#00c853" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="334" y="141" font-size="22" font-weight="700" fill="#00c853">球団名（x=328, y=117）</text>
+<rect x="554" y="224" width="133" height="35" fill="#00b0ff" fill-opacity="0.12" stroke="#00b0ff" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="560" y="248" font-size="22" font-weight="700" fill="#00b0ff">リーグ名（x=554, y=224）</text>
+<rect x="394" y="284" width="291" height="349" fill="#d500f9" fill-opacity="0.12" stroke="#d500f9" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="400" y="308" font-size="22" font-weight="700" fill="#d500f9">GMランクのエンブレム（x=394, y=284）</text>
+<rect x="318" y="648" width="445" height="65" fill="#ff6e40" fill-opacity="0.12" stroke="#ff6e40" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="324" y="672" font-size="22" font-weight="700" fill="#ff6e40">称号（GMランク）（x=318, y=648）</text>
+<rect x="301" y="714" width="479" height="70" fill="#64dd17" fill-opacity="0.12" stroke="#64dd17" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="307" y="738" font-size="22" font-weight="700" fill="#64dd17">見出し（◯年目で日本一！）（x=301, y=714）</text>
+<rect x="60" y="835" width="960" height="220" fill="#18ffff" fill-opacity="0.12" stroke="#18ffff" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="66" y="859" font-size="22" font-weight="700" fill="#18ffff">年表（タイムライン）（x=60, y=835）</text>
+<rect x="90" y="1074" width="900" height="240" fill="#ff5252" fill-opacity="0.12" stroke="#ff5252" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="96" y="1098" font-size="22" font-weight="700" fill="#ff5252">タイトル獲得者リスト（x=90, y=1074）</text>
+<rect x="386" y="1244" width="308" height="45" fill="#ffb300" fill-opacity="0.12" stroke="#ffb300" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="392" y="1268" font-size="22" font-weight="700" fill="#ffb300">ハッシュタグ（x=386, y=1244）</text>
+</svg>

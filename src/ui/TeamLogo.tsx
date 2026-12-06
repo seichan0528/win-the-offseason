@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { createElement, useEffect, useState, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { TEAM_DEFS } from '../data/names';
 
 /**
@@ -61,11 +62,63 @@ function motif(i: number, s: TeamStyle): ReactNode {
   }
 }
 
-/** 球団ロゴ。size は px（正方形） */
+/** 画像を読み込む（失敗したら null） */
+export function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+/** 自作ロゴの置き場所（公開フォルダ public/logos/team-N.png または .svg。相対パス） */
+export const customLogoUrls = (teamId: string): string[] => [`./logos/${teamId}.png`, `./logos/${teamId}.svg`];
+
+const customCache = new Map<string, string | null>();
+const customPending = new Map<string, Promise<string | null>>();
+/** 自作ロゴがあればその URL、無ければ null（結果は記憶する） */
+export function findCustomLogo(teamId: string): Promise<string | null> {
+  if (customCache.has(teamId)) return Promise.resolve(customCache.get(teamId) ?? null);
+  let p = customPending.get(teamId);
+  if (!p) {
+    p = (async () => {
+      for (const u of customLogoUrls(teamId)) if (await loadImage(u)) return u;
+      return null;
+    })().then((u) => { customCache.set(teamId, u); return u; });
+    customPending.set(teamId, p);
+  }
+  return p;
+}
+
+function useCustomLogo(teamId: string): string | null {
+  const [url, setUrl] = useState<string | null>(customCache.get(teamId) ?? null);
+  useEffect(() => {
+    let on = true;
+    findCustomLogo(teamId).then((u) => { if (on) setUrl(u); });
+    return () => { on = false; };
+  }, [teamId]);
+  return url;
+}
+
+/** シェア画像用：自作ロゴ→無ければ内蔵 SVG ロゴを画像として返す（どちらも失敗なら null） */
+export async function loadTeamLogo(teamId: string): Promise<HTMLImageElement | null> {
+  const custom = await findCustomLogo(teamId);
+  if (custom) {
+    const img = await loadImage(custom);
+    if (img) return img;
+  }
+  const svg = renderToStaticMarkup(createElement(TeamLogo, { teamId, size: 240 })).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+  return loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+}
+
+/** 球団ロゴ。size は px（正方形）。public/logos に自作画像があればそれを使う */
 export function TeamLogo({ teamId, size = 48, title }: { teamId: string; size?: number; title?: string }) {
+  const custom = useCustomLogo(teamId);
   const i = teamIndex(teamId);
   const s = TEAM_STYLES[i] as TeamStyle;
   const gid = `tl-${i}`;
+  if (custom) return <img className="team-logo" src={custom} width={size} height={size} alt={title ?? `${TEAM_DEFS[i]?.nickname ?? ''}のロゴ`} />;
   return (
     <svg className="team-logo" width={size} height={size} viewBox="0 0 100 100" role="img" aria-label={title ?? `${TEAM_DEFS[i]?.nickname ?? ''}のロゴ`}>
       <defs>

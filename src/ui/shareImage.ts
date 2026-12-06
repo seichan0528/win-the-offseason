@@ -6,30 +6,11 @@ import type { YearResult } from '../sim/year';
 import { fmtAvg, playerLabel } from './format';
 import { drawGmEmblem } from './emblemCanvas';
 import { gmRank } from './gmRank';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { TeamLogo, teamInitial, teamStyle } from './TeamLogo';
+import { SHARE_LAYOUT, type TextEl } from '../data/shareLayout';
+import { loadImage, loadTeamLogo, teamInitial, teamStyle } from './TeamLogo';
 
-/** TeamLogo の SVG を画像として読み込む（失敗したら null＝簡略版の円で代替） */
-async function loadLogo(teamId: string): Promise<HTMLImageElement | null> {
-  try {
-    const svg = renderToStaticMarkup(createElement(TeamLogo, { teamId, size: 200 })).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-    const img = new Image();
-    await new Promise<void>((resolve, reject) => {
-      img.onload = () => resolve();
-      img.onerror = () => reject(new Error('logo load failed'));
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    });
-    return img;
-  } catch {
-    return null;
-  }
-}
 
-const W = 1080;
-const H = 1350;
 const REACH: Record<SeasonReach, string> = { missedPostseason: '圏外', csFirst: 'CS1次', csFinal: 'CS決勝', japanSeries: '日本S', champion: '日本一' };
-const GOLD = '#ffd54a';
 const FONT = (px: number, bold = false) => `${bold ? '800 ' : '600 '}${px}px "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif`;
 
 const TITLE_DEFS: { key: keyof LeagueAwards; label: string }[] = [
@@ -67,36 +48,118 @@ export function titleLines(result: YearResult, me: { league: 'east' | 'west'; pl
 }
 
 export async function renderResultCard(_before: GameState, result: YearResult): Promise<Blob> {
+  const L = SHARE_LAYOUT;
+  const W = L.width;
+  const H = L.height;
   const st = result.state;
   const me = st.teams.find((t) => t.id === st.playerTeamId)!;
   const ev = result.evaluation;
   const cleared = st.owner.status === 'cleared';
   const gm = gmRank(st.owner);
   const title = cleared ? `${ev.year}年目で日本一！` : st.owner.status === 'fired' ? `${ev.year}年目に解任` : `${OWNER.maxYears}年で日本一に届かず`;
-  const lines = titleLines(result, me).slice(0, 4);
-  const logo = await loadLogo(me.id);
+  const lines = titleLines(result, me).slice(0, L.titles.max);
+  const mvpP = me.players.find((p) => p.id === result.season.awards[me.league].mvp);
+
+  // 画像の読み込み（背景・ロゴ。失敗したらコード製にもどる）
+  const bgImg = L.useBackgroundImage ? await loadImage(L.backgroundPath) : null;
+  const logo = L.logo.show ? await loadTeamLogo(me.id) : null;
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const c = canvas.getContext('2d')!;
-  const text = (s: string, x: number, y: number, px: number, o: { bold?: boolean; color?: string; align?: CanvasTextAlign; spacing?: string } = {}) => {
-    c.font = FONT(px, o.bold ?? true);
+  const text = (s: string, x: number, y: number, px: number, o: { bold?: boolean; color?: string; align?: CanvasTextAlign; spacing?: string; maxWidth?: number } = {}) => {
+    let size = px;
+    c.font = FONT(size, o.bold ?? true);
+    if (o.maxWidth) while (size > 12 && c.measureText(s).width > o.maxWidth) { size -= 2; c.font = FONT(size, o.bold ?? true); }
     c.fillStyle = o.color ?? '#ffffff';
     c.textAlign = o.align ?? 'left';
     (c as unknown as { letterSpacing: string }).letterSpacing = o.spacing ?? '0px';
     c.fillText(s, x, y);
     (c as unknown as { letterSpacing: string }).letterSpacing = '0px';
   };
+  const el = (e: TextEl, s: string, color?: string) => {
+    if (e.show) text(s, e.x, e.y, e.size, { bold: e.bold, color: color ?? e.color, align: e.align, spacing: `${e.spacing ?? 0}px`, maxWidth: e.maxWidth });
+  };
 
-  // 背景：深い紺〜黒のナイター空
+  if (bgImg) {
+    c.drawImage(bgImg, 0, 0, W, H);
+  } else {
+    drawCodeBackground(c, W, H, cleared, L.frame.show);
+  }
+
+  el(L.tagline, '采配しない野球ゲーム。勝つチームはオフに作られる。');
+  el(L.teamName, me.name);
+  el(L.leagueName, LEAGUE_NAMES[me.league]);
+
+  // 球団ロゴ（public/logos の画像があればそれ、無ければ SVG ロゴ）
+  if (L.logo.show) {
+    if (logo) c.drawImage(logo, L.logo.x, L.logo.y, L.logo.size, L.logo.size);
+    else {
+      const ts = teamStyle(me.id);
+      const r = L.logo.size / 2;
+      const lg = c.createRadialGradient(L.logo.x + r, L.logo.y + r, 4, L.logo.x + r, L.logo.y + r, r);
+      lg.addColorStop(0, ts.main); lg.addColorStop(1, ts.ink);
+      c.beginPath(); c.arc(L.logo.x + r, L.logo.y + r, r * 0.93, 0, Math.PI * 2); c.fillStyle = lg; c.fill();
+      c.lineWidth = 6; c.strokeStyle = ts.sub; c.stroke();
+      text(teamInitial(me.id), L.logo.x + r, L.logo.y + r * 1.3, r, { align: 'center', color: ts.sub });
+    }
+  }
+
+  if (L.emblem.show) drawGmEmblem(c, L.emblem.x, L.emblem.y, L.emblem.radius, gm.grade);
+  el(L.gmTitle, gm.title);
+  el(L.headline, title, cleared ? L.headline.color : L.headline.colorLose);
+  el(L.mvp, `MVP：${mvpP ? playerLabel(mvpP) : 'なし'}`);
+
+  // 年表：細いラインのタイムライン
+  const T = L.timeline;
+  if (T.show) {
+    const hist = st.owner.history;
+    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 2;
+    c.beginPath(); c.moveTo(T.xLeft, T.y); c.lineTo(T.xRight, T.y); c.stroke();
+    hist.forEach((h, i) => {
+      const x = hist.length === 1 ? (T.xLeft + T.xRight) / 2 : T.xLeft + ((T.xRight - T.xLeft) * i) / (hist.length - 1);
+      const champ = h.reached === 'champion';
+      c.beginPath(); c.arc(x, T.y, champ ? 16 : 11, 0, Math.PI * 2);
+      c.fillStyle = champ ? T.goldColor : '#0b1d4a'; c.fill();
+      c.lineWidth = 3; c.strokeStyle = champ ? '#fff3b0' : 'rgba(255,255,255,0.7)'; c.stroke();
+      text(`${h.year}年目`, x, T.y - 34, T.yearSize, { align: 'center', color: T.subColor, bold: false });
+      text(`${h.rank}位`, x, T.y + 52, T.rankSize, { align: 'center', color: T.color });
+      text(`${h.wins}-${h.losses}${h.ties > 0 ? `-${h.ties}` : ''}`, x, T.y + 90, T.recordSize, { align: 'center', color: T.subColor, bold: false });
+      text(REACH[h.reached], x, T.y + 128, T.reachSize, { align: 'center', color: champ ? T.goldColor : T.color });
+    });
+  }
+
+  // タイトル獲得者（なければ主力）
+  const A = L.titles;
+  if (A.show) {
+    let y = A.y;
+    if (A.headerShow) {
+      text(lines.length > 0 && lines[0]!.label !== '主力' ? 'TITLE HOLDERS' : 'KEY PLAYERS', A.x, y, A.headerSize, { color: A.headerColor, spacing: '6px' });
+      c.fillStyle = 'rgba(255,213,74,0.5)'; c.fillRect(A.x, y + 14, A.width, 2);
+    }
+    for (const l of lines) {
+      y += A.lineHeight;
+      text(l.label, A.x, y + 14, A.labelSize, { color: A.labelColor });
+      text(l.name, A.x + A.nameX, y + 14, A.nameSize, { color: A.nameColor });
+      text(l.stat, A.x + A.width, y + 14, A.statSize, { align: 'right', color: A.statColor });
+    }
+  }
+
+  el(L.hashtag, '#ゼロから日本一');
+
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png'));
+}
+
+/** コードで描く背景（夜のナイター球場。public/share/share-bg.png が無いときに使う） */
+function drawCodeBackground(c: CanvasRenderingContext2D, W: number, H: number, cleared: boolean, frame: boolean): void {
+  void cleared;
   const bg = c.createLinearGradient(0, 0, 0, H);
   bg.addColorStop(0, '#0b1d4a');
   bg.addColorStop(0.45, '#070f26');
   bg.addColorStop(1, '#010206');
   c.fillStyle = bg;
   c.fillRect(0, 0, W, H);
-  // 照明の光
   for (const [lx, ly] of [[140, 40], [940, 40]] as const) {
     const gl = c.createRadialGradient(lx, ly, 0, lx, ly, 520);
     gl.addColorStop(0, 'rgba(255,248,214,0.55)');
@@ -107,69 +170,14 @@ export async function renderResultCard(_before: GameState, result: YearResult): 
   }
   c.fillStyle = 'rgba(255,255,255,0.9)';
   for (const lx of [140, 940]) for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(lx - 33 + i * 22, 42, 7, 0, Math.PI * 2); c.fill(); }
-  // 下部の芝のライン
   const turf = c.createLinearGradient(0, H - 140, 0, H);
   turf.addColorStop(0, 'rgba(24,110,58,0)');
   turf.addColorStop(1, 'rgba(24,110,58,0.45)');
   c.fillStyle = turf;
   c.fillRect(0, H - 140, W, 140);
-  // 枠
-  c.strokeStyle = 'rgba(255,213,74,0.55)';
-  c.lineWidth = 3;
-  c.strokeRect(36, 36, W - 72, H - 72);
-
-  text('采配しない野球ゲーム。勝つチームはオフに作られる。', W / 2, 108, 26, { color: '#aab6d8', align: 'center', bold: false });
-  text(me.name, 620, 205, Math.min(88, Math.floor(740 / me.name.length)), { align: 'center', spacing: '2px' });
-  // 簡略版ロゴ（球団色の円と頭文字）
-  const ts = teamStyle(me.id);
-  if (logo) {
-    c.drawImage(logo, 90, 105, 120, 120);
-  } else {
-    const lg = c.createRadialGradient(150, 160, 4, 150, 170, 52);
-    lg.addColorStop(0, ts.main); lg.addColorStop(1, ts.ink);
-    c.beginPath(); c.arc(150, 165, 56, 0, Math.PI * 2); c.fillStyle = lg; c.fill();
-    c.lineWidth = 6; c.strokeStyle = ts.sub; c.stroke();
-    text(teamInitial(me.id), 150, 187, 60, { align: 'center', color: ts.sub });
+  if (frame) {
+    c.strokeStyle = 'rgba(255,213,74,0.55)';
+    c.lineWidth = 3;
+    c.strokeRect(36, 36, W - 72, H - 72);
   }
-  text(LEAGUE_NAMES[me.league], 620, 252, 28, { color: '#aab6d8', align: 'center', bold: false, spacing: '6px' });
-
-  // GMランクのエンブレム（メダル風。素材はランクで変わる）
-  const ex = W / 2;
-  drawGmEmblem(c, ex, 430, 112, gm.grade);
-  text(gm.title, ex, 700, 52, { align: 'center' });
-  text(title, ex, 770, 56, { align: 'center', color: cleared ? GOLD : '#ffb4ab' });
-
-  // 年表：細いラインのタイムライン
-  const hist = st.owner.history;
-  const ty = 905;
-  const x0 = 130;
-  const x1 = W - 130;
-  c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 2;
-  c.beginPath(); c.moveTo(x0, ty); c.lineTo(x1, ty); c.stroke();
-  hist.forEach((h, i) => {
-    const x = hist.length === 1 ? W / 2 : x0 + ((x1 - x0) * i) / (hist.length - 1);
-    const champ = h.reached === 'champion';
-    c.beginPath(); c.arc(x, ty, champ ? 16 : 11, 0, Math.PI * 2);
-    c.fillStyle = champ ? GOLD : '#0b1d4a'; c.fill();
-    c.lineWidth = 3; c.strokeStyle = champ ? '#fff3b0' : 'rgba(255,255,255,0.7)'; c.stroke();
-    text(`${h.year}年目`, x, ty - 34, 26, { align: 'center', color: '#c9d3f0', bold: false });
-    text(`${h.rank}位`, x, ty + 52, 36, { align: 'center' });
-    text(`${h.wins}-${h.losses}${h.ties > 0 ? `-${h.ties}` : ''}`, x, ty + 90, 26, { align: 'center', color: '#c9d3f0', bold: false });
-    text(REACH[h.reached], x, ty + 128, 28, { align: 'center', color: champ ? GOLD : '#ffffff' });
-  });
-
-  // タイトル獲得者（なければ主力）
-  let y = 1100;
-  text(lines.length > 0 && lines[0]!.label !== '主力' ? 'TITLE HOLDERS' : 'KEY PLAYERS', 90, y, 26, { color: GOLD, spacing: '6px' });
-  c.fillStyle = 'rgba(255,213,74,0.5)'; c.fillRect(90, y + 14, W - 180, 2);
-  for (const l of lines) {
-    y += 50;
-    text(l.label, 90, y + 14, 26, { color: GOLD });
-    text(l.name, 290, y + 14, 34);
-    text(l.stat, W - 90, y + 14, 30, { align: 'right', color: '#e6ecff' });
-  }
-
-  text('#ゼロから日本一', W / 2, H - 70, 36, { color: GOLD, align: 'center', spacing: '4px' });
-
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png'));
 }

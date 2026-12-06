@@ -5,6 +5,7 @@ import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { generateLeague, startGame } from '../sim/team';
 import type { GameState, SeasonResult } from '../sim/types';
 import { playYear, type YearResult } from '../sim/year';
+import { PreviewEnding } from './PreviewEnding';
 import { useScrollTop } from './useScrollTop';
 import { teamAccent } from './TeamLogo';
 import { ContractScreen } from './ContractScreen';
@@ -23,6 +24,7 @@ import './ui.css';
 
 type Screen =
   | { name: 'title' }
+  | { name: 'preview' }
   | { name: 'select'; seed: string }
   | { name: 'home' }
   | { name: 'step' }
@@ -46,7 +48,7 @@ interface Run {
 }
 
 function App() {
-  const [screen, setScreen] = useState<Screen>({ name: 'title' });
+  const [screen, setScreen] = useState<Screen>(() => (new URLSearchParams(window.location.search).get('preview') === 'ending' ? { name: 'preview' } : { name: 'title' }));
   const [run, setRun] = useState<Run | null>(null);
 
   useScrollTop(screen.name, run?.game.phase);
@@ -124,7 +126,8 @@ function App() {
 
   return (
     <main className="app" style={{ ['--team' as string]: run && screen.name !== 'title' && screen.name !== 'select' ? teamAccent(run.game.playerTeamId) : '#f5c542' } as React.CSSProperties}>
-      {screen.name === 'title' && <TitleScreen onStart={() => setScreen({ name: 'select', seed: newSeed() })} />}
+      {screen.name === 'title' && <TitleScreen onStart={() => setScreen({ name: 'select', seed: newSeed() })} onSecret={() => setScreen({ name: 'preview' })} />}
+      {screen.name === 'preview' && <PreviewEnding onClose={() => setScreen({ name: 'title' })} />}
       {screen.name === 'select' && (
         <TeamSelectScreen
           seed={screen.seed}
