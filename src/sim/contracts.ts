@@ -232,21 +232,29 @@ export interface SignResult {
 }
 
 /**
- * 自由契約選手の受諾ライン（要求額に対する提示額の比率。0.6〜1.0）。選手・年ごとに決定的（乱数は選手ID＋年のシードで固定）。
- * 評価（score）が高いほど・若いほど高く（強気）、プールで過ごしたオフ数が多い・高齢・評価が低いほど低い（行き場がない）。
+ * 自由契約選手が、目安額に対する提示額の比 ratio（提示額 / 目安額）で合意する確率。
+ * 1以上は1、fullRatio〜1未満は acceptHigh、minRatio〜fullRatio未満は acceptHigh→acceptLow の線形、minRatio未満は0。
  */
-export function poolAcceptLine(entry: PoolEntry, year: number): number {
+export function poolAcceptProbability(ratio: number): number {
   const c = CONTRACTS.poolNegotiation;
-  const rng = createRng(`poolneg|${entry.player.id}|${year}`);
-  const jitter = (nextFloat(rng) * 2 - 1) * c.jitter;
-  const line =
-    c.base + jitter + (entry.score - c.scoreRef) * c.perScore - entry.offseasons * c.perOffseason - Math.max(0, entry.player.age - c.ageRef) * c.perAge;
-  return clamp(line, c.minLine, c.maxLine);
+  if (ratio >= 1) return 1;
+  if (ratio >= c.fullRatio) return c.acceptHigh;
+  if (ratio < c.minRatio) return 0;
+  const t = (ratio - c.minRatio) / (c.fullRatio - c.minRatio);
+  return c.acceptLow + (c.acceptHigh - c.acceptLow) * t;
+}
+
+/**
+ * 選手ごとの固定の乱数（0〜1。選手ID＋年のシードで決まる）。合意は「この値 < 合意確率」で判定するので、
+ * 同じ提示は何度出しても同じ結果で（再抽選の抜け道なし）、提示を上げるほど通りやすい。
+ */
+export function poolRoll(entry: PoolEntry, year: number): number {
+  return nextFloat(createRng(`poolneg|${entry.player.id}|${year}`));
 }
 
 /**
  * 自由契約プールから獲得する（プレイヤー・AI共通の入口）。
- * 要求額は目安で、選手ごとの受諾ライン（poolAcceptLine）以上の提示なら合意、下回れば拒否（outcome 'rejected'）。枠・予算は constraints.validateTransaction で検証。
+ * 要求額は目安で、提示額が目安以上なら必ず合意、下回る場合は比に応じた確率（poolAcceptProbability。選手ごとの固定乱数 poolRoll で判定）で合意（outcome 'rejected'）。枠・予算は constraints.validateTransaction で検証。
  * 自球団が自由契約にした選手（fromTeamId が自球団）は、プールにいる間は支配下では獲得できない（育成契約は可。offer.squad）
  * （戦力外にして更改より安く再獲得する抜け道の防止。AI・プレイヤー共通）。
  */
@@ -260,9 +268,11 @@ export function signFromPool(state: GameState, teamId: string, playerId: string,
   const ask = squad === 'development' ? poolAskingDevelopment(entry.player) : poolAsking(entry.player);
   if (offer.years < 1) return { ok: false, state, reason: 'offer_too_low' };
   if (squad === 'development' && offer.salary > DEVELOPMENT.maxSalary) return { ok: false, state, reason: 'offer_too_low' };
-  // 要求額は目安：受諾ライン（要求額 × poolAcceptLine）以上なら合意。決定的なので提示を上げるほど通りやすく、再提示で引き直せない
-  const need = Math.min(ask.salary, ask.salary * poolAcceptLine(entry, state.year));
-  if (offer.salary < need) return { ok: false, state, reason: 'offer_too_low', outcome: 'rejected', gap: offer.salary >= need * CONTRACTS.poolNegotiation.closeRatio ? 'close' : 'far' };
+  // 要求額は目安：提示額 / 目安額 の比で合意確率が決まる。乱数は選手・年ごとに固定なので、同じ提示は同じ結果（再提示で引き直せない）
+  const ratio = offer.salary / ask.salary;
+  if (!(poolRoll(entry, state.year) < poolAcceptProbability(ratio))) {
+    return { ok: false, state, reason: 'offer_too_low', outcome: 'rejected', gap: ratio >= CONTRACTS.poolNegotiation.closeRatio ? 'close' : 'far' };
+  }
   const signed: Player = { ...entry.player, squad, yearsWithTeam: 0, contract: { salary: offer.salary, yearsLeft: Math.floor(offer.years) } };
   const violations = validateTransaction(team, { add: [signed] });
   if (violations.length > 0) return { ok: false, state, reason: 'constraint', violations };

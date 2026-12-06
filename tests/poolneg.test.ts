@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FA, STARTING } from '../src/data/balance';
 import { appraise } from '../src/sim/appraisal';
-import { poolAsking, poolAskingDevelopment, poolAcceptLine, signFromPool } from '../src/sim/contracts';
+import { poolAsking, poolAskingDevelopment, poolAcceptProbability, poolRoll, signFromPool } from '../src/sim/contracts';
 import { interestRange, listFaMarket, openFaMarket } from '../src/sim/fa';
 import { calcOverall } from '../src/sim/player';
 import { generateLeague, startGame } from '../src/sim/team';
@@ -26,29 +26,39 @@ describe('自由契約選手の年俸交渉', () => {
     expect(no.outcome).toBe('rejected');
     expect(no.gap).toBe('far');
   });
-  it('要求額を下回っても通ることがある。提示を上げるほど通りやすく（単調）、同じ提示は何度でも同じ結果', () => {
-    let below = 0;
+  it('合意確率：目安以上は100%、70%以上は90%、50〜70%は90→20%の線形、50%未満は0', () => {
+    expect(poolAcceptProbability(1)).toBe(1);
+    expect(poolAcceptProbability(1.3)).toBe(1);
+    expect(poolAcceptProbability(0.99)).toBeCloseTo(0.9);
+    expect(poolAcceptProbability(0.7)).toBeCloseTo(0.9);
+    expect(poolAcceptProbability(0.6)).toBeCloseTo(0.55);
+    expect(poolAcceptProbability(0.5)).toBeCloseTo(0.2);
+    expect(poolAcceptProbability(0.49)).toBe(0);
+  });
+  it('目安の70%以上なら約9割が合意。提示を上げるほど通りやすく（単調）、同じ提示は何度でも同じ結果', () => {
+    let n = 0;
+    let ok = 0;
     for (const x of g.freeAgentPool) {
       const a = poolAsking(x.player);
-      const line = poolAcceptLine(x, g.year);
-      expect(line).toBeGreaterThanOrEqual(0.6);
-      expect(line).toBeLessThanOrEqual(1);
       let prev = false;
-      for (let r = 0.5; r <= 1.05; r += 0.05) {
+      for (let r = 0.4; r <= 1.05; r += 0.05) {
         const res = signFromPool(g, g.playerTeamId, x.player.id, { salary: Math.round(a.salary * r), years: 1 });
         const again = signFromPool(g, g.playerTeamId, x.player.id, { salary: Math.round(a.salary * r), years: 1 });
         expect(again.ok).toBe(res.ok);
         if (prev) expect(res.ok).toBe(true);
         prev = res.ok;
-        if (res.ok && r < 0.99) below++;
+        if (r >= 0.99) expect(res.ok).toBe(true);
+        if (r < 0.5) expect(res.ok).toBe(false);
       }
     }
-    expect(below).toBeGreaterThan(0);
-  });
-  it('行き場のない選手（売れ残り・評価が低い・高齢）は高い選手より受諾ラインが低い', () => {
-    const strong = { ...e, score: 85, offseasons: 0, player: { ...e.player, age: 26 } };
-    const weak = { ...e, score: 50, offseasons: 1, player: { ...e.player, age: 36 } };
-    expect(poolAcceptLine(weak, 1)).toBeLessThan(poolAcceptLine(strong, 1));
+    // 多数の選手・年で、70%提示の合意率が約9割
+    for (let i = 0; i < 400; i++) {
+      const ent = { ...e, player: { ...e.player, id: `x${i}` } };
+      n++;
+      if (poolRoll(ent, 1) < poolAcceptProbability(0.75)) ok++;
+    }
+    expect(ok / n).toBeGreaterThan(0.84);
+    expect(ok / n).toBeLessThan(0.95);
   });
   it('育成契約での獲得も同じ仕組み。断られても再提示できる', () => {
     const d = poolAskingDevelopment(e.player);

@@ -690,7 +690,13 @@ export const CONTRACTS = {
    * jitter は選手・年ごとに固定（再提示で引き直せない）。ラインは minLine〜maxLine。要求額以上は常に合意。
    * 評価の高い・若い選手は強気（ラインが 1 に近い）、行き場のない選手（評価が低い・売れ残り・高齢）は低い年俸でも受ける。
    */
-  poolNegotiation: { base: 0.9, jitter: 0.07, scoreRef: 62, perScore: 0.004, perOffseason: 0.06, ageRef: 31, perAge: 0.012, minLine: 0.6, maxLine: 1, closeRatio: 0.95 },
+  /**
+   * 自由契約選手との交渉：提示額 / 目安額 の比で合意率が決まる。
+   * 比 >= 1 は必ず合意。fullRatio（0.7）以上 1 未満は合意率 acceptHigh（0.9）。
+   * minRatio（0.5）以上 fullRatio 未満は合意率を acceptHigh から acceptLow（0.2）へ線形に下げる。minRatio 未満は拒否。
+   * closeRatio 以上で拒否された場合は「惜しい（close）」、それ未満は「遠い（far）」。
+   */
+  poolNegotiation: { fullRatio: 0.7, minRatio: 0.5, acceptHigh: 0.9, acceptLow: 0.2, closeRatio: 0.7 },
 } as const;
 
 /** ドラフト進行（仮置き） */
