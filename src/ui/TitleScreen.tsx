@@ -73,9 +73,12 @@ export function TitleScreen({ onStart, onSecret }: { onStart: () => void; onSecr
   if (status !== 'ok') return <CodeTitle onStart={onStart} onSecret={onSecret} />;
   return (
     <div className="title-photo-root">
+      <div className="title-blur" style={{ backgroundImage: `url(${TITLE_IMAGE})` }} aria-hidden="true" />
+      <div className="title-col">
       <div className="title-photo" style={{ backgroundImage: `url(${TITLE_IMAGE})` }}>
         <div className="title-hit" style={pct(LOGO_AREA)} onClick={tapLogo} aria-hidden="true" />
         <button type="button" className="title-hit title-start" style={pct(START_AREA)} aria-label="はじめる" onClick={onStart} />
+      </div>
       </div>
     </div>
   );

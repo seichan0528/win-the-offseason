@@ -266,8 +266,15 @@ h1.title.logo { font-size: 2.4rem; font-weight: 900; letter-spacing: .1em; text-
 .preview-panel { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; border-style: dashed; }
 
 /* ===== 用意したタイトル画像（public/title/title.png）の表示 ===== */
-.title-photo-root { position: fixed; inset: 0; z-index: 20; background: #02040a; display: flex; justify-content: center; align-items: center; }
-.title-photo { position: relative; height: min(100vh, calc(100vw * 1847 / 851)); aspect-ratio: 851 / 1847; background-size: 100% 100%; background-repeat: no-repeat; background-color: #02040a; }
+.title-photo-root { position: fixed; inset: 0; z-index: 20; background: #02040a; overflow: hidden; }
+/* 両脇（PC・横長）は、同じ画像をぼかして引き伸ばした背景で埋める */
+.title-blur { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(28px) brightness(.55); }
+/* 画像の中央カラム（幅は最大480px）。cover 表示：u = 画像1ピクセルあたりの長さ */
+.title-col { position: relative; height: 100%; width: min(100vw, 480px); margin: 0 auto; overflow: hidden; background: #02040a;
+  --u: max(calc(min(100vw, 480px) / 851), calc(100vh / 1847)); }
+/* 切り取りは主に上部の空・下部の暗い部分で起きるよう、余った高さの40%を上側から切る */
+.title-photo { position: absolute; width: calc(851 * var(--u)); height: calc(1847 * var(--u)); left: calc(50% - 425.5 * var(--u));
+  top: calc((100% - 1847 * var(--u)) * 0.4); background-size: 100% 100%; background-repeat: no-repeat; }
 .title-hit { position: absolute; background: transparent; border: 0; padding: 0; border-radius: 999px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .title-start { transition: background .12s, box-shadow .12s; }
 .title-start:hover { background: rgba(255, 240, 170, .12); }
