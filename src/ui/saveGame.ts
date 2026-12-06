@@ -8,6 +8,9 @@
 import type { Run } from './App';
 
 export const SAVE_VERSION = 1;
+
+/** セーブ機能を使うか（2026-12-06 ユーザー指示で一時停止中。true に戻すと再開） */
+export const SAVE_ENABLED = false;
 const KEY = 'zero-kara-nihonichi-save';
 
 export type SavedScreen = 'home' | 'step';
@@ -16,6 +19,7 @@ export interface SaveData { v: number; screen: SavedScreen; run: Run }
 export interface Storage { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
 
 function defaultStorage(): Storage | null {
+  if (!SAVE_ENABLED) return null;
   try {
     return typeof localStorage !== 'undefined' ? localStorage : null;
   } catch {
