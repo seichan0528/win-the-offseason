@@ -273,3 +273,23 @@ h1.title.logo { font-size: 2.4rem; font-weight: 900; letter-spacing: .1em; text-
 .title-start:hover { background: rgba(255, 240, 170, .12); }
 .title-start:active { background: rgba(255, 240, 170, .4); box-shadow: 0 0 28px 6px rgba(255, 226, 122, .8); }
 .title-start:focus-visible { outline: 3px solid #ffe27a; outline-offset: 2px; }
+
+/* ===== 背景画像つきの画面（SceneBackground） ===== */
+.scene-root { position: fixed; inset: 0; z-index: 15; background: #02040a; overflow: hidden; }
+.scene-img { position: absolute; top: 0; left: calc(50% - var(--img-w) * var(--u) / 2); background-size: 100% 100%; background-repeat: no-repeat; }
+.scene-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(2,6,20,.55) 0, rgba(2,6,20,.15) 30%, rgba(2,6,20,.5) 100%); pointer-events: none; }
+/* FA 交渉の結果（文字なしの背景 office.png 852×1846 の上に重ねる UI） */
+.fa-head { position: absolute; left: calc(22 * var(--u)); top: calc(12 * var(--u)); height: calc(86 * var(--u)); width: calc(430 * var(--u));
+  display: flex; align-items: center; gap: calc(22 * var(--u)); padding-left: calc(8 * var(--u));
+  background: linear-gradient(90deg, rgba(6,12,32,.72) 70%, rgba(6,12,32,0)); border-radius: 12px; }
+.fa-head::before { content: ""; width: calc(12 * var(--u)); height: calc(66 * var(--u)); background: linear-gradient(180deg, #ffe27a, #d79a10); border-radius: 2px; flex: none; }
+.fa-head h2 { all: unset; font-size: max(18px, calc(46 * var(--u))); font-weight: 800; color: #fff; letter-spacing: .04em; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
+.fa-card { position: absolute; left: calc(30 * var(--u)); width: calc(790 * var(--u)); top: calc(150 * var(--u)); min-height: calc(95 * var(--u));
+  max-height: calc(100vh - 150 * var(--u) - 140px); overflow-y: auto; padding: calc(24 * var(--u)) calc(30 * var(--u));
+  background: rgba(10, 20, 52, .86); backdrop-filter: blur(3px); border: 1.5px solid #3b4f8a; border-radius: calc(30 * var(--u)); color: #fff; box-shadow: 0 6px 24px rgba(0,0,0,.5);
+  display: flex; flex-direction: column; gap: 8px; font-size: max(15px, calc(34 * var(--u))); }
+.fa-card .card { background: rgba(255,255,255,.06); }
+.fa-btn { position: fixed; left: 50%; transform: translateX(-50%); bottom: max(10px, calc(18 * var(--u))); width: min(calc(790 * var(--u)), calc(100vw - 24px)); height: max(54px, calc(100 * var(--u)));
+  border-radius: calc(50 * var(--u)); border: 0; background: linear-gradient(180deg, #ffe27a, #f5a623); color: #1a1200; font-weight: 800; font-size: max(17px, calc(40 * var(--u)));
+  letter-spacing: .06em; box-shadow: 0 0 24px rgba(245,197,66,.55), 0 4px 10px rgba(0,0,0,.6); cursor: pointer; z-index: 2; }
+.fa-btn-cover { position: fixed; left: 0; right: 0; bottom: 0; height: calc(160 * var(--u)); min-height: 90px; background: linear-gradient(180deg, rgba(2,6,20,0), #02040a 55%); pointer-events: none; z-index: 1; }
