@@ -10,7 +10,7 @@ import type { GameState, Player } from '../sim/types';
 import { ORIGIN_LABEL, formatMoney, playerLabel, roleLabel, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { useScrollTop } from './useScrollTop';
-import { NeedBadge, NeedsCard, fitsNeed, useNeedKeys } from './NeedsCard';
+import { NeedBadge, NeedsCard, fitsNeed, needScore, useNeedKeys, useNeedSeverity } from './NeedsCard';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
@@ -34,7 +34,7 @@ const VIOLATION_TEXT: Record<Violation['code'], (v: Violation) => string> = {
 };
 const reasonText = (vs: Violation[]): string => vs.map((v) => VIOLATION_TEXT[v.code](v)).join(' ／ ');
 
-type Sort = 'overall' | 'age';
+type Sort = 'overall' | 'need';
 
 export interface Flash { title: string; lines: string[]; tone?: 'win' | 'lose' }
 
@@ -59,6 +59,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   const [d, setD] = useState<DraftState>(start);
   const pp = usePlayerPopup(d.game);
   const needKeys = useNeedKeys(d.game);
+  const needSev = useNeedSeverity(d.game);
   // 指名が確定して次の手番（2位以降・巡目の変わり目・自分の番）に移るたびに、一覧の先頭へ戻す
   useScrollTop(pendingAction(d).kind, d.phase, d.round, d.picks.length);
   useEffect(() => { onSync(d); }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -75,10 +76,11 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
 
   const cols = useMemo(() => {
     const list = d.remaining.map((id) => cand.get(id) as Player);
-    const key = (p: Player) => (sort === 'overall' ? calcOverall(p) : -p.age);
+    // 総合力順。補強順は、補強ポイントに当てはまる選手（深刻な弱点→やや弱い区分）を上に、その中は総合力順
+    const key = (p: Player) => (sort === 'need' ? needScore(needSev, p, false) : 0);
     const order = (a: Player, b: Player) => key(b) - key(a) || calcOverall(b) - calcOverall(a) || (a.id < b.id ? -1 : 1);
     return { pitchers: list.filter((p) => p.kind === 'pitcher').sort(order), batters: list.filter((p) => p.kind === 'batter').sort(order) };
-  }, [d.remaining, cand, sort]);
+  }, [d.remaining, cand, sort, needSev]);
   const total = cols.pitchers.length + cols.batters.length;
 
   const violations = (id: string): Violation[] => (pend.kind === 'done' ? [] : checkSigning(d, me, id, squad));
@@ -191,7 +193,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         並べ替え
         <select value={sort} onChange={(e) => setSort(e.target.value as Sort)}>
           <option value="overall">総合力</option>
-          <option value="age">若い順</option>
+          <option value="need">補強順</option>
         </select>
         <span className="muted small">残り {total}人</span>
       </label>

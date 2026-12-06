@@ -110,18 +110,31 @@ export function playerLines(state: GameState, id: string): StatLine[] {
   return st.first || st.farm ? statLines(st) : [{ label: null, text: absenceReason(state, id)?.label ?? '前年の成績なし' }];
 }
 
-export interface StatSummary { big: string; tone: 'good' | 'bad' | 'mid'; sub: string; none: boolean }
+export interface StatPart { text: string; tone?: 'good' | 'bad' }
+export interface StatSummary { big: string; tone: 'good' | 'bad' | 'mid'; sub: string; parts: StatPart[]; none: boolean }
+
+/** 本塁打の色分け：打数が少ない選手は色を付けない。20本以上で好成績、打数が規定に近い（400打数以上）のに5本未満は不振 */
+const HR_MIN_AB = 150;
+const HR_GOOD = 20;
+const HR_NEAR_REGULAR_AB = 400;
+const HR_POOR = 5;
 
 /** 戦力外などで目立たせる成績の要約。打者：打率（大）＋試合・本塁打・打点／投手：防御率（大）＋勝敗・S・H・投球回。好成績は good、不振は bad */
 export function statSummary(state: GameState, id: string): StatSummary {
   const st = getLastSeasonStats(state, id);
   const line = st.first ?? st.farm;
-  if (!line) return { big: '出場なし', tone: 'mid', sub: absenceReason(state, id)?.label ?? '前年の成績なし', none: true };
+  if (!line) {
+    const why = absenceReason(state, id)?.label ?? '前年の成績なし';
+    return { big: '出場なし', tone: 'mid', sub: why, parts: [{ text: why }], none: true };
+  }
   const farmNote = !st.first ? '一軍出場なし・二軍 ' : '';
   if (line.kind === 'batter') {
     const tone = line.avg >= 0.28 ? 'good' : line.avg < 0.22 ? 'bad' : 'mid';
-    return { big: fmtAvg(line.avg), tone, sub: `${farmNote}${line.games}試合 ${line.hr}本 ${line.rbi}点`, none: false };
+    const hrTone = line.ab < HR_MIN_AB ? undefined : line.hr >= HR_GOOD ? 'good' : line.ab >= HR_NEAR_REGULAR_AB && line.hr < HR_POOR ? 'bad' : undefined;
+    const parts: StatPart[] = [{ text: `${farmNote}${line.games}試合 ` }, { text: `${line.hr}本`, tone: hrTone }, { text: ` ${line.rbi}点` }];
+    return { big: fmtAvg(line.avg), tone, sub: parts.map((x) => x.text).join(''), parts, none: false };
   }
   const tone = line.era <= 2.5 ? 'good' : line.era >= 4.5 ? 'bad' : 'mid';
-  return { big: `防${line.era.toFixed(2)}`, tone, sub: `${farmNote}${line.wins}勝${line.losses}敗${line.saves > 0 ? ` ${line.saves}S` : ''}${line.holds > 0 ? ` ${line.holds}H` : ''} ${line.ip.toFixed(1)}回`, none: false };
+  const sub = `${farmNote}${line.wins}勝${line.losses}敗${line.saves > 0 ? ` ${line.saves}S` : ''}${line.holds > 0 ? ` ${line.holds}H` : ''} ${line.ip.toFixed(1)}回`;
+  return { big: `防${line.era.toFixed(2)}`, tone, sub, parts: [{ text: sub }], none: false };
 }

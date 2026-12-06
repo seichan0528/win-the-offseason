@@ -349,3 +349,5 @@ button, .card, .lp, .btn, .tabs button { -webkit-tap-highlight-color: transparen
 .stat-line { display: flex; align-items: baseline; gap: 8px; white-space: nowrap; overflow: hidden; }
 .stat-line .stat-big { flex: none; }
 .stat-line .stat-sub { overflow: hidden; text-overflow: ellipsis; }
+.stat-sub .hr-good { color: var(--ok); font-weight: 700; }
+.stat-sub .hr-bad { color: var(--danger); font-weight: 700; }

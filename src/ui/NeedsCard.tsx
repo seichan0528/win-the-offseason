@@ -53,6 +53,18 @@ export function useNeedKeys(state: GameState): ReadonlySet<NeedKey> {
   return useMemo(() => new Set(analyzeTeamNeeds(state, state.playerTeamId).points.map((p) => p.key)), [state]);
 }
 
+/** 補強ポイントの区分 key → 深刻度（並び替え用） */
+export function useNeedSeverity(state: GameState): ReadonlyMap<NeedKey, 'high' | 'mid'> {
+  return useMemo(() => new Map(analyzeTeamNeeds(state, state.playerTeamId).points.map((p) => [p.key, p.severity] as const)), [state]);
+}
+
+/** 選手が補強ポイントに当てはまる度合い（2=深刻な弱点に該当、1=やや弱い区分に該当、0=該当なし） */
+export function needScore(sev: ReadonlyMap<NeedKey, 'high' | 'mid'>, p: Player, abilities: boolean): number {
+  let best = 0;
+  for (const [k, v] of sev) if (fitsNeed(new Set([k]), p, abilities)) best = Math.max(best, v === 'high' ? 2 : 1);
+  return best;
+}
+
 export function NeedBadge({ show }: { show: boolean }) {
   return show ? <span className="tag need-tag">補強◎</span> : null;
 }
