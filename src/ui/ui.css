@@ -259,6 +259,9 @@ input[type=text], .field input:not([type=radio]), select { background: #0b1330; 
   border-radius: calc(50 * var(--u)); border: 0; background: linear-gradient(180deg, #ffe27a, #f5a623); color: #1a1200; font-weight: 800; font-size: max(17px, calc(40 * var(--u)));
   letter-spacing: .06em; box-shadow: 0 0 24px rgba(245,197,66,.55), 0 4px 10px rgba(0,0,0,.6); cursor: pointer; z-index: 2; }
 .fa-btn-cover { position: fixed; left: 0; right: 0; bottom: 0; height: calc(160 * var(--u)); min-height: 90px; background: linear-gradient(180deg, rgba(2,6,20,0), #02040a 55%); pointer-events: none; z-index: 1; }
+/* 横長の背景（球場）では --u が大きくなるため、ボタンは固定サイズ（オーナー評価の「ドラフトへ」と同程度） */
+.fa-btn.fa-btn-fixed { width: min(362px, calc(100vw - 24px)); height: 54px; border-radius: 27px; font-size: 17px; bottom: 10px; }
+.fa-btn-cover.fa-btn-fixed { height: 90px; }
 
 .title-loading { margin: auto; color: #4a5570; font-size: .9rem; letter-spacing: .2em; }
 .title-fail { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; color: #fff; }

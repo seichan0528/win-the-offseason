@@ -95,8 +95,8 @@ function SeasonStage({ before, result, onNext }: { before: GameState; result: Ye
       }
     >
       <div className="scene-scroll"><div className="scene-col">{content}</div></div>
-      <div className="fa-btn-cover" />
-      <button type="button" className="fa-btn" onClick={action}>{label}</button>
+      <div className="fa-btn-cover fa-btn-fixed" />
+      <button type="button" className="fa-btn fa-btn-fixed" onClick={action}>{label}</button>
     </SceneBackground>
   );
 }
