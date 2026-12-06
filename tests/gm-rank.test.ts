@@ -21,10 +21,10 @@ describe('GMランク', () => {
     expect(gmRank(playing([y(1, 6), y(2, 6), y(3, 6), y(4, 6), y(5, 3, 'csFinal')])).grade).toBe('D');
     expect(gmRank(playing([y(1, 2), y(2, 2), y(3, 6), y(4, 6), y(5, 3, 'csFirst')])).grade).toBe('D');
   });
-  it('途中でAクラス入りもあったが5年目はBクラス → E、最下位 → F（振り出し）', () => {
+  it('途中でAクラス入りもあったが5年目はBクラス（最下位含む） → E（振り出しに戻った再建）', () => {
     expect(gmRank(playing([y(1, 6), y(2, 3), y(3, 5), y(4, 5), y(5, 4)])).grade).toBe('E');
     const back = gmRank(playing([y(1, 6), y(2, 3), y(3, 5), y(4, 5), y(5, 6)]));
-    expect(back.grade).toBe('F');
+    expect(back.grade).toBe('E');
     expect(back.title).toBe('振り出しに戻った再建');
   });
   it('5年間一度もAクラスに入れなかった → F（再建の夢半ば）', () => {

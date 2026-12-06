@@ -7,7 +7,7 @@ import type { GameStatus, SeasonReach } from '../sim/types';
 export type GmGrade = 'SSS' | 'SS' | 'S' | 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 export type GmRankKey =
   | 'win1' | 'win2' | 'win3' | 'win4' | 'win5'
-  | 'jsLost' | 'aClassCs' | 'flash' | 'backToStart' | 'neverA' | 'fired';
+  | 'jsLost' | 'aClassCs' | 'flash' | 'neverA' | 'fired';
 
 export interface GmRankDef { grade: GmGrade; title: string; desc: string; color: string }
 
@@ -20,8 +20,7 @@ export const GM_RANKS: Record<GmRankKey, GmRankDef> = {
   win5: { grade: 'B', title: '土壇場の再建屋', desc: '5年目で日本一', color: '#4fc3f7' },
   jsLost: { grade: 'C', title: '頂まであと一歩', desc: '5年目に日本シリーズ進出も敗退', color: '#81c784' },
   aClassCs: { grade: 'D', title: '再建途上の挑戦者', desc: '5年目にAクラス入りもCSで敗退', color: '#90a4ae' },
-  flash: { grade: 'E', title: '一瞬の輝き', desc: '途中でAクラス入りもあったが5年目はBクラス', color: '#9e9e9e' },
-  backToStart: { grade: 'F', title: '振り出しに戻った再建', desc: '途中でAクラス入りもあったが5年目は最下位', color: '#8d6e63' },
+  flash: { grade: 'E', title: '振り出しに戻った再建', desc: '途中でAクラス入りもあったが5年目はBクラス', color: '#9e9e9e' },
   neverA: { grade: 'F', title: '再建の夢半ば', desc: '5年間一度もAクラスに入れなかった', color: '#8d6e63' },
   fired: { grade: 'G', title: '志半ばの解任', desc: '途中で解任', color: '#e57373' },
 };
@@ -48,7 +47,7 @@ export function gmRankKey(owner: GmInput): GmRankKey {
   if (last.rank <= A_CLASS_MAX_RANK) return 'aClassCs';
   const earlierA = h.slice(0, -1).some((e) => e.rank <= A_CLASS_MAX_RANK);
   if (!earlierA) return 'neverA';
-  return last.rank >= LEAGUE_TEAMS ? 'backToStart' : 'flash';
+  return 'flash';
 }
 
 export function gmRank(owner: GmInput): GmRankDef {

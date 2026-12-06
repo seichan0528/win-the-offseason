@@ -39,7 +39,6 @@ export function applyRankKey(result: YearResult, key: GmRankKey): YearResult {
     else if (key === 'jsLost') { if (last) { rank = 1; reached = 'japanSeries'; } }
     else if (key === 'aClassCs') { if (last) { rank = 3; reached = 'csFinal'; } }
     else if (key === 'flash') { rank = y === 2 ? 3 : last ? 4 : 5; }
-    else if (key === 'backToStart') { rank = y === 2 ? 3 : last ? 6 : 5; }
     else if (key === 'neverA') { rank = 5; }
     else if (key === 'fired') { rank = 6; }
     history.push(mk(y, rank, reached));
