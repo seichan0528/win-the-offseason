@@ -123,7 +123,9 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
     const res = submitPick(d, id);
     if (!res.ok) return;
     const nd = res.draft;
-    // 指名ごとの演出は出さない（抽選結果の演出だけ残す）
+    // 自分の指名だけ短い演出を出す（他球団の指名情報は出さない）
+    const mine = nd.picks.slice(d.picks.length).find((k) => k.teamId === me);
+    if (mine) setFlash({ title: `${nameOf(mine.playerId)} を指名`, lines: [], tone: 'win' });
     setD(nd);
     setSel(null);
   };
