@@ -264,3 +264,4 @@ input[type=text], .field input:not([type=radio]), select { background: #0b1330; 
 .title-fail h1 { font-size: 1.6rem; margin: 0; letter-spacing: .1em; }
 .roster-big { font-size: 1.8rem; font-weight: 900; font-variant-numeric: tabular-nums; }
 .roster-count.danger .roster-big { color: var(--danger); }
+.team-logo-fallback { display: inline-flex; align-items: center; justify-content: center; border: 2px solid; border-radius: 50%; font-weight: 800; line-height: 1; flex: none; }
