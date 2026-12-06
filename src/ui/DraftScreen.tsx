@@ -26,7 +26,7 @@ function ScoutLine({ p }: { p: Player }) {
 }
 
 const VIOLATION_TEXT: Record<Violation['code'], (v: Violation) => string> = {
-  roster_over: () => `支配下枠が上限（${ROSTER_LIMIT}人）に達しています`,
+  roster_over: (v) => `支配下枠が上限（${v.limit}人）に達しています`,
   development_over: (v) => `育成枠が上限（${v.limit}人）に達しています`,
   payroll_over: (v) => `年俸総額が予算を超えます（予算 ${formatMoney(v.limit)}）`,
   budget_over_cap: () => '予算の上限を超えます',
@@ -79,6 +79,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   const total = cols.pitchers.length + cols.batters.length;
 
   const violations = (id: string): Violation[] => (pend.kind === 'done' ? [] : checkSigning(d, me, id, squad));
+  const myRegular = d.game.teams.find((t) => t.id === me)!.players.filter((p) => p.squad === 'regular').length;
   const selVio = sel && d.remaining.includes(sel) ? violations(sel) : [];
   const selOk = !!sel && d.remaining.includes(sel) && selVio.length === 0;
 
@@ -189,6 +190,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         <h2>{title}</h2>
       </header>
       <BudgetInfo game={d.game} />
+      <div className={`small${myRegular > ROSTER_LIMIT ? ' over' : ' muted'}`}>支配下 {myRegular}人（{ROSTER_LIMIT}人を超えた分は、ドラフト後の戦力外で調整が必要です）</div>
 
       <label className="sort">
         並べ替え

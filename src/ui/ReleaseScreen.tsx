@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ROSTER_LIMIT } from '../data/balance';
 import { summarizeRoster } from '../sim/constraints';
+import { finishRelease } from '../sim/offseasonFlow';
 import { releasableRoster, releasePlayer, releaseToDevelopment } from '../sim/contracts';
 import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { calcOverall, rankFromOverall } from '../sim/player';
@@ -70,6 +72,8 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
     : reason === 'bad_offer' ? '育成の年俸の範囲外です'
     : reason === 'constraint' ? '育成枠・予算の都合で契約できません' + (v.length ? '（' + v.map((x) => VIO[x.code] ?? x.code).join('／') + '）' : '')
     : reason === 'not_regular' ? 'すでに育成選手です' : '育成契約にできません';
+  const overLimit = cur.regularCount > ROSTER_LIMIT;
+  const overMsg = useMemo(() => (overLimit ? finishRelease(gs).blockers?.[0]?.message ?? `支配下が${cur.regularCount}人です。${ROSTER_LIMIT}人以下になるまで戦力外にしてください` : ''), [gs, overLimit, cur.regularCount]);
   const bulkDev = () => {
     let st = gs;
     const failed: string[] = [];
@@ -109,6 +113,10 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
         <div className="muted small">{gs.year}年目 オフ</div>
         <h2>戦力外</h2>
       </header>
+      <div className={`card roster-count${overLimit ? ' danger' : ''}`} role={overLimit ? 'alert' : 'status'}>
+        <div className="row between"><span>支配下</span><strong className="roster-big">{cur.regularCount}<span className="small"> / {ROSTER_LIMIT}人</span></strong></div>
+        {overLimit && <div className="over">{overMsg}</div>}
+      </div>
       <BudgetInfo game={gs} />
       {myRetired.length > 0 && (
         <div className="card">
@@ -152,7 +160,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
           <button type="button" className="btn" onClick={onFront}>フロントへ</button>
           <button type="button" className="btn grow" onClick={() => onFinish(gs, true)}>おまかせ</button>
         </div>
-        <button type="button" className="btn primary" onClick={() => onFinish(gs, false)}>戦力外を締め切る（FAへ）</button>
+        <button type="button" className="btn primary" disabled={overLimit} onClick={() => onFinish(gs, false)}>戦力外を締め切る（FAへ）</button>
       </div>
     </section>
   );

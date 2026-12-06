@@ -156,7 +156,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
     const former = poolSel.fromTeamId === me;
     const squad = former ? "development" : pform.squad;
     const ask = squad === "development" ? poolAskingDevelopment(p) : poolAsking(p);
-    const salary = Math.max(pform.salary, ask.salary);
+    const salary = Math.min(POOL_SALARY_MAX, Math.max(POOL_SALARY_MIN, pform.salary));
     const sign = () => {
       const r = signFromPool(gs, me, p.id, { salary, years: pform.years, squad });
       if (r.ok) {
@@ -166,7 +166,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
         setPoolId(null);
         setPmsg(null);
       } else {
-        setPmsg(r.reason === "former_team" ? "自分が自由契約にした選手は、支配下では獲得できません（育成のみ）" : r.reason === "offer_too_low" ? "年俸が要求に届いていません" : r.reason === "constraint" ? "枠・予算の都合で獲得できません：" + (r.violations ?? []).map((v) => VIO[v.code]).join(" ／ ") : "獲得できません");
+        setPmsg(r.reason === "former_team" ? "自分が自由契約にした選手は、支配下では獲得できません（育成のみ）" : r.outcome === "rejected" || r.reason === "offer_too_low" ? (r.gap === "close" ? "断られました。もう少し上げれば合意してくれそうです" : "断られました。かなり足りないようです") : r.reason === "constraint" ? "枠・予算の都合で獲得できません：" + (r.violations ?? []).map((v) => VIO[v.code]).join(" ／ ") : "獲得できません");
       }
     };
     return (
@@ -179,7 +179,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
             <strong>{playerLabel(p)}</strong><ExpBadge p={p} />
             <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目 ／ {roleLabel(p)} ／ {teamName(gs.teams, poolSel.fromTeamId)}</div>
             {playerLines(gs, p.id).map((l, i) => <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>)}
-            <div className="small">要求 {formatMoney(ask.salary)} ／ {ask.years}年</div>
+            <div className="small">要求額（目安）{formatMoney(ask.salary)} ／ {ask.years}年</div>
           </div>
         </div>
         <div className="card">
@@ -193,7 +193,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
         <div className="card">
           <div className="muted small">年俸</div>
           <div className="row between">
-            <button type="button" className="btn" onClick={() => setPform({ ...pform, salary: Math.max(ask.salary, salary - 100) })}>－</button>
+            <button type="button" className="btn" onClick={() => setPform({ ...pform, salary: Math.max(POOL_SALARY_MIN, salary - 100) })}>－</button>
             <strong>{formatMoney(salary)}</strong>
             <button type="button" className="btn" onClick={() => setPform({ ...pform, salary: Math.min(POOL_SALARY_MAX, salary + 100) })}>＋</button>
           </div>
@@ -357,7 +357,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
                             <strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} />
                             <span className="muted small block">{e.player.age}歳 ／ プロ{e.player.proYears}年目 ／ {roleLabel(e.player)} ／ {teamName(gs.teams, e.fromTeamId)}</span>
                             {playerLines(gs, e.player.id).map((l, i) => <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>)}
-                            <span className="small block">要求 {formatMoney(ask.salary)}／{ask.years}年</span>
+                            <span className="small block">要求（目安）{formatMoney(ask.salary)}／{ask.years}年</span>
                           </span>
                         </button>
                       </li>
