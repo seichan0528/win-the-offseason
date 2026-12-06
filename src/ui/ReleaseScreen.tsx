@@ -140,17 +140,17 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
             <div className="grow">
               <strong>{playerLabel(p)}</strong>
               {(expiredSet.has(p.id) || p.contract.yearsLeft === 0) && <span className="tag">契約満了</span>}
+              {(() => {
+                const ss = statSummary(gs, p.id);
+                return (
+                  <div className="stat-line">
+                    <span className={`stat-big ${ss.tone}${ss.none ? ' none' : ''}`}>{ss.big}</span>
+                    <span className="stat-sub">{ss.sub}</span>
+                  </div>
+                );
+              })()}
               {selected.has(p.id) && <div className="small"><strong>✓ 選択中（タップで解除）</strong></div>}
             </div>
-            {(() => {
-              const ss = statSummary(gs, p.id);
-              return (
-                <div className="stat-col">
-                  <div className={`stat-big ${ss.tone}${ss.none ? ' none' : ''}`}>{ss.big}</div>
-                  <div className="stat-sub">{ss.sub}</div>
-                </div>
-              );
-            })()}
           </li>
         ))}
       </ul>
