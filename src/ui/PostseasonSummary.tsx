@@ -1,7 +1,7 @@
 import type { GameState, LeagueId, SeriesResult } from '../sim/types';
 import type { YearResult } from '../sim/year';
 import { teamName } from './format';
-import { titleLines } from './shareImage';
+import { titleLines } from './shareData';
 import { TeamLogo } from './TeamLogo';
 
 const LEAGUES: LeagueId[] = ['east', 'west'];

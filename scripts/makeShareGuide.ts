@@ -25,21 +25,17 @@ function guide(L: ShareLayout, title: string): string {
     const x = e.align === 'center' ? e.x - w / 2 : e.align === 'right' ? e.x - w : e.x;
     box(name, Math.round(x), e.y - e.size, w, Math.round(e.size * 1.25));
   };
-  textBox('キャッチコピー', L.tagline, 24);
+  textBox('#オフで勝て！', L.hashtag, 9);
+  if (L.badge.show) box('シーズン結果の札', L.badge.x - L.badge.w / 2, L.badge.y - L.badge.h / 2, L.badge.w, L.badge.h);
+  if (L.emblem.show) box('GMランクの紋章（画像）', Math.round(L.emblem.x - L.emblem.size / 2), Math.round(L.emblem.y - L.emblem.size / 2), L.emblem.size, L.emblem.size);
+  if (L.rankPlate.show) box('GMランクの帯（称号）', L.rankPlate.x - L.rankPlate.w / 2, L.rankPlate.y - L.rankPlate.h / 2, L.rankPlate.w, L.rankPlate.h);
   if (L.logo.show) box('球団ロゴ', L.logo.x, L.logo.y, L.logo.size, L.logo.size);
   textBox('球団名', L.teamName, 7);
   textBox('リーグ名', L.leagueName, 5);
-  if (L.emblem.show) {
-    const size = L.emblem.radius * 3; // 紋章画像は radius × 3 の正方形（x, y が中心）
-    box('GMランクの紋章（画像）', Math.round(L.emblem.x - size / 2), Math.round(L.emblem.y - size / 2), size, size);
-  }
-  textBox('称号（GMランク）', L.gmTitle, 9);
-  textBox('見出し（◯年目で日本一！）', L.headline, 9);
-  textBox('MVP', L.mvp, 12);
-  if (L.timeline.show) box('年表（タイムライン）', L.timeline.xLeft - 70, L.timeline.y - 70, L.timeline.xRight - L.timeline.xLeft + 140, 220);
-  if (L.titles.show) box('タイトル獲得者リスト', L.titles.x, L.titles.y - L.titles.headerSize, L.titles.width, L.titles.lineHeight * L.titles.max + 40);
-  textBox('年表の一行まとめ', L.chronicle, 30);
-  textBox('ハッシュタグ', L.hashtag, 9);
+  if (L.headline.show) box('大見出し', Math.round(L.headline.x - L.headline.maxWidth / 2), L.headline.y - L.headline.size, L.headline.maxWidth, Math.round(L.headline.size * 1.2));
+  if (L.journey.show) box('5年間の歩み', L.journey.x, L.journey.y, L.journey.w, L.journey.h);
+  if (L.panel.show) box('タイトル取得者／主力選手', L.panel.x, L.panel.y, L.panel.w, L.panel.h);
+  if (L.stamp.show) box('（Gのみ）解任スタンプ', L.stamp.x - L.stamp.size / 2, L.stamp.y - L.stamp.size / 2, L.stamp.size, L.stamp.size);
   const grid = Array.from({ length: Math.floor(L.width / 100) }, (_, i) => `<line x1="${(i + 1) * 100}" y1="0" x2="${(i + 1) * 100}" y2="${L.height}"/>`).join('') +
     Array.from({ length: Math.floor(L.height / 100) }, (_, i) => `<line x1="0" y1="${(i + 1) * 100}" x2="${L.width}" y2="${(i + 1) * 100}"/>`).join('');
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${L.width}" height="${L.height}" viewBox="0 0 ${L.width} ${L.height}" font-family="'Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic',sans-serif">

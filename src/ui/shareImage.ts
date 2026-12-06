@@ -1,50 +1,329 @@
-/** 結果カード画像（縦長 1080×1350）を Canvas API だけで描く。外部ライブラリなし。ナイター球場をイメージした紺〜黒の背景 */
+/**
+ * 結果カード画像（縦 1080×1350 / 横 1200×675）を Canvas API だけで描く。外部ライブラリなし。
+ * 配置は src/data/shareLayout.ts、載せる中身は shareData.ts、ランク別のテーマ（金／銀青／暗）はここで決める。
+ * 描画の本体 drawShareCard は同期の純粋な描画関数（テストでは何もしない偽の context でも動く）。
+ */
 import { OWNER } from '../data/balance';
-import { LEAGUE_NAMES } from '../data/names';
-import type { GameState, LeagueAwards, Player, SeasonReach } from '../sim/types';
+import { SHARE_LAYOUT, SHARE_LAYOUT_LANDSCAPE, type ShareLayout } from '../data/shareLayout';
 import type { YearResult } from '../sim/year';
-import { fmtAvg, playerLabel } from './format';
+import type { GameState } from '../sim/types';
 import { loadRankImage } from './RankEmblem';
-import { gmRank } from './gmRank';
-import { SHARE_LAYOUT, SHARE_LAYOUT_LANDSCAPE, type ShareLayout, type TextEl } from '../data/shareLayout';
+import { buildShareData, type ShareData, type ShareTheme } from './shareData';
 import { loadImage, loadTeamLogo, teamInitial, teamStyle } from './TeamLogo';
 
+export { titleLines } from './shareData';
 
-const REACH: Record<SeasonReach, string> = { missedPostseason: '圏外', csFirst: 'CS1次', csFinal: 'CS決勝', japanSeries: '日本S', champion: '日本一' };
-const FONT = (px: number, bold = false) => `${bold ? '800 ' : '600 '}${px}px "Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif`;
+const FONT_FAMILY = '"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", "Meiryo", sans-serif';
+const font = (px: number, bold: boolean, italic = false) => `${italic ? 'italic ' : ''}${bold ? '900' : '600'} ${px}px ${FONT_FAMILY}`;
 
-const TITLE_DEFS: { key: keyof LeagueAwards; label: string }[] = [
-  { key: 'mvp', label: 'MVP' }, { key: 'battingAvg', label: '首位打者' }, { key: 'homeRuns', label: '本塁打王' }, { key: 'rbi', label: '打点王' },
-  { key: 'steals', label: '盗塁王' }, { key: 'wins', label: '最多勝' }, { key: 'era', label: '最優秀防御率' }, { key: 'saves', label: '最多セーブ' }, { key: 'holds', label: '最優秀中継ぎ' },
-];
+interface Palette {
+  accent: string; accentDark: string; text: string; sub: string;
+  plate: [string, string]; plateStroke: string;
+  box: [string, string]; boxStroke: string; champ: [string, string]; champText: string; lastBox: [string, string] | null;
+  panelFill: string; panelStroke: string; laurel: string;
+}
+const PALETTES: Record<ShareTheme, Palette> = {
+  gold: { accent: '#ffd54a', accentDark: '#c58a0a', text: '#ffffff', sub: '#c9d3f0', plate: ['#7a1020', '#35060d'], plateStroke: '#ffd54a', box: ['#1a3777', '#0b1736'], boxStroke: '#5a7fd0', champ: ['#ffe27a', '#c58a0a'], champText: '#3a2400', lastBox: null, panelFill: 'rgba(7,14,38,.80)', panelStroke: '#e8b92a', laurel: '#e8b92a' },
+  silver: { accent: '#dbe4f5', accentDark: '#8a98b4', text: '#ffffff', sub: '#c3d0ea', plate: ['#3a5282', '#141f3a'], plateStroke: '#dbe4f5', box: ['#24407a', '#0d1a38'], boxStroke: '#9fb6e0', champ: ['#f2f6ff', '#9aa8c4'], champText: '#1b2540', lastBox: null, panelFill: 'rgba(8,16,40,.80)', panelStroke: '#b8c6e0', laurel: '#cdd7ec' },
+  dark: { accent: '#cdbd92', accentDark: '#7a6540', text: '#ece7dc', sub: '#a9a496', plate: ['#2d2118', '#0d0a08'], plateStroke: '#8a6f4a', box: ['#1e2229', '#0c0e12'], boxStroke: '#6b5a48', champ: ['#cdbd92', '#7a6540'], champText: '#1a1408', lastBox: ['#9a1616', '#3a0707'], panelFill: 'rgba(8,8,10,.82)', panelStroke: '#7a6247', laurel: '#9d8a62' },
+};
 
-export interface TitleLine { label: string; name: string; stat: string }
+export interface ShareImages {
+  bg: CanvasImageSource | null;
+  /** テーマ専用の背景画像か（そうでなければ既定の背景にコードで色調整する） */
+  bgThemed: boolean;
+  logo: CanvasImageSource | null;
+  emblem: CanvasImageSource | null;
+}
 
-/** その年に自球団の選手が獲得したタイトル（MVP 含む）の「タイトル名・選手名・成績」。いなければ主力2〜3人で代替 */
-export function titleLines(result: YearResult, me: { league: 'east' | 'west'; players: Player[] }): TitleLine[] {
-  const s = result.season;
-  const aw = s.awards[me.league];
-  const mine = new Map(me.players.map((p) => [p.id, p] as const));
-  const stat = (p: Player, key: keyof LeagueAwards): string => {
-    const b = s.batting[p.id];
-    const q = s.pitching[p.id];
-    if (b && (key === 'battingAvg' || (key === 'mvp' && p.kind === 'batter'))) return `打率${fmtAvg(b.avg)} ${b.hr}本 ${b.rbi}打点`;
-    if (b && key === 'homeRuns') return `${b.hr}本塁打`;
-    if (b && key === 'rbi') return `${b.rbi}打点`;
-    if (b && key === 'steals') return `${b.sb}盗塁`;
-    if (q) return key === 'saves' ? `${q.saves}セーブ` : key === 'holds' ? `${q.holds}ホールド` : `${q.wins}勝 防御率${q.era.toFixed(2)}`;
-    return '';
-  };
-  const out: TitleLine[] = [];
-  for (const d of TITLE_DEFS) {
-    const id = aw[d.key];
-    const p = id ? mine.get(id) : undefined;
-    if (p) out.push({ label: d.label, name: playerLabel(p), stat: stat(p, d.key) });
+type Ctx = CanvasRenderingContext2D;
+
+/** 決定的な疑似乱数（紙吹雪・ひび割れの配置用。ゲームの乱数とは無関係） */
+function lcg(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
+}
+
+function chamfer(c: Ctx, x: number, y: number, w: number, h: number, k: number): void {
+  c.beginPath();
+  c.moveTo(x + k, y); c.lineTo(x + w - k, y); c.lineTo(x + w, y + k); c.lineTo(x + w, y + h - k);
+  c.lineTo(x + w - k, y + h); c.lineTo(x + k, y + h); c.lineTo(x, y + h - k); c.lineTo(x, y + k); c.closePath();
+}
+
+function vgrad(c: Ctx, y0: number, y1: number, a: string, b: string): CanvasGradient {
+  const g = c.createLinearGradient(0, y0, 0, y1);
+  g.addColorStop(0, a); g.addColorStop(1, b);
+  return g;
+}
+
+/** 月桂樹の飾り（線画の葉を円弧に沿って並べる）。side=-1 が左、+1 が右 */
+function laurel(c: Ctx, cx: number, cy: number, r: number, side: -1 | 1, color: string): void {
+  c.save();
+  c.fillStyle = color;
+  c.strokeStyle = color;
+  c.lineWidth = Math.max(1.5, r * 0.04);
+  c.beginPath(); c.arc(cx, cy, r, side === -1 ? Math.PI * 0.55 : Math.PI * 0.45, side === -1 ? Math.PI * 1.45 : -Math.PI * 0.45, side === 1); c.stroke();
+  for (let i = 0; i < 7; i++) {
+    const a = (Math.PI * (0.62 + (0.8 * i) / 6)) ;
+    const x = cx + side * Math.sin(a - 0.1) * r;
+    const y = cy + Math.cos(a) * r * 0.95 - r * 0.05;
+    c.save(); c.translate(x, y); c.rotate(side * (a + 1.1));
+    c.beginPath(); c.ellipse(0, 0, r * 0.2, r * 0.075, 0, 0, Math.PI * 2); c.fill();
+    c.restore();
   }
-  if (out.length > 0) return out;
-  const bats = me.players.filter((p) => p.kind === 'batter' && s.batting[p.id]).sort((a, b) => s.batting[b.id]!.ab - s.batting[a.id]!.ab).slice(0, 2);
-  const pits = me.players.filter((p) => p.kind === 'pitcher' && s.pitching[p.id]).sort((a, b) => s.pitching[b.id]!.ip - s.pitching[a.id]!.ip).slice(0, 1);
-  return [...bats, ...pits].map((p) => ({ label: '主力', name: playerLabel(p), stat: stat(p, p.kind === 'batter' ? 'battingAvg' : 'wins') }));
+  c.restore();
+}
+
+function crownIcon(c: Ctx, x: number, y: number, s: number, color: string): void {
+  c.save(); c.fillStyle = color; c.beginPath();
+  c.moveTo(x - s, y + s * 0.6); c.lineTo(x - s, y - s * 0.4); c.lineTo(x - s * 0.5, y + s * 0.1); c.lineTo(x, y - s * 0.6);
+  c.lineTo(x + s * 0.5, y + s * 0.1); c.lineTo(x + s, y - s * 0.4); c.lineTo(x + s, y + s * 0.6); c.closePath(); c.fill(); c.restore();
+}
+
+/** 赤い筆のかすれ帯（悪いテーマの見出しの後ろ） */
+function brush(c: Ctx, x: number, y: number, w: number, h: number, rnd: () => number): void {
+  c.save();
+  c.beginPath();
+  const steps = 22;
+  for (let i = 0; i <= steps; i++) { const px = x + (w * i) / steps; c.lineTo(px, y + h * (0.12 + rnd() * 0.18)); }
+  for (let i = steps; i >= 0; i--) { const px = x + (w * i) / steps; c.lineTo(px, y + h * (0.78 + rnd() * 0.2)); }
+  c.closePath();
+  const g = c.createLinearGradient(x, y, x + w, y);
+  g.addColorStop(0, 'rgba(120,10,10,0)'); g.addColorStop(0.12, 'rgba(160,16,16,.95)'); g.addColorStop(0.85, 'rgba(140,12,12,.95)'); g.addColorStop(1, 'rgba(120,10,10,0)');
+  c.fillStyle = g; c.fill();
+  c.restore();
+}
+
+/** 戻り値なしの同期描画。偽の context でも例外にならないよう、context の機能は最小限に使う */
+export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareImages): void {
+  const W = L.width;
+  const H = L.height;
+  const P = PALETTES[d.theme];
+  const landscape = W >= H;
+  const rnd = lcg(20260101 + d.boxes.length * 7 + d.grade.length);
+
+  const text = (s: string, x: number, y: number, size: number, o: { bold?: boolean; italic?: boolean; color?: string | CanvasGradient; align?: CanvasTextAlign; spacing?: number; maxWidth?: number; stroke?: string; shadow?: boolean } = {}) => {
+    let px = size;
+    c.font = font(px, o.bold ?? true, o.italic);
+    if (o.maxWidth) while (px > 10 && c.measureText(s).width > o.maxWidth) { px -= 2; c.font = font(px, o.bold ?? true, o.italic); }
+    c.textAlign = o.align ?? 'left';
+    c.lineJoin = 'round';
+    (c as unknown as { letterSpacing: string }).letterSpacing = `${o.spacing ?? 0}px`;
+    if (o.shadow) { c.fillStyle = 'rgba(0,0,0,.65)'; c.fillText(s, x + px * 0.04, y + px * 0.06); }
+    if (o.stroke) { c.lineWidth = Math.max(2, px * 0.07); c.strokeStyle = o.stroke; c.strokeText(s, x, y); }
+    c.fillStyle = o.color ?? P.text;
+    c.fillText(s, x, y);
+    (c as unknown as { letterSpacing: string }).letterSpacing = '0px';
+  };
+  const plate = (x: number, y: number, w: number, h: number, fill: string | CanvasGradient, stroke: string, k = 12, lw = 3) => {
+    chamfer(c, x, y, w, h, k); c.fillStyle = fill; c.fill(); c.lineWidth = lw; c.strokeStyle = stroke; c.stroke();
+  };
+
+  // ---- 背景 ----
+  if (img.bg) {
+    c.drawImage(img.bg, 0, 0, W, H);
+    if (!img.bgThemed && d.theme === 'dark') { c.fillStyle = 'rgba(4,4,8,.55)'; c.fillRect(0, 0, W, H); }
+    if (!img.bgThemed && d.theme === 'silver') { c.fillStyle = 'rgba(70,110,190,.22)'; c.fillRect(0, 0, W, H); }
+  } else {
+    const bg = c.createLinearGradient(0, 0, 0, H);
+    if (d.theme === 'dark') { bg.addColorStop(0, '#12141c'); bg.addColorStop(1, '#030305'); }
+    else if (d.theme === 'silver') { bg.addColorStop(0, '#16284f'); bg.addColorStop(1, '#050a1a'); }
+    else { bg.addColorStop(0, '#0b1d4a'); bg.addColorStop(0.5, '#070f26'); bg.addColorStop(1, '#010206'); }
+    c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    if (L.frame.show) { c.strokeStyle = P.panelStroke; c.lineWidth = 3; c.strokeRect(36, 36, W - 72, H - 72); }
+  }
+  // 暗いテーマ：ひび割れ線
+  if (d.theme === 'dark') {
+    c.save(); c.strokeStyle = 'rgba(150,120,90,.35)'; c.lineWidth = 2;
+    for (let i = 0; i < 9; i++) {
+      let x = rnd() < 0.5 ? rnd() * W * 0.25 : W - rnd() * W * 0.25;
+      let y = rnd() * H;
+      c.beginPath(); c.moveTo(x, y);
+      for (let k = 0; k < 6; k++) { x += (rnd() - 0.5) * 60; y += 30 + rnd() * 50; c.lineTo(x, y); }
+      c.stroke();
+    }
+    c.restore();
+  }
+  // 紙吹雪（金・銀青）
+  const confetti = d.theme === 'gold' ? 38 : d.theme === 'silver' ? 12 : 0;
+  c.save();
+  for (let i = 0; i < confetti; i++) {
+    const x = rnd() * W;
+    const y = rnd() * H;
+    const inside = y > H * 0.22 && x > W * 0.08 && x < W * 0.92 && y < H * 0.95;
+    if (inside) continue;
+    c.save(); c.translate(x, y); c.rotate(rnd() * Math.PI); c.fillStyle = d.theme === 'gold' ? 'rgba(255,213,74,.85)' : 'rgba(219,228,245,.75)'; c.fillRect(-9, -4, 18, 8); c.restore();
+  }
+  c.restore();
+
+  // ---- 上部：ハッシュタグと「シーズン結果」 ----
+  if (L.hashtag.show) text('＃オフで勝て！', L.hashtag.x, L.hashtag.y, L.hashtag.size, { italic: true, color: vgrad(c, L.hashtag.y - L.hashtag.size, L.hashtag.y, '#fff3b0', P.accent), align: L.hashtag.align, spacing: L.hashtag.spacing, shadow: true, maxWidth: L.hashtag.maxWidth });
+  if (L.badge.show) {
+    const b = L.badge;
+    plate(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, vgrad(c, b.y - b.h / 2, b.y + b.h / 2, '#11151f', '#05070c'), P.plateStroke, 10, 2);
+    text('シーズン結果', b.x, b.y + b.size * 0.36, b.size, { align: 'center', color: P.accent, spacing: 3 });
+  }
+
+  // ---- 紋章（SSS は後ろに虹色〜紫の放射光） ----
+  if (L.emblem.show) {
+    const e = L.emblem;
+    if (d.grade === 'SSS') {
+      const g = c.createRadialGradient(e.x, e.y, e.size * 0.1, e.x, e.y, e.size * 0.95);
+      g.addColorStop(0, 'rgba(255,240,170,.95)'); g.addColorStop(0.3, 'rgba(255,120,200,.55)'); g.addColorStop(0.6, 'rgba(120,90,255,.35)'); g.addColorStop(1, 'rgba(60,40,160,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(e.x, e.y, e.size * 0.95, 0, Math.PI * 2); c.fill();
+    } else if (d.theme !== 'dark') {
+      const g = c.createRadialGradient(e.x, e.y, e.size * 0.1, e.x, e.y, e.size * 0.7);
+      g.addColorStop(0, d.theme === 'gold' ? 'rgba(255,226,122,.55)' : 'rgba(190,210,255,.4)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(e.x, e.y, e.size * 0.7, 0, Math.PI * 2); c.fill();
+    }
+    if (img.emblem) c.drawImage(img.emblem, e.x - e.size / 2, e.y - e.size / 2, e.size, e.size);
+    else text(d.grade, e.x, e.y + e.size * 0.15, e.size * 0.45, { align: 'center', color: d.gm.color, shadow: true });
+  }
+
+  // ---- GMランクの小札＋称号の帯 ----
+  if (L.rankPlate.show) {
+    const r = L.rankPlate;
+    const x = r.x - r.w / 2;
+    const y = r.y - r.h / 2;
+    if (d.theme !== 'dark') { laurel(c, x - 6, r.y, r.h * 0.75, -1, P.laurel); laurel(c, x + r.w + 6, r.y, r.h * 0.75, 1, P.laurel); }
+    plate(x, y, r.w, r.h, vgrad(c, y, y + r.h, P.plate[0], P.plate[1]), P.plateStroke, 14, 4);
+    text(d.gm.title, r.x, r.y + r.titleSize * 0.36, r.titleSize, { align: 'center', maxWidth: r.w - 70, stroke: 'rgba(0,0,0,.6)', shadow: true });
+    const lw = r.labelSize * 6.2;
+    plate(r.x - lw / 2, y - r.labelSize * 0.9, lw, r.labelSize * 1.8, '#0c0f18', P.plateStroke, 8, 2);
+    text('GMランク', r.x, y + r.labelSize * 0.3, r.labelSize, { align: 'center', color: P.accent, spacing: 2 });
+  }
+
+  // ---- 球団ロゴ・球団名・リーグ名 ----
+  if (L.logo.show) {
+    if (img.logo) c.drawImage(img.logo, L.logo.x, L.logo.y, L.logo.size, L.logo.size);
+    else {
+      const ts = teamStyle(d.teamId);
+      const r = L.logo.size / 2;
+      c.beginPath(); c.arc(L.logo.x + r, L.logo.y + r, r * 0.93, 0, Math.PI * 2); c.fillStyle = ts.main; c.fill();
+      c.lineWidth = 6; c.strokeStyle = ts.sub; c.stroke();
+      text(teamInitial(d.teamId), L.logo.x + r, L.logo.y + r * 1.3, r, { align: 'center', color: ts.sub });
+    }
+  }
+  if (L.teamName.show) text(d.teamName, L.teamName.x, L.teamName.y, L.teamName.size, { align: L.teamName.align, spacing: L.teamName.spacing, maxWidth: L.teamName.maxWidth, shadow: true });
+  if (L.leagueName.show) {
+    const e = L.leagueName;
+    c.font = font(e.size, e.bold);
+    const tw = Math.min(c.measureText(d.leagueName).width, 200);
+    if (d.theme !== 'dark') { laurel(c, e.x - tw / 2 - 22, e.y - e.size * 0.35, e.size * 0.7, -1, P.laurel); laurel(c, e.x + tw / 2 + 22, e.y - e.size * 0.35, e.size * 0.7, 1, P.laurel); }
+    text(d.leagueName, e.x, e.y, e.size, { align: e.align, spacing: e.spacing, bold: e.bold, color: P.sub });
+  }
+
+  // ---- 大見出し ----
+  if (L.headline.show) {
+    const h = L.headline;
+    const tone = d.headline.tone;
+    if (tone === 'red') brush(c, h.x - h.maxWidth / 2 - 30, h.y - h.size * 0.95, h.maxWidth + 60, h.size * 1.15, rnd);
+    if (tone === 'gold') { laurel(c, h.x - h.laurelDx + 40, h.y - h.size * 0.35, h.size * 0.55, -1, P.laurel); laurel(c, h.x + h.laurelDx - 40, h.y - h.size * 0.35, h.size * 0.55, 1, P.laurel); }
+    const fill = tone === 'gold' ? vgrad(c, h.y - h.size, h.y, '#fff7c2', '#d99a10') : tone === 'silver' ? vgrad(c, h.y - h.size, h.y, '#ffffff', '#9fb0d0') : vgrad(c, h.y - h.size, h.y, '#f4efe4', '#a9a08e');
+    text(d.headline.text, h.x, h.y, h.size, { align: 'center', color: fill, maxWidth: h.maxWidth, stroke: tone === 'gold' ? '#5a3a00' : '#1a1a22', shadow: true });
+  }
+
+  // ---- 「5年間の歩み」 ----
+  const J = L.journey;
+  if (J.show && d.boxes.length > 0) {
+    c.save(); c.fillStyle = P.panelFill; chamfer(c, J.x, J.y, J.w, J.h, 14); c.fill(); c.lineWidth = 3; c.strokeStyle = P.panelStroke; c.stroke(); c.restore();
+    plate(J.x + 12, J.y - J.headerSize * 0.8, J.headerW, J.headerSize * 1.7, '#0c0f18', P.plateStroke, 8, 2);
+    text(`${OWNER.maxYears}年間の歩み`, J.x + 12 + J.headerW / 2, J.y + J.headerSize * 0.4, J.headerSize, { align: 'center', color: P.accent });
+    const n = d.boxes.length;
+    const avail = J.w - J.pad * 2;
+    const boxW = Math.min((avail - J.gap * (n - 1)) / n, 230);
+    const total = boxW * n + J.gap * (n - 1);
+    const x0 = J.x + (J.w - total) / 2;
+    const by = J.y + J.headerSize * 1.2 + 10;
+    const bh = J.h - (by - J.y) - J.pad;
+    d.boxes.forEach((b, i) => {
+      const bx = x0 + i * (boxW + J.gap);
+      const fill: [string, string] = b.champion ? P.champ : b.last && P.lastBox ? P.lastBox : P.box;
+      plate(bx, by, boxW, bh, vgrad(c, by, by + bh, fill[0], fill[1]), b.champion ? '#fff3b0' : P.boxStroke, 8, 2);
+      const ink = b.champion ? P.champText : P.text;
+      text(`${b.year}年目`, bx + boxW / 2, by + J.yearSize + 6, J.yearSize, { align: 'center', color: b.champion ? P.champText : P.sub, maxWidth: boxW - 10 });
+      text(b.main, bx + boxW / 2, by + J.yearSize + 6 + J.mainSize + 4, J.mainSize, { align: 'center', color: ink, maxWidth: boxW - 12 });
+      text(b.sub, bx + boxW / 2, by + bh - 10, J.subSize, { align: 'center', color: b.champion ? P.champText : P.sub, bold: false, maxWidth: boxW - 8 });
+      if (i < n - 1) { c.fillStyle = P.accent; c.beginPath(); c.moveTo(bx + boxW + 3, by + bh / 2 - 8); c.lineTo(bx + boxW + J.gap - 3, by + bh / 2); c.lineTo(bx + boxW + 3, by + bh / 2 + 8); c.closePath(); c.fill(); }
+    });
+  }
+
+  // ---- 下段：タイトル取得者／主力選手の成績 ----
+  const A = L.panel;
+  if (A.show) {
+    c.save(); c.fillStyle = P.panelFill; chamfer(c, A.x, A.y, A.w, A.h, 14); c.fill(); c.lineWidth = 3; c.strokeStyle = P.panelStroke; c.stroke(); c.restore();
+    const head = d.panel.kind === 'titles' ? '主なタイトル取得者' : `主力選手の成績（${d.finalYear}年目）`;
+    plate(A.x + 12, A.y - A.headerSize * 0.8, A.headerW, A.headerSize * 1.7, '#0c0f18', P.plateStroke, 8, 2);
+    text(head, A.x + 12 + A.headerW / 2, A.y + A.headerSize * 0.4, A.headerSize, { align: 'center', color: P.accent, maxWidth: A.headerW - 16 });
+    const iy = A.y + A.headerSize * 1.4 + 6;
+    if (d.panel.kind === 'titles') {
+      const gap = 12;
+      const cw = (A.w - A.pad * 2 - gap) / 2;
+      d.panel.titles.forEach((t, i) => {
+        const col = i % 2;
+        const row = Math.floor(i / 2);
+        const x = A.x + A.pad + col * (cw + gap);
+        const y = iy + row * A.rowH;
+        plate(x, y, cw, A.rowH - 6, 'rgba(255,255,255,.06)', 'rgba(255,255,255,.14)', 6, 1);
+        crownIcon(c, x + 18, y + (A.rowH - 6) / 2, 9, P.accent);
+        text(t.label, x + 36, y + (A.rowH - 6) / 2 + A.labelSize * 0.35, A.labelSize, { color: P.accent, maxWidth: cw * 0.3 });
+        text(`${t.name}（${t.stat}）`, x + cw * 0.36, y + (A.rowH - 6) / 2 + A.size * 0.35, A.size, { maxWidth: cw * 0.62, bold: false });
+      });
+    } else {
+      const ps = d.panel.players;
+      if (landscape) {
+        const cw = (A.w - A.pad * 2) / Math.max(1, ps.length);
+        ps.forEach((p, i) => {
+          const cx = A.x + A.pad + cw * i + cw / 2;
+          text(`${p.name} [${p.pos}]`, cx, iy + A.size + 8, A.size, { align: 'center', maxWidth: cw - 12 });
+          text(p.stat, cx, iy + A.size * 2 + 22, A.size, { align: 'center', color: P.sub, bold: false, maxWidth: cw - 12 });
+        });
+      } else {
+        ps.forEach((p, i) => {
+          const y = iy + i * A.rowH + A.size + 6;
+          text(`${p.name} [${p.pos}]`, A.x + A.pad + 10, y, A.size, { maxWidth: A.w * 0.5 });
+          text(p.stat, A.x + A.w - A.pad - 10, y, A.size, { align: 'right', color: P.sub, bold: false, maxWidth: A.w * 0.4 });
+          if (i < ps.length - 1) { c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(A.x + A.pad, y + 12, A.w - A.pad * 2, 1); }
+        });
+      }
+    }
+  }
+
+  // ---- G ランクだけ：クリップボードと「解任」のスタンプ ----
+  if (d.grade === 'G' && L.stamp.show) {
+    const s = L.stamp;
+    c.save(); c.translate(s.x, s.y); c.rotate(-0.14);
+    c.fillStyle = vgrad(c, -s.size * 0.7, s.size * 0.7, '#cdbfa6', '#8a8068'); c.strokeStyle = '#3a3226'; c.lineWidth = 3;
+    chamfer(c, -s.size * 0.5, -s.size * 0.65, s.size, s.size * 1.3, 8); c.fill(); c.stroke();
+    c.fillStyle = '#2a2a30'; c.fillRect(-s.size * 0.22, -s.size * 0.72, s.size * 0.44, s.size * 0.16);
+    c.rotate(0.3);
+    c.strokeStyle = '#b01818'; c.lineWidth = 5; c.strokeRect(-s.size * 0.34, -s.size * 0.18, s.size * 0.68, s.size * 0.36);
+    text('解任', 0, s.size * 0.1, s.size * 0.3, { align: 'center', color: '#b01818' });
+    c.restore();
+  }
+}
+
+/** 画像の読み込み（背景はテーマ専用があればそれ、無ければ既定。ロゴと紋章は完了まで待つ。失敗は null） */
+async function loadImages(L: ShareLayout, d: ShareData): Promise<ShareImages> {
+  let bg: HTMLImageElement | null = null;
+  let bgThemed = false;
+  if (L.useBackgroundImage) {
+    const themed = await loadImage(L.themeBackgrounds[d.theme]);
+    if (themed) { bg = themed; bgThemed = true; }
+    else bg = await loadImage(L.defaultBackground);
+  }
+  const [logo, emblem] = await Promise.all([L.logo.show ? loadTeamLogo(d.teamId) : Promise.resolve(null), L.emblem.show ? loadRankImage(d.grade) : Promise.resolve(null)]);
+  return { bg, bgThemed, logo, emblem };
+}
+
+async function renderCard(result: YearResult, L: ShareLayout): Promise<Blob> {
+  const d = buildShareData(result);
+  const img = await loadImages(L, d);
+  const canvas = document.createElement('canvas');
+  canvas.width = L.width;
+  canvas.height = L.height;
+  drawShareCard(canvas.getContext('2d')!, L, d, img);
+  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png'));
 }
 
 /** 縦（1080×1350。保存用）の結果カード */
@@ -55,145 +334,4 @@ export function renderResultCard(_before: GameState, result: YearResult): Promis
 /** 横（1200×675。X 投稿用）の結果カード */
 export function renderResultCardLandscape(_before: GameState, result: YearResult): Promise<Blob> {
   return renderCard(result, SHARE_LAYOUT_LANDSCAPE);
-}
-
-async function renderCard(result: YearResult, L: ShareLayout): Promise<Blob> {
-  const W = L.width;
-  const H = L.height;
-  const st = result.state;
-  const me = st.teams.find((t) => t.id === st.playerTeamId)!;
-  const ev = result.evaluation;
-  const cleared = st.owner.status === 'cleared';
-  const gm = gmRank(st.owner);
-  const title = cleared ? `${ev.year}年目で日本一！` : st.owner.status === 'fired' ? `${ev.year}年目に解任` : `${OWNER.maxYears}年で日本一に届かず`;
-  const lines = titleLines(result, me).slice(0, L.titles.max);
-  const mvpP = me.players.find((p) => p.id === result.season.awards[me.league].mvp);
-
-  // 画像の読み込み（背景・ロゴ。失敗したらコード製にもどる）
-  const bgImg = L.useBackgroundImage ? await loadImage(L.backgroundPath) : null;
-  const logo = L.logo.show ? await loadTeamLogo(me.id) : null;
-  const emblem = L.emblem.show ? await loadRankImage(gm.grade) : null;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const c = canvas.getContext('2d')!;
-  const text = (s: string, x: number, y: number, px: number, o: { bold?: boolean; color?: string; align?: CanvasTextAlign; spacing?: string; maxWidth?: number } = {}) => {
-    let size = px;
-    c.font = FONT(size, o.bold ?? true);
-    if (o.maxWidth) while (size > 12 && c.measureText(s).width > o.maxWidth) { size -= 2; c.font = FONT(size, o.bold ?? true); }
-    c.fillStyle = o.color ?? '#ffffff';
-    c.textAlign = o.align ?? 'left';
-    (c as unknown as { letterSpacing: string }).letterSpacing = o.spacing ?? '0px';
-    c.fillText(s, x, y);
-    (c as unknown as { letterSpacing: string }).letterSpacing = '0px';
-  };
-  const el = (e: TextEl, s: string, color?: string) => {
-    if (e.show) text(s, e.x, e.y, e.size, { bold: e.bold, color: color ?? e.color, align: e.align, spacing: `${e.spacing ?? 0}px`, maxWidth: e.maxWidth });
-  };
-
-  if (bgImg) {
-    c.drawImage(bgImg, 0, 0, W, H);
-  } else {
-    drawCodeBackground(c, W, H, cleared, L.frame.show);
-  }
-
-  el(L.tagline, '采配しない野球ゲーム。勝つチームはオフに作られる。');
-  el(L.teamName, me.name);
-  el(L.leagueName, LEAGUE_NAMES[me.league]);
-
-  // 球団ロゴ（public/logos の画像があればそれ、無ければ SVG ロゴ）
-  if (L.logo.show) {
-    if (logo) c.drawImage(logo, L.logo.x, L.logo.y, L.logo.size, L.logo.size);
-    else {
-      const ts = teamStyle(me.id);
-      const r = L.logo.size / 2;
-      const lg = c.createRadialGradient(L.logo.x + r, L.logo.y + r, 4, L.logo.x + r, L.logo.y + r, r);
-      lg.addColorStop(0, ts.main); lg.addColorStop(1, ts.ink);
-      c.beginPath(); c.arc(L.logo.x + r, L.logo.y + r, r * 0.93, 0, Math.PI * 2); c.fillStyle = lg; c.fill();
-      c.lineWidth = 6; c.strokeStyle = ts.sub; c.stroke();
-      text(teamInitial(me.id), L.logo.x + r, L.logo.y + r * 1.3, r, { align: 'center', color: ts.sub });
-    }
-  }
-
-  // GMランクの紋章（画像）。x, y は中心、画像は radius × 3 の正方形。読み込めないときだけランク文字
-  if (L.emblem.show) {
-    const size = L.emblem.radius * 3;
-    if (emblem) c.drawImage(emblem, L.emblem.x - size / 2, L.emblem.y - size / 2, size, size);
-    else text(gm.grade, L.emblem.x, L.emblem.y + L.emblem.radius * 0.5, L.emblem.radius * 1.6, { align: 'center', color: gm.color });
-  }
-  el(L.gmTitle, gm.title);
-  el(L.headline, title, cleared ? L.headline.color : L.headline.colorLose);
-  el(L.mvp, `MVP：${mvpP ? playerLabel(mvpP) : 'なし'}`);
-
-  // 年表：細いラインのタイムライン
-  const T = L.timeline;
-  if (T.show) {
-    const hist = st.owner.history;
-    c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 2;
-    c.beginPath(); c.moveTo(T.xLeft, T.y); c.lineTo(T.xRight, T.y); c.stroke();
-    hist.forEach((h, i) => {
-      const x = hist.length === 1 ? (T.xLeft + T.xRight) / 2 : T.xLeft + ((T.xRight - T.xLeft) * i) / (hist.length - 1);
-      const champ = h.reached === 'champion';
-      c.beginPath(); c.arc(x, T.y, champ ? 16 : 11, 0, Math.PI * 2);
-      c.fillStyle = champ ? T.goldColor : '#0b1d4a'; c.fill();
-      c.lineWidth = 3; c.strokeStyle = champ ? '#fff3b0' : 'rgba(255,255,255,0.7)'; c.stroke();
-      text(`${h.year}年目`, x, T.y - 34, T.yearSize, { align: 'center', color: T.subColor, bold: false });
-      text(`${h.rank}位`, x, T.y + 52, T.rankSize, { align: 'center', color: T.color });
-      text(`${h.wins}-${h.losses}${h.ties > 0 ? `-${h.ties}` : ''}`, x, T.y + 90, T.recordSize, { align: 'center', color: T.subColor, bold: false });
-      text(REACH[h.reached], x, T.y + 128, T.reachSize, { align: 'center', color: champ ? T.goldColor : T.color });
-    });
-  }
-
-  // タイトル獲得者（なければ主力）
-  const A = L.titles;
-  if (A.show) {
-    let y = A.y;
-    if (A.headerShow) {
-      text(lines.length > 0 && lines[0]!.label !== '主力' ? 'TITLE HOLDERS' : 'KEY PLAYERS', A.x, y, A.headerSize, { color: A.headerColor, spacing: '6px' });
-      c.fillStyle = 'rgba(255,213,74,0.5)'; c.fillRect(A.x, y + 14, A.width, 2);
-    }
-    for (const l of lines) {
-      y += A.lineHeight;
-      text(l.label, A.x, y + 14, A.labelSize, { color: A.labelColor });
-      text(l.name, A.x + A.nameX, y + 14, A.nameSize, { color: A.nameColor });
-      text(l.stat, A.x + A.width, y + 14, A.statSize, { align: 'right', color: A.statColor });
-    }
-  }
-
-  el(L.chronicle, st.owner.history.map((h) => `${h.year}年目 ${h.rank}位`).join(' → '));
-  el(L.hashtag, '#オフで勝て');
-
-  return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png'));
-}
-
-/** コードで描く背景（夜のナイター球場。public/share/share-bg.png が無いときに使う） */
-function drawCodeBackground(c: CanvasRenderingContext2D, W: number, H: number, cleared: boolean, frame: boolean): void {
-  void cleared;
-  const bg = c.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#0b1d4a');
-  bg.addColorStop(0.45, '#070f26');
-  bg.addColorStop(1, '#010206');
-  c.fillStyle = bg;
-  c.fillRect(0, 0, W, H);
-  for (const [lx, ly] of [[140, 40], [940, 40]] as const) {
-    const gl = c.createRadialGradient(lx, ly, 0, lx, ly, 520);
-    gl.addColorStop(0, 'rgba(255,248,214,0.55)');
-    gl.addColorStop(0.35, 'rgba(255,248,214,0.14)');
-    gl.addColorStop(1, 'rgba(255,248,214,0)');
-    c.fillStyle = gl;
-    c.fillRect(0, 0, W, 700);
-  }
-  c.fillStyle = 'rgba(255,255,255,0.9)';
-  for (const lx of [140, 940]) for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(lx - 33 + i * 22, 42, 7, 0, Math.PI * 2); c.fill(); }
-  const turf = c.createLinearGradient(0, H - 140, 0, H);
-  turf.addColorStop(0, 'rgba(24,110,58,0)');
-  turf.addColorStop(1, 'rgba(24,110,58,0.45)');
-  c.fillStyle = turf;
-  c.fillRect(0, H - 140, W, 140);
-  if (frame) {
-    c.strokeStyle = 'rgba(255,213,74,0.55)';
-    c.lineWidth = 3;
-    c.strokeRect(36, 36, W - 72, H - 72);
-  }
 }

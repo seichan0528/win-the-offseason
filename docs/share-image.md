@@ -17,6 +17,9 @@
   - 縦：**`docs/share-guide.svg`**
   - 横：**`docs/share-guide-landscape.svg`**
 - 背景を使うときは、コード製の金色の枠線は自動的に出なくなります。
+- **ランク別のテーマ**：結果カードは、ランクで「金」（SSS〜B）、「銀青」（C・D）、「暗」（E〜G）の3つのテーマに変わります（色・装飾・見出しの文言）。背景も、テーマ専用の画像があればそれを使います（無ければ、上の既定の画像に、コードで色調整を重ねます）。
+  - `public/share/share-bg-gold-portrait.jpg`、`share-bg-silver-portrait.jpg`、`share-bg-dark-portrait.jpg`（縦 1080×1350）
+  - `public/share/share-bg-gold-landscape.jpg`、`share-bg-silver-landscape.jpg`、`share-bg-dark-landscape.jpg`（横 1200×675）
 - 文字は背景の中の無地の部分（縦は金の枠の内側、横は中央の夜空）に収まるように配置してあります。トロフィーやボールには重ねないでください。
 
 ## 2. 球団ロゴ
@@ -72,7 +75,9 @@
 | `spacing` | 文字と文字の間隔（ピクセル） |
 | `maxWidth` | 文字が長いとき、この幅に収まるよう自動で小さくする |
 
-主な要素：`tagline`（キャッチコピー）、`logo`（球団ロゴ）、`teamName`（球団名）、`leagueName`（リーグ名）、`emblem`（GMランクの紋章画像。x, y が中心、`radius` × 3 が画像の一辺）、`gmTitle`（称号）、`headline`（「◯年目で日本一！」）、`mvp`（MVP。初期値は非表示）、`timeline`（年表）、`titles`（タイトル獲得者リスト。`lineHeight` が行の間隔、`max` が最大人数）、`chronicle`（年表の一行まとめ。横画像用）、`hashtag`（ハッシュタグ）。
+主な要素：`hashtag`（「＃オフで勝て！」）、`badge`（「シーズン結果」の札）、`emblem`（GMランクの紋章画像。x, y が中心、`size` が一辺）、`rankPlate`（「GMランク」の小札と称号の帯）、`logo`（球団ロゴ）、`teamName`（球団名）、`leagueName`（リーグ名）、`headline`（大見出し：「1年目で日本一！」「万年最下位」など）、`journey`（「5年間の歩み」の枠）、`panel`（下段：良いテーマは「主なタイトル取得者」、悪いテーマは「主力選手の成績」）、`stamp`（Gランクだけの「解任」スタンプ）。
+
+大見出しの文言：SSS〜B「N年目で日本一！」／C「あと一歩で日本一」／D「N年目Aクラス入り」／E「振り出しに戻る」／F「万年最下位」（全年最下位）か「万年Bクラス」／G「解任」（全年最下位なら「万年最下位」）。文言は `src/ui/shareData.ts` の `shareHeadline` にあります。
 
 ### 編集例
 
