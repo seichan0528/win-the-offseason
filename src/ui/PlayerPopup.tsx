@@ -85,7 +85,7 @@ function PlayerPopup({ state, p, onClose }: { state: GameState; p: Player; onClo
           <RankBadge rank={rankFromOverall(calcOverall(p))} />
           <strong>{playerLabel(p)}</strong>
         </div>
-        <div className="small muted">{p.age}歳 ／ プロ{p.proYears}年目 ／ {roleLabel(p)}</div>
+        <div className="small muted meta1">{p.age}歳・{p.proYears}年目・{roleLabel(p)}</div>
         {playerLines(state, p.id).map((l, i) => (
           <div key={i} className="small">{l.label ? <span className="tag">{l.label}</span> : <span className="tag">前年</span>}{l.text}</div>
         ))}

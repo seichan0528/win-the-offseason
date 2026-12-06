@@ -185,7 +185,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
           <RankBadge rank={rankFromOverall(calcOverall(p))} />
           <div className="grow">
             <strong>{playerLabel(p)}</strong><ExpBadge p={p} />
-            <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目 ／ {roleLabel(p)} ／ {teamName(gs.teams, poolSel.fromTeamId)}</div>
+            <div className="muted small meta1">{p.age}歳・{p.proYears}年目・{roleLabel(p)}・{teamName(gs.teams, poolSel.fromTeamId)}</div>
             {playerLines(gs, p.id).map((l, i) => <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>)}
             <div className="small">目安額 {formatMoney(ask.salary)} ／ {ask.years}年</div>
           </div>
@@ -235,7 +235,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
           <RankBadge rank={rankFromOverall(calcOverall(sel.player))} />
           <div className="grow">
             <strong>{playerLabel(sel.player)}</strong><ExpBadge p={sel.player} />
-            <div className="muted small">{sel.player.age}歳 ／ プロ{sel.player.proYears}年目 ／ {roleLabel(sel.player)} ／ {teamName(gs.teams, sel.fromTeamId)}</div>
+            <div className="muted small meta1">{sel.player.age}歳・{sel.player.proYears}年目・{roleLabel(sel.player)}・{teamName(gs.teams, sel.fromTeamId)}</div>
             <div className="small">希望 {formatMoney(sel.ask.salary)} ／ {sel.ask.years}年 ／ 他球団の関心 {sel.interest}球団</div>
           </div>
         </div>
@@ -364,7 +364,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
                           <RankBadge rank={rankFromOverall(calcOverall(e.player))} />
                           <span className="grow">
                             <strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} /><NeedBadge show={fitsNeed(needKeys, e.player, true)} />
-                            <span className="muted small block">{e.player.age}歳 ／ プロ{e.player.proYears}年目 ／ {roleLabel(e.player)} ／ {teamName(gs.teams, e.fromTeamId)}</span>
+                            <span className="muted small meta1">{e.player.age}歳・{e.player.proYears}年目・{roleLabel(e.player)}・{teamName(gs.teams, e.fromTeamId)}</span>
                             {playerLines(gs, e.player.id).map((l, i) => <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>)}
                             <span className="small block">目安額 {formatMoney(ask.salary)}／{ask.years}年</span>
                           </span>
@@ -388,7 +388,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
               <RankBadge rank={rankFromOverall(calcOverall(r.player))} />
               <span className="grow">
                 <strong>{playerLabel(r.player)}</strong><ExpBadge p={r.player} /><NeedBadge show={fitsNeed(needKeys, r.player, true)} />
-                <span className="muted small block">{r.player.age}歳 ／ プロ{r.player.proYears}年目 ／ {roleLabel(r.player)} ／ {teamName(gs.teams, r.fromTeamId)}</span>
+                <span className="muted small meta1">{r.player.age}歳・{r.player.proYears}年目・{roleLabel(r.player)}・{teamName(gs.teams, r.fromTeamId)}</span>
                 {playerLines(gs, r.player.id).map((l, i) => (
                   <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>
                 ))}

@@ -23,6 +23,8 @@ const VIO: Record<Violation['code'], string> = {
   budget_over_cap: '予算の上限を超えます',
 };
 const STEP = 100;
+/** 査定で年俸アップは黄緑、ダウンは赤、据え置きはそのまま */
+const salClass = (band: string): string => (band === 'up' || band === 'bigUp' ? 'sal-up' : band === 'down' || band === 'bigDown' ? 'sal-down' : '');
 const BAND: Record<string, { text: string; cls: string }> = {
   bigUp: { text: '▲▲ 大幅アップ', cls: 'high' },
   up: { text: '▲ アップ', cls: 'high' },
@@ -139,7 +141,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
           <RankBadge rank={rankFromOverall(calcOverall(sel))} />
           <div className="grow">
             <strong>{playerLabel(sel)}</strong>
-            <div className="muted small">{sel.age}歳 ／ プロ{sel.proYears}年目{careerLabel(sel) ? ` ／ ${careerLabel(sel)}` : ''} ／ {roleLabel(sel)} ／ 在籍{sel.yearsWithTeam}年 ／ {dev ? '育成' : '支配下'}</div>
+            <div className="muted small meta1">{sel.age}歳・{sel.proYears}年目{careerLabel(sel) ? `・${careerLabel(sel)}` : ''}・{roleLabel(sel)}・在籍{sel.yearsWithTeam}年・{dev ? '育成' : '支配下'}</div>
             {playerLines(gs, sel.id).map((l, i) => (
               <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>
             ))}
@@ -149,7 +151,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
         {appraisal && (
           <div className={`card interest-${BAND[appraisal.band]?.cls ?? 'medium'}`} role="status">
             <div className="muted small">球団査定</div>
-            <strong>{BAND[appraisal.band]?.text}　{formatMoney(appraisal.salary)}／{appraisal.years}年</strong>
+            <strong>{BAND[appraisal.band]?.text}　<span className={salClass(appraisal.band)}>{formatMoney(appraisal.salary)}</span>／{appraisal.years}年</strong>
             {(appraisal.mvp || (appraisal.titles?.length ?? 0) > 0) && (
               <div className="small">
                 <span className="muted">査定の理由：</span>
@@ -238,13 +240,13 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
                 <RankBadge rank={rankFromOverall(calcOverall(p))} />
                 <span className="grow">
                   <strong>{playerLabel(p)}{held.has(p.id) ? '（保留中）' : ''}</strong>
-                  <span className="muted small block">{p.age}歳 ／ プロ{p.proYears}年目{careerLabel(p) ? ` ／ ${careerLabel(p)}` : ''} ／ {roleLabel(p)} ／ 在籍{p.yearsWithTeam}年 ／ {p.squad === 'development' ? '育成' : '支配下'}</span>
+                  <span className="muted small meta1">{p.age}歳・{p.proYears}年目{careerLabel(p) ? `・${careerLabel(p)}` : ''}・{roleLabel(p)}・在籍{p.yearsWithTeam}年・{p.squad === 'development' ? '育成' : '支配下'}</span>
                   {playerLines(gs, p.id).map((l, i) => (
                     <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>
                   ))}
                   <span className="small block">
                     現年俸 {formatMoney(p.contract.salary)}
-                    {a && <> → 査定 <strong>{BAND[a.band]?.text} {formatMoney(a.salary)}</strong></>}
+                    {a && <> → <strong className={salClass(a.band)}>{a.band === 'flat' ? '据え置き' : formatMoney(a.salary)}</strong></>}
                     {a && (a.mvp || (a.titles?.length ?? 0) > 0) && <span className="block">{a.mvp && <span className="tag title-tag">MVP</span>}{(a.titles ?? []).map((t) => <span key={t.key} className="tag title-tag">{t.label}</span>)}</span>}
                     {tab === 'dev' && <> ／ <strong>支配下登録できます</strong></>}
                   </span>

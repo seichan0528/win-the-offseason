@@ -116,11 +116,10 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
       </header>
       <div className={`card compact-card${overLimit ? ' danger' : ''}`} role={overLimit ? 'alert' : 'status'}>
         <div className="row between">
-          <span>支配下 <strong className={overLimit ? 'over' : ''}>{cur.regularCount}</strong>/{ROSTER_LIMIT}人 ／ 育成 {cur.developmentCount}人</span>
-          <span className="small">年俸 {formatMoney(cur.payroll)} ／ 予算 {formatMoney(teamBudget(team))} → <strong className={teamBudget(team) - cur.payroll < 5000 ? 'over' : ''}>残り {formatMoney(teamBudget(team) - cur.payroll)}</strong></span>
+          <span>残り予算 <strong className={teamBudget(team) - cur.payroll < 5000 ? 'over' : ''}>{formatMoney(teamBudget(team) - cur.payroll)}</strong></span>
+          {pen.newTotal > 0 && <span className="small">違約金 <strong className="over">{formatMoney(pen.newTotal)}</strong></span>}
         </div>
-        {pen.newTotal > 0 && <div className="small">今オフの違約金 <strong className="over">{formatMoney(pen.newTotal)}</strong></div>}
-        {myRetired.length > 0 && <div className="small muted">引退 {myRetired.length}人：{myRetired.map((r) => playerLabel(r.player)).join('、')}</div>}
+        <div className="small">支配下 <strong className={overLimit ? 'over' : ''}>{cur.regularCount}</strong>/{ROSTER_LIMIT}人 ／ 育成 {cur.developmentCount}人 ／ 引退 {myRetired.length}人</div>
         {overLimit && <div className="over small">{overMsg}</div>}
       </div>
       <p className="notice">選手をタップして選び、下のボタンで「戦力外」か「育成契約」にします。切らなくても進めます。契約満了の選手は、あとでFA・契約更改で扱います。今年・前年のドラフト指名選手は戦力外にできません。</p>
@@ -138,7 +137,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
             <div className="grow">
               <strong>{playerLabel(p)}</strong>
               {(expiredSet.has(p.id) || p.contract.yearsLeft === 0) && <span className="tag">契約満了</span>}
-              <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目{careerLabel(p) ? ` ／ ${careerLabel(p)}` : ''} ／ {roleLabel(p)} ／ {p.squad === 'regular' ? '支配下' : '育成'}</div>
+              <div className="muted small meta1">{p.age}歳・{p.proYears}年目{careerLabel(p) ? `・${careerLabel(p)}` : ''}・{roleLabel(p)}・{p.squad === 'regular' ? '支配下' : '育成'}</div>
               <div className="muted small">年俸 {formatMoney(p.contract.salary)} ／ 残り{p.contract.yearsLeft}年{penalty.total > 0 ? ` ／ 違約金 ${formatMoney(penalty.total)}` : " ／ 違約金なし"}</div>
               {selected.has(p.id) && <div className="small"><strong>✓ 選択中（タップで解除）</strong></div>}
             </div>

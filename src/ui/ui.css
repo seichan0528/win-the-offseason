@@ -336,3 +336,6 @@ input[type=text], .field input:not([type=radio]), select { background: #0b1330; 
 .need-chip.mid { color: #ffb74d; border-color: #ffb74d; background: rgba(255,183,77,.12); }
 .needs-list { display: flex; flex-direction: column; gap: 2px; padding-top: 4px; border-top: 1px solid var(--border); }
 .tag.need-tag { background: #1f7a4f; color: #eafff3; }
+.meta1 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .8rem; }
+.sal-up { color: #9be15d; }
+.sal-down { color: var(--danger); }
