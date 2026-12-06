@@ -169,7 +169,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
           })}
         </ul>
         <div className="sticky-bar">
-          <button type="button" className="btn primary" onClick={() => onFinish(d)}>FA・自由契約へ</button>
+          <button type="button" className="btn primary" onClick={() => onFinish(d)}>戦力外へ</button>
         </div>
       </section>
     );
