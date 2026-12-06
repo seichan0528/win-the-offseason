@@ -14,7 +14,7 @@ export function NeedsCard({ state }: { state: GameState }) {
         <span className="needs-chips">
           {points.length === 0 && <span className="muted small">目立った弱点なし</span>}
           {points.map((p) => (
-            <span key={p.key} className={`need-chip ${p.severity}`}>{p.label} {p.rank}位</span>
+            <span key={p.key} className={`need-chip ${p.severity}`}>{p.label}</span>
           ))}
         </span>
         <span className="muted small">{open ? '▲' : '▼'}</span>

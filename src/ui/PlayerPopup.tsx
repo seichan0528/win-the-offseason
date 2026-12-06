@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type PointerEvent, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import type { GameState, Player } from '../sim/types';
-import { careerHighLine, playerLabel, playerLines, roleLabel } from './format';
+import { careerHighLine, formatMoney, playerLabel, playerLines, roleLabel } from './format';
 import { RankBadge } from './RankBadge';
 
 const LONG_PRESS_MS = 500;
@@ -21,7 +21,7 @@ function findAnyPlayer(state: GameState, id: string): Player | undefined {
  * 使い方：const pp = usePlayerPopup(state); 行の要素に {...pp.bind(id)} を付け、画面に {pp.node} を置く。
  * 通常のタップ（クリック）は従来どおり。長押しが成立したあとのクリックだけ打ち消す。
  */
-export function usePlayerPopup(state: GameState) {
+export function usePlayerPopup(state: GameState, extra?: (p: Player) => ReactNode) {
   const [id, setId] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -65,11 +65,11 @@ export function usePlayerPopup(state: GameState) {
   });
 
   const p = id ? findAnyPlayer(state, id) : undefined;
-  const node = p ? <PlayerPopup state={state} p={p} onClose={() => setId(null)} /> : null;
+  const node = p ? <PlayerPopup state={state} p={p} extra={extra?.(p)} onClose={() => setId(null)} /> : null;
   return { bind, node };
 }
 
-function PlayerPopup({ state, p, onClose }: { state: GameState; p: Player; onClose: () => void }) {
+function PlayerPopup({ state, p, extra, onClose }: { state: GameState; p: Player; extra?: ReactNode; onClose: () => void }) {
   const ch = careerHighLine(state, p.id);
   // 表示中は背後の一覧をスクロールさせない
   useEffect(() => {
@@ -85,13 +85,15 @@ function PlayerPopup({ state, p, onClose }: { state: GameState; p: Player; onClo
           <RankBadge rank={rankFromOverall(calcOverall(p))} />
           <strong>{playerLabel(p)}</strong>
         </div>
-        <div className="small muted meta1">{p.age}歳・{p.proYears}年目・{roleLabel(p)}</div>
+        <div className="small muted">{p.age}歳・{p.proYears}年目・{roleLabel(p)}・{p.squad === 'regular' ? '支配下' : '育成'}</div>
+        <div className="small">年俸 {formatMoney(p.contract.salary)}・残り{p.contract.yearsLeft}年</div>
+        {extra}
         {playerLines(state, p.id).map((l, i) => (
           <div key={i} className="small">{l.label ? <span className="tag">{l.label}</span> : <span className="tag">前年</span>}{l.text}</div>
         ))}
-        <div className="small">
+        <div className="small po-ch">
           <span className="tag">{ch ? ch.label : 'キャリアハイ'}</span>
-          {ch ? <>{ch.text} <span className="nowrap">（{ch.when}）</span></> : p.proYears === 1 ? '新人（プロ1年目）' : '記録なし'}
+          {ch ? <>{ch.text}<span className="when">（{ch.when}）</span></> : p.proYears === 1 ? '新人（プロ1年目）' : '記録なし'}
         </div>
       </div>
     </div>

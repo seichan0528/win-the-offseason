@@ -3,12 +3,12 @@ import { ROSTER_LIMIT } from '../data/balance';
 import { summarizeRoster, teamBudget } from '../sim/constraints';
 import { offseasonPenalties } from '../sim/contracts';
 import { finishRelease } from '../sim/offseasonFlow';
-import { releasableRoster, releasePlayer, releaseToDevelopment } from '../sim/contracts';
+import { releasableRoster, releasePenalty, releasePlayer, releaseToDevelopment } from '../sim/contracts';
 import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import type { GameState } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { careerLabel, formatMoney, playerLabel, roleLabel, statSummary, vetClass } from './format';
+import { formatMoney, playerLabel, statSummary, vetClass } from './format';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
@@ -32,7 +32,10 @@ interface Props {
 /** 戦力外の選択。チェックした選手をまとめて戦力外または育成契約にする（確認なしで即実行） */
 export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFront, onFinish }: Props) {
   const [gs, setGs] = useState(game);
-  const pp = usePlayerPopup(gs);
+  const pp = usePlayerPopup(gs, (pl) => {
+    const pen = releasePenalty(gs, pl.id)?.total ?? 0;
+    return <div className="small">戦力外にした場合の違約金：<strong className={pen > 0 ? 'over' : ''}>{pen > 0 ? formatMoney(pen) : 'なし'}</strong></div>;
+  });
   const [tab, setTab] = useState<'expired' | 'pitcher' | 'batter'>(game.teams.find((t) => t.id === game.playerTeamId)!.players.some((p) => p.contract.yearsLeft === 0) ? 'expired' : 'pitcher');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkErr, setBulkErr] = useState<string[]>([]);
@@ -131,14 +134,12 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
       <LongPressHint />
       <ul className="list">
         {rows.length === 0 && <li className="card muted">該当する選手はいません</li>}
-        {rows.map(({ player: p, penalty }) => (
+        {rows.map(({ player: p }) => (
           <li key={p.id} {...pp.bind(p.id)} role="checkbox" aria-checked={selected.has(p.id)} tabIndex={0} onClick={() => toggle(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(p.id); } }} className={`lp card player${vetClass(p)}${selected.has(p.id) ? " selected" : ""}`}>
             <RankBadge rank={rankFromOverall(calcOverall(p))} />
             <div className="grow">
               <strong>{playerLabel(p)}</strong>
               {(expiredSet.has(p.id) || p.contract.yearsLeft === 0) && <span className="tag">契約満了</span>}
-              <div className="muted small meta1">{p.age}歳・{p.proYears}年目{careerLabel(p) ? `・${careerLabel(p)}` : ''}・{roleLabel(p)}・{p.squad === 'regular' ? '支配下' : '育成'}</div>
-              <div className="muted small">年俸 {formatMoney(p.contract.salary)} ／ 残り{p.contract.yearsLeft}年{penalty.total > 0 ? ` ／ 違約金 ${formatMoney(penalty.total)}` : " ／ 違約金なし"}</div>
               {selected.has(p.id) && <div className="small"><strong>✓ 選択中（タップで解除）</strong></div>}
             </div>
             {(() => {
