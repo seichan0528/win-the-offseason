@@ -157,4 +157,15 @@ describe('UI遷移（開始 → 1年目 → 2年目オフ → 2年目）', () =>
     expect(offseasonPenalties(g).newTotal).toBe(expectTotal);
     expect(g.freeAgentPool.filter((e) => picks.some((p) => p.player.id === e.player.id)).length).toBe(3);
   });
+  it('FA 結果：同じ選手が獲得・残留・自由契約に重複して出ない', () => {
+    const g = enterFa(atRelease('uiflow7')).game;
+    const rows = listFaMarket(g);
+    expect(new Set(rows.map((r) => r.player.id)).size).toBe(rows.length);
+    const fin = enterContracts(g);
+    const sign = fin.fa.signings.map((s) => s.playerId);
+    const lists = [sign, fin.fa.stayedAfterDeclaring, fin.fa.unsigned];
+    for (const l of lists) expect(new Set(l).size).toBe(l.length);
+    const all = lists.flat();
+    expect(new Set(all).size).toBe(all.length);
+  });
 });

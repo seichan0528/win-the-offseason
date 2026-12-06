@@ -1,24 +1,40 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
+type Status = 'loading' | 'ok' | 'fail';
+const cache = new Map<string, Status>();
+const waiters = new Map<string, Set<(s: Status) => void>>();
+
+/** 背景画像を先読みする（アプリの起動時など、画面を開く前に呼ぶ）。結果は記憶され、同じ画像は一度しか読み込まない */
+export function preloadImage(src: string): void {
+  if (cache.has(src) || typeof Image === 'undefined') return;
+  cache.set(src, 'loading');
+  const img = new Image();
+  const done = (s: Status) => { cache.set(src, s); waiters.get(src)?.forEach((f) => f(s)); };
+  img.onload = () => done('ok');
+  img.onerror = () => done('fail');
+  img.src = src;
+}
+
 /**
  * 背景画像つきの画面の共通部品。
  * 画像が読み込めたら、画像を全面に（cover）表示し、children（シーン用の UI）をその上に重ねる。
- * 読み込み中・失敗時は fallback（従来の見た目）を表示する。
+ * 読み込み中は、背景色だけの暗い画面（中身は出さない。出すと、読み込み後の再描画で演出などが二重に出てしまう）。
+ * 読み込みに失敗したときだけ fallback（従来の見た目）を表示する。
  * 画像の大きさ（imgW × imgH）を基準にした長さの単位 var(--u) を提供する（1画像ピクセル＝1u）。
- * 子要素は calc(100 * var(--u)) のように書くと、画像上の位置・大きさに追従する。
  */
 export function SceneBackground({ src, imgW, imgH, children, fallback }: { src: string; imgW: number; imgH: number; children: ReactNode; fallback: ReactNode }) {
-  const [ok, setOk] = useState(false);
+  preloadImage(src);
+  const [status, setStatus] = useState<Status>(cache.get(src) ?? 'loading');
   useEffect(() => {
-    let on = true;
-    const img = new Image();
-    img.onload = () => { if (on) setOk(true); };
-    img.onerror = () => { if (on) setOk(false); };
-    img.src = src;
-    return () => { on = false; };
+    setStatus(cache.get(src) ?? 'loading');
+    let set = waiters.get(src);
+    if (!set) { set = new Set(); waiters.set(src, set); }
+    set.add(setStatus);
+    return () => { set.delete(setStatus); };
   }, [src]);
-  if (!ok) return <>{fallback}</>;
+  if (status === 'fail') return <>{fallback}</>;
   const style = { '--u': `max(calc(100vw / ${imgW}), calc(100vh / ${imgH}))`, '--img-w': imgW, '--img-h': imgH } as CSSProperties;
+  if (status === 'loading') return <div className="scene-root" style={style} />;
   return (
     <div className="scene-root" style={style}>
       <div className="scene-img" style={{ backgroundImage: `url(${src})`, width: `calc(${imgW} * var(--u))`, height: `calc(${imgH} * var(--u))` }}>

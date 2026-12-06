@@ -13,7 +13,10 @@ import type { Rank, PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player 
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { POSITION_LABEL, RANK_ORDER, formatMoney, playerLabel, roleLabel, playerLines, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
-import { SceneBackground } from './SceneBackground';
+import { SceneBackground, preloadImage } from './SceneBackground';
+
+/** FA 結果画面の背景は、アプリの起動時に先読みする（画面を開いてから読み込むと遅い） */
+preloadImage('./bg/office.webp');
 import { useScrollTop } from './useScrollTop';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { ExpBadge, RankBadge } from './RankBadge';
