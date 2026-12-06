@@ -127,7 +127,7 @@ export function statSummary(state: GameState, id: string): StatSummary {
     const why = absenceReason(state, id)?.label ?? '前年の成績なし';
     return { big: '出場なし', tone: 'mid', sub: why, parts: [{ text: why }], none: true };
   }
-  const farmNote = !st.first ? '一軍出場なし・二軍 ' : '';
+  const farmNote = !st.first ? '二軍 ' : '';
   if (line.kind === 'batter') {
     const tone = line.avg >= 0.28 ? 'good' : line.avg < 0.22 ? 'bad' : 'mid';
     const hrTone = line.ab < HR_MIN_AB ? undefined : line.hr >= HR_GOOD ? 'good' : line.ab >= HR_NEAR_REGULAR_AB && line.hr < HR_POOR ? 'bad' : undefined;
