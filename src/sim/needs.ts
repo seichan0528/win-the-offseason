@@ -48,15 +48,15 @@ export interface TeamNeeds {
 }
 
 const LABELS: Record<NeedKey, string> = {
-  rotation: '先発投手',
+  rotation: '先発',
   bullpen: '中継ぎ',
   closer: '抑え',
   catcher: '捕手',
   infield: '内野手',
   outfield: '外野手',
   power: '長打力',
-  contact: 'ミート',
-  baserunning: '走力・守備',
+  contact: '打率',
+  baserunning: '守備・走力',
 };
 const KEYS = Object.keys(LABELS) as NeedKey[];
 const INFIELD = ['1B', '2B', '3B', 'SS'];
