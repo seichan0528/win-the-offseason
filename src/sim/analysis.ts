@@ -135,7 +135,8 @@ export function analyzeSeason(state: GameState, opts: { teamId?: string; season?
   let story: string | null = null;
   if (teamId === state.playerTeamId && state.owner.history.length === 0 && state.preHistory.length >= 2) {
     const [a, b] = state.preHistory as [PreHistoryEntry, PreHistoryEntry, ...PreHistoryEntry[]];
-    story = `${-a.year + 1}年前は${a.champion ? '日本一' : `${a.rank}位`}（${a.wins}勝）。同年オフに主力が流出し、代わりの選手が台頭せず、前年は${b.rank}位（${b.wins}勝${b.losses}敗）に沈んだ。`;
+    story = `${-a.year + 1}年前は${a.champion ? '日本一' : `${a.rank}位`}。
+同年オフに主力が流出し、前年は${b.rank}位に沈んだ。`;
   }
   return {
     teamId,
