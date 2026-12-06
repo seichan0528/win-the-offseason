@@ -297,3 +297,5 @@ input[type=text], .field input:not([type=radio]), select { background: #0b1330; 
 .scene-col .banner.win { background: linear-gradient(180deg, rgba(255,226,122,.95), rgba(215,154,16,.95)); }
 .scene-col .banner.lose { background: rgba(58, 22, 32, .92); }
 .scene-col h2 { text-shadow: 0 2px 8px rgba(0,0,0,.8); }
+.scene-col .standings { background: rgba(5, 10, 27, .82); backdrop-filter: blur(2px); }
+.scene-col h3.league { text-shadow: 0 2px 6px rgba(0,0,0,.9); }

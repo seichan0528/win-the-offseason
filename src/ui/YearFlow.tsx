@@ -5,6 +5,7 @@ import { SceneBackground, preloadImage } from './SceneBackground';
 import { TeamLogo } from './TeamLogo';
 
 preloadImage('./bg/office.webp');
+preloadImage('./bg/stadium.webp');
 import { LEAGUE_NAMES } from '../data/names';
 import type { YearResult } from '../sim/year';
 import type { GameState, LeagueId, StandingRow } from '../sim/types';
@@ -64,8 +65,8 @@ function SeasonStage({ before, result, onNext }: { before: GameState; result: Ye
     return () => clearTimeout(t);
   }, [m, done]);
   const rows = months[m] ?? result.season.final;
-  return (
-    <section className="screen">
+  const content = (
+    <>
       <div className="row between">
         <h2>{before.year}年目 ペナントレース</h2>
         <span className="muted">{done ? '最終順位' : `${m + 4}月時点`}</span>
@@ -76,14 +77,27 @@ function SeasonStage({ before, result, onNext }: { before: GameState; result: Ye
           <Table rows={rows.filter((r) => r.league === lg)} myId={before.playerTeamId} teams={before.teams} />
         </div>
       ))}
-      <div className="sticky-bar">
-        {done ? (
-          <button className="btn primary" onClick={onNext}>シーズンのまとめへ</button>
-        ) : (
-          <button className="btn primary" onClick={() => setM(months.length - 1)}>スキップ</button>
-        )}
-      </div>
-    </section>
+    </>
+  );
+  const action = done ? onNext : () => setM(months.length - 1);
+  const label = done ? 'シーズンのまとめへ' : 'スキップ';
+  // 背景は球場の絵（画面に固定。先読み済み）。順位表は半透明の濃紺パネルに載せる
+  return (
+    <SceneBackground
+      src="./bg/stadium.webp"
+      imgW={1672}
+      imgH={941}
+      fallback={
+        <section className="screen">
+          {content}
+          <div className="sticky-bar"><button className="btn primary" onClick={action}>{label}</button></div>
+        </section>
+      }
+    >
+      <div className="scene-scroll"><div className="scene-col">{content}</div></div>
+      <div className="fa-btn-cover" />
+      <button type="button" className="fa-btn" onClick={action}>{label}</button>
+    </SceneBackground>
   );
 }
 

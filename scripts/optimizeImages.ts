@@ -14,6 +14,8 @@ const root = process.cwd();
 const jobs: { src: string; out: string; width: number; height?: number; cover?: boolean }[] = [
   { src: 'design/title/title.png', out: 'public/title/title.webp', width: 851 },
   { src: 'design/bg/office.png', out: 'public/bg/office.webp', width: 852 },
+  // ペナントレース画面の背景（横長のまま。縦画面では CSS の cover で中央を切り抜いて使う）
+  { src: 'design/bg/stadium.png', out: 'public/bg/stadium.webp', width: 1672 },
   // シェア画像の背景（縦：保存用 1080×1350、横：X 投稿用 1200×675）。縦横比が違う分は中央で切り抜く
   { src: 'design/share/share-bg-portrait.png', out: 'public/share/share-bg-portrait.jpg', width: 1080, height: 1350, cover: true },
   { src: 'design/share/share-bg-landscape.png', out: 'public/share/share-bg-landscape.jpg', width: 1200, height: 675, cover: true },
