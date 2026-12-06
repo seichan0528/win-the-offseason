@@ -39,5 +39,6 @@
 | `ui-builder` | `src/ui/` の画面実装 |
 | `balance-tester` | 自動プレイによるバランス計測と調整案 |
 | `game-reviewer` | 企画書との整合性・テンポ・面白さのレビュー（コードは書かない） |
+| `creative-director` | シェア画像などビジュアルの審査。結果画面の画像を変えたら、公開前に必ず描画した画像をチェックさせる（コードは書かない） |
 
 新機能は原則として「sim-engineer → ui-builder → balance-tester → game-reviewer」の順で進める。
