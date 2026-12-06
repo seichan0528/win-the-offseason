@@ -4,6 +4,7 @@ import { LEAGUE_NAMES } from '../data/names';
 import type { GameState, LeagueAwards, Player, SeasonReach } from '../sim/types';
 import type { YearResult } from '../sim/year';
 import { fmtAvg, playerLabel } from './format';
+import { drawGmEmblem } from './emblemCanvas';
 import { gmRank } from './gmRank';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -132,20 +133,11 @@ export async function renderResultCard(_before: GameState, result: YearResult): 
   }
   text(LEAGUE_NAMES[me.league], 620, 252, 28, { color: '#aab6d8', align: 'center', bold: false, spacing: '6px' });
 
-  // GMランクのエンブレム（金の縁取りの円＋内側のリング）
+  // GMランクのエンブレム（メダル風。素材はランクで変わる）
   const ex = W / 2;
-  const ey = 470;
-  const er = 150;
-  const em = c.createRadialGradient(ex, ey - 40, 10, ex, ey, er);
-  em.addColorStop(0, '#1d3270');
-  em.addColorStop(1, '#070f26');
-  c.beginPath(); c.arc(ex, ey, er, 0, Math.PI * 2); c.fillStyle = em; c.fill();
-  c.lineWidth = 12; c.strokeStyle = gm.color; c.stroke();
-  c.beginPath(); c.arc(ex, ey, er - 20, 0, Math.PI * 2); c.lineWidth = 3; c.strokeStyle = 'rgba(255,255,255,0.45)'; c.stroke();
-  text('GM RANK', ex, ey - 70, 26, { color: '#c9d3f0', align: 'center', spacing: '6px' });
-  text(gm.grade, ex, ey + 52, gm.grade.length >= 3 ? 108 : 132, { align: 'center', color: gm.color });
-  text(gm.title, ex, ey + er + 62, 52, { align: 'center' });
-  text(title, ex, ey + er + 128, 56, { align: 'center', color: cleared ? GOLD : '#ffb4ab' });
+  drawGmEmblem(c, ex, 430, 112, gm.grade);
+  text(gm.title, ex, 700, 52, { align: 'center' });
+  text(title, ex, 770, 56, { align: 'center', color: cleared ? GOLD : '#ffb4ab' });
 
   // 年表：細いラインのタイムライン
   const hist = st.owner.history;

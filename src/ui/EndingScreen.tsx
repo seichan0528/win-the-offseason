@@ -4,6 +4,7 @@ import { LEAGUE_NAMES } from '../data/names';
 import type { GameState } from '../sim/types';
 import type { YearResult } from '../sim/year';
 import { TeamLogo } from './TeamLogo';
+import { GmEmblem } from './GmEmblem';
 import { gmRank } from './gmRank';
 import { renderResultCard } from './shareImage';
 import type { SeasonReach } from '../sim/types';
@@ -122,8 +123,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   return (
     <section className="screen tall">
       <div className="gm-rank" style={{ borderColor: gm.color }}>
-        <div className="gm-label">GMランク</div>
-        <div className="gm-grade" style={{ color: gm.color }}>{gm.grade}</div>
+        <GmEmblem grade={gm.grade} size={200} />
         <div className="gm-title">{gm.title}</div>
         <div className="muted small">{gm.desc}</div>
       </div>
