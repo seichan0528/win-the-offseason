@@ -21,8 +21,8 @@
 <text x="156" y="738" font-size="18" font-weight="700" fill="#18ffff">大見出し（x=150, y=718）</text>
 <rect x="60" y="850" width="960" height="175" fill="#ff5252" fill-opacity="0.12" stroke="#ff5252" stroke-width="3" stroke-dasharray="10 6"/>
 <text x="66" y="870" font-size="18" font-weight="700" fill="#ff5252">5年間の歩み（x=60, y=850）</text>
-<rect x="60" y="1050" width="800" height="190" fill="#ffb300" fill-opacity="0.12" stroke="#ffb300" stroke-width="3" stroke-dasharray="10 6"/>
-<text x="66" y="1070" font-size="18" font-weight="700" fill="#ffb300">タイトル取得者／主力選手（x=60, y=1050）</text>
+<rect x="200" y="1050" width="680" height="190" fill="#ffb300" fill-opacity="0.12" stroke="#ffb300" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="206" y="1070" font-size="18" font-weight="700" fill="#ffb300">タイトル取得者／主力選手（x=200, y=1050）</text>
 <rect x="865" y="1140" width="150" height="150" fill="#00c853" fill-opacity="0.12" stroke="#00c853" stroke-width="3" stroke-dasharray="10 6"/>
 <text x="871" y="1160" font-size="18" font-weight="700" fill="#00c853">（Gのみ）解任スタンプ（x=865, y=1140）</text>
 </svg>

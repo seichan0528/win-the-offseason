@@ -7,10 +7,10 @@
 <text x="66" y="56" font-size="18" font-weight="700" fill="#ff5252">#オフで勝て！（x=60, y=36）</text>
 <rect x="600" y="31" width="260" height="38" fill="#ffb300" fill-opacity="0.12" stroke="#ffb300" stroke-width="3" stroke-dasharray="10 6"/>
 <text x="606" y="51" font-size="18" font-weight="700" fill="#ffb300">シーズン結果の札（x=600, y=31）</text>
-<rect x="70" y="100" width="330" height="330" fill="#00c853" fill-opacity="0.12" stroke="#00c853" stroke-width="3" stroke-dasharray="10 6"/>
-<text x="76" y="120" font-size="18" font-weight="700" fill="#00c853">GMランクの紋章（画像）（x=70, y=100）</text>
-<rect x="25" y="457" width="420" height="86" fill="#00b0ff" fill-opacity="0.12" stroke="#00b0ff" stroke-width="3" stroke-dasharray="10 6"/>
-<text x="31" y="477" font-size="18" font-weight="700" fill="#00b0ff">GMランクの帯（称号）（x=25, y=457）</text>
+<rect x="35" y="100" width="330" height="330" fill="#00c853" fill-opacity="0.12" stroke="#00c853" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="41" y="120" font-size="18" font-weight="700" fill="#00c853">GMランクの紋章（画像）（x=35, y=100）</text>
+<rect x="15" y="457" width="370" height="86" fill="#00b0ff" fill-opacity="0.12" stroke="#00b0ff" stroke-width="3" stroke-dasharray="10 6"/>
+<text x="21" y="477" font-size="18" font-weight="700" fill="#00b0ff">GMランクの帯（称号）（x=15, y=457）</text>
 <rect x="400" y="80" width="110" height="110" fill="#d500f9" fill-opacity="0.12" stroke="#d500f9" stroke-width="3" stroke-dasharray="10 6"/>
 <text x="406" y="100" font-size="18" font-weight="700" fill="#d500f9">球団ロゴ（x=400, y=80）</text>
 <rect x="601" y="87" width="319" height="60" fill="#ff6e40" fill-opacity="0.12" stroke="#ff6e40" stroke-width="3" stroke-dasharray="10 6"/>

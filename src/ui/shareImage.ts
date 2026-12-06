@@ -107,10 +107,11 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
   const serif = !!img.serif;
   const rnd = lcg(20260101 + d.boxes.length * 7 + d.grade.length);
 
-  const text = (s: string, x: number, y: number, size: number, o: { bold?: boolean; italic?: boolean; color?: string | CanvasGradient; align?: CanvasTextAlign; spacing?: number; maxWidth?: number; stroke?: string; shadow?: boolean } = {}) => {
+  const text = (s: string, x: number, y: number, size: number, o: { bold?: boolean; italic?: boolean; color?: string | CanvasGradient; align?: CanvasTextAlign; spacing?: number; maxWidth?: number; stroke?: string; shadow?: boolean; gothic?: boolean } = {}) => {
     let px = size;
-    c.font = font(px, o.bold ?? true, o.italic, serif);
-    if (o.maxWidth) while (px > 10 && c.measureText(s).width > o.maxWidth) { px -= 2; c.font = font(px, o.bold ?? true, o.italic, serif); }
+    const useSerif = serif && !o.gothic;
+    c.font = font(px, o.bold ?? true, o.italic, useSerif);
+    if (o.maxWidth) while (px > 10 && c.measureText(s).width > o.maxWidth) { px -= 2; c.font = font(px, o.bold ?? true, o.italic, useSerif); }
     c.textAlign = o.align ?? 'left';
     c.lineJoin = 'round';
     (c as unknown as { letterSpacing: string }).letterSpacing = `${o.spacing ?? 0}px`;
@@ -166,7 +167,7 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
   c.restore();
 
   // ---- 上部：ハッシュタグと「シーズン結果」 ----
-  if (L.hashtag.show) text('＃オフで勝て！', L.hashtag.x, L.hashtag.y, L.hashtag.size, { italic: true, color: vgrad(c, L.hashtag.y - L.hashtag.size, L.hashtag.y, '#fff3b0', P.accent), align: L.hashtag.align, spacing: L.hashtag.spacing, shadow: true, maxWidth: L.hashtag.maxWidth });
+  if (L.hashtag.show) text('＃オフで勝て！', L.hashtag.x, L.hashtag.y, L.hashtag.size, { italic: true, gothic: true, color: vgrad(c, L.hashtag.y - L.hashtag.size, L.hashtag.y, '#fff3b0', P.accent), align: L.hashtag.align, spacing: L.hashtag.spacing, shadow: true, maxWidth: L.hashtag.maxWidth });
   if (L.badge.show) {
     const b = L.badge;
     plate(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, vgrad(c, b.y - b.h / 2, b.y + b.h / 2, '#11151f', '#05070c'), P.plateStroke, 10, 2);
@@ -186,12 +187,19 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
       if (sss) { g.addColorStop(0, 'rgba(255,240,170,.95)'); g.addColorStop(0.3, 'rgba(255,120,200,.6)'); g.addColorStop(0.6, 'rgba(120,90,255,.4)'); g.addColorStop(1, 'rgba(60,40,160,0)'); }
       else { g.addColorStop(0, 'rgba(255,236,150,.9)'); g.addColorStop(0.35, 'rgba(255,190,60,.5)'); g.addColorStop(1, 'rgba(200,120,20,0)'); }
       c.fillStyle = g; c.beginPath(); c.arc(e.x, e.y, R, 0, Math.PI * 2); c.fill();
-      const rays = 20;
+      const rays = 28;
+      const len = e.size * 0.85;
       for (let i = 0; i < rays; i++) {
-        const ang = (Math.PI * 2 * i) / rays + 0.08;
-        const w = 0.05;
-        c.fillStyle = sss ? `hsla(${(i * 360) / rays}, 90%, 70%, .22)` : 'rgba(255,236,160,.22)';
-        c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(e.x + Math.cos(ang - w) * R, e.y + Math.sin(ang - w) * R); c.lineTo(e.x + Math.cos(ang + w) * R, e.y + Math.sin(ang + w) * R); c.closePath(); c.fill();
+        const ang = (Math.PI * 2 * i) / rays + 0.05;
+        const w = 0.025;
+        const hue = (280 + (i / rays) * 130) % 360; // 紫〜桃〜金（280°〜50°）
+        const tx = e.x + Math.cos(ang) * len;
+        const ty = e.y + Math.sin(ang) * len;
+        const rg = c.createLinearGradient(e.x, e.y, tx, ty);
+        rg.addColorStop(0, sss ? `hsla(${hue}, 90%, 70%, .30)` : 'rgba(255,236,160,.30)');
+        rg.addColorStop(1, sss ? `hsla(${hue}, 90%, 70%, 0)` : 'rgba(255,236,160,0)');
+        c.fillStyle = rg;
+        c.beginPath(); c.moveTo(e.x, e.y); c.lineTo(e.x + Math.cos(ang - w) * len, e.y + Math.sin(ang - w) * len); c.lineTo(e.x + Math.cos(ang + w) * len, e.y + Math.sin(ang + w) * len); c.closePath(); c.fill();
       }
       c.restore();
     } else if (d.theme !== 'dark') {
@@ -243,7 +251,20 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
     if (tone === 'red') brush(c, h.x - h.maxWidth / 2 - 30, h.y - h.size * 0.95, h.maxWidth + 60, h.size * 1.15, rnd);
     if (L.showLaurel && tone === 'gold') { laurel(c, h.x - h.laurelDx + 40, h.y - h.size * 0.35, h.size * 0.55, -1, P.laurel); laurel(c, h.x + h.laurelDx - 40, h.y - h.size * 0.35, h.size * 0.55, 1, P.laurel); }
     const fill = tone === 'gold' ? vgrad(c, h.y - h.size, h.y, '#fff7c2', '#d99a10') : tone === 'silver' ? vgrad(c, h.y - h.size, h.y, '#ffffff', '#9fb0d0') : vgrad(c, h.y - h.size, h.y, '#f4efe4', '#a9a08e');
-    text(d.headline.text, h.x, h.y, h.size, { align: 'center', color: fill, maxWidth: h.maxWidth, stroke: tone === 'gold' ? '#5a3a00' : '#1a1a22', shadow: true });
+    const stroke = tone === 'gold' ? '#5a3a00' : '#1a1a22';
+    const bang = d.headline.text.endsWith('！') && serif;
+    if (!bang) text(d.headline.text, h.x, h.y, h.size, { align: 'center', color: fill, maxWidth: h.maxWidth, stroke, shadow: true });
+    else {
+      // 明朝体の「！」は「／」に見えるので、末尾の「！」だけゴシック体（900）で、本文の幅を測って右に続ける
+      const body = d.headline.text.slice(0, -1);
+      let px = h.size;
+      const wid = (size: number) => { c.font = font(size, true, false, true); const a = c.measureText(body).width; c.font = font(size, true, false, false); return [a, c.measureText('！').width] as const; };
+      let [wb, wg] = wid(px);
+      while (px > 10 && wb + wg > h.maxWidth) { px -= 2; [wb, wg] = wid(px); }
+      const x0 = h.x - (wb + wg) / 2;
+      text(body, x0, h.y, px, { align: 'left', color: fill, stroke, shadow: true });
+      text('！', x0 + wb, h.y, px, { align: 'left', color: fill, stroke, shadow: true, gothic: true });
+    }
   }
 
   // ---- 「5年間の歩み」 ----
@@ -269,7 +290,7 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
       const ink = b.champion ? P.champText : P.text;
       text(`${b.year}年目`, bx + boxW / 2, by + J.yearSize + 6, J.yearSize, { align: 'center', color: b.champion ? P.champText : P.sub, maxWidth: boxW - 10 });
       text(b.main, bx + boxW / 2, by + J.yearSize + 6 + J.mainSize + 4, J.mainSize, { align: 'center', color: ink, maxWidth: boxW - 12 });
-      text(b.sub, bx + boxW / 2, by + bh - 10, J.subSize, { align: 'center', color: b.champion ? P.champText : P.sub, bold: false, maxWidth: boxW - 8 });
+      text(b.sub, bx + boxW / 2, by + bh - 10, J.subSize, { align: 'center', color: b.champion ? P.champText : P.sub, bold: false, gothic: true, maxWidth: boxW - 8 });
       if (i < n - 1) { c.fillStyle = P.accent; c.beginPath(); c.moveTo(bx + boxW + 3, by + bh / 2 - 8); c.lineTo(bx + boxW + J.gap - 3, by + bh / 2); c.lineTo(bx + boxW + 3, by + bh / 2 + 8); c.closePath(); c.fill(); }
     });
   }
@@ -299,10 +320,14 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
       const ps = d.panel.players;
       if (landscape) {
         const cw = (A.w - A.pad * 2) / Math.max(1, ps.length);
+        // 名前と成績の2行を、枠の内側で上下中央に置く
+        const availH = A.y + A.h - A.pad - iy;
+        const blockH = A.size * 2 + 14;
+        const y1 = iy + (availH - blockH) / 2 + A.size;
         ps.forEach((p, i) => {
           const cx = A.x + A.pad + cw * i + cw / 2;
-          text(`${p.name} [${p.pos}]`, cx, iy + A.size + 8, A.size, { align: 'center', maxWidth: cw - 12 });
-          text(p.stat, cx, iy + A.size * 2 + 22, A.size, { align: 'center', color: P.sub, bold: false, maxWidth: cw - 12 });
+          text(`${p.name} [${p.pos}]`, cx, y1, A.size, { align: 'center', maxWidth: cw - 12 });
+          text(p.stat, cx, y1 + A.size + 14, A.size, { align: 'center', color: P.sub, bold: false, maxWidth: cw - 12 });
         });
       } else {
         ps.forEach((p, i) => {
