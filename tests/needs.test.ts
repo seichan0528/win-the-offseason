@@ -34,12 +34,12 @@ describe('analyzeTeamNeeds', () => {
     const r = analyzeTeamNeeds(s, PID);
     expect(r.categories).toHaveLength(9);
     const rot = r.categories.find((c) => c.key === 'rotation')!;
-    expect(rot.rank).toBe(12);
+    expect(rot.rank).toBe(6);
     expect(rot.gap).toBeLessThan(0);
     expect(r.points[0]?.key).toBe('rotation');
     expect(r.points[0]?.severity).toBe('high');
     expect(r.points.length).toBeLessThanOrEqual(3);
-    for (const p of r.points) expect(p.rank).toBeGreaterThanOrEqual(8);
+    for (const p of r.points) expect(p.rank).toBeGreaterThanOrEqual(4);
   });
 
   it('獲得で改善すると補強ポイントから外れる', () => {
@@ -51,24 +51,15 @@ describe('analyzeTeamNeeds', () => {
     expect(after.categories.find((c) => c.key === 'rotation')!.rank).toBe(1);
   });
 
-  it('高齢の主力と控えの薄さがメモに出る', () => {
-    const s0 = newGame('needs-3');
-    const s: GameState = {
-      ...s0,
-      teams: s0.teams.map((t) =>
-        t.id !== PID
-          ? t
-          : {
-              ...t,
-              players: t.players
-                .filter((p) => !(p.kind === 'batter' && p.position === 'C' && p.squad === 'regular'))
-                .map((p) => (p.kind === 'pitcher' ? { ...p, age: 38 } : p)),
-            },
-      ),
-    };
+  it('同一リーグの6球団で比較し、5位以下は high・4位は mid、3位以上は出ない', () => {
+    const s = newGame('needs-3');
     const r = analyzeTeamNeeds(s, PID);
-    expect(r.categories.find((c) => c.key === 'rotation')!.notes).toContain('主力が高齢');
-    expect(r.categories.find((c) => c.key === 'catcher')!.notes).toContain('控えが手薄');
+    for (const c of r.categories) expect(c.teams).toBe(6);
+    for (const p of r.points) {
+      expect(p.rank).toBeGreaterThanOrEqual(4);
+      expect(p.severity).toBe(p.rank >= 5 ? 'high' : 'mid');
+      expect(p.text).toBe(`${p.label} ${p.rank}位`);
+    }
   });
 
   it('決定的で、入力 state を変更しない', () => {

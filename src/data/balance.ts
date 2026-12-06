@@ -1000,18 +1000,14 @@ export const FA = {
   },
 } as const;
 
-/** 補強ポイント（needs.ts）。ドラフト・FA 画面で「足りない力」を示す */
+/** 補強ポイント（needs.ts）。ドラフト・FA 画面で「足りない力」を示す（同一リーグの球団と比較） */
 export const NEEDS = {
-  /** 先発・中継ぎ・野手区分の評価に使う上位人数（先発・中継ぎは SEASON.firstTeam に合わせる） */
+  /** 中継ぎの評価に使う上位人数 */
   bullpenTop: 6,
   /** 補強ポイントとして返す最大件数 */
   maxPoints: 3,
-  /** 順位（1が最良）がこれ以下の悪さ（数値が大きい＝悪い）で severity。12球団中 */
-  highRank: 10,
-  midRank: 8,
-  /** 「主力が高齢」とみなす年齢と、区分の主力のうち高齢者の割合（以上） */
-  oldAge: 34,
-  oldRatio: 0.4,
-  /** 控えが手薄とみなす、区分に属する支配下の最少人数（これ未満で手薄） */
-  depthMin: { rotation: 7, bullpen: 9, closer: 2, catcher: 2, infield: 6, outfield: 4 },
+  /** リーグ内順位（1が最良）がこれ以上で high（赤表示） */
+  highRank: 5,
+  /** リーグ内順位がこれ以上で mid（highRank 未満）。これより上位は補強ポイントに入れない */
+  midRank: 4,
 } as const;

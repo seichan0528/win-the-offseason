@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { analyzeTeamNeeds, type NeedKey } from '../sim/needs';
 import type { GameState, Player } from '../sim/types';
 
-/** 補強ポイント：弱い区分を最大3つ、1行で。タップで全9区分の順位を展開（初期は閉じる）。ドラフト・FA・自由契約の上部に置く */
+/** 補強ポイント：同一リーグ6球団での順位で、弱い区分（4位以下）を最大3つ、1行で。5位以下は赤。タップで全9区分の順位を展開（初期は閉じる）。ドラフト・FA・自由契約の上部に置く */
 export function NeedsCard({ state }: { state: GameState }) {
   const needs = useMemo(() => analyzeTeamNeeds(state, state.playerTeamId), [state]);
   const [open, setOpen] = useState(false);
@@ -19,15 +19,12 @@ export function NeedsCard({ state }: { state: GameState }) {
         </span>
         <span className="muted small">{open ? '▲' : '▼'}</span>
       </button>
-      {points.some((p) => p.notes.length > 0) && (
-        <div className="muted small">{points.filter((p) => p.notes.length > 0).map((p) => `${p.label}：${p.notes.join('・')}`).join(' ／ ')}</div>
-      )}
       {open && (
         <div className="needs-list small">
           {categories.map((c) => (
             <div key={c.key} className="row between">
               <span>{c.label}</span>
-              <span className={c.rank >= c.teams - 2 ? 'over' : ''}>{c.rank}位 / {c.teams}球団</span>
+              <span className={c.rank >= 5 ? 'over' : ''}>{c.rank}位 / {c.teams}球団</span>
             </div>
           ))}
         </div>
