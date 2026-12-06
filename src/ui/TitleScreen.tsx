@@ -9,8 +9,8 @@ const TITLE_IMAGE = './title/title.webp';
 const IMG_W = 851;
 const IMG_H = 1847;
 /** 画像内の領域（851×1847 基準のピクセル）。画像の表示サイズに合わせて比率で追従する */
-const START_AREA = { top: 1420, bottom: 1545, left: 70, right: 780 };
-const LOGO_AREA = { top: 900, bottom: 1010, left: 90, right: 770 };
+const START_AREA = { top: 1480, bottom: 1603, left: 70, right: 780 };
+const LOGO_AREA = { top: 1310, bottom: 1440, left: 110, right: 760 };
 const pct = (a: { top: number; bottom: number; left: number; right: number }) => ({
   top: `${(a.top / IMG_H) * 100}%`,
   height: `${((a.bottom - a.top) / IMG_H) * 100}%`,
