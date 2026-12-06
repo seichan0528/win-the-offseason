@@ -3,6 +3,7 @@
  * 元画像は design/ に置く（大きいままでよい）。画像を差し替えたら `npm run images` を実行。
  *   design/title/title.png         → public/title/title.webp（幅851）
  *   design/bg/office.png           → public/bg/office.webp（幅852）
+ *   design/share/share-bg-portrait.png / share-bg-landscape.png → public/share/*.jpg（シェア画像の背景）
  *   design/logos-original/team-N.png → public/logos/team-N.webp（256×256、背景透過）
  */
 import sharp from 'sharp';
@@ -10,9 +11,12 @@ import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = process.cwd();
-const jobs: { src: string; out: string; width: number; height?: number }[] = [
+const jobs: { src: string; out: string; width: number; height?: number; cover?: boolean }[] = [
   { src: 'design/title/title.png', out: 'public/title/title.webp', width: 851 },
   { src: 'design/bg/office.png', out: 'public/bg/office.webp', width: 852 },
+  // シェア画像の背景（縦：保存用 1080×1350、横：X 投稿用 1200×675）。縦横比が違う分は中央で切り抜く
+  { src: 'design/share/share-bg-portrait.png', out: 'public/share/share-bg-portrait.jpg', width: 1080, height: 1350, cover: true },
+  { src: 'design/share/share-bg-landscape.png', out: 'public/share/share-bg-landscape.jpg', width: 1200, height: 675, cover: true },
 ];
 const logoDir = join(root, 'design/logos-original');
 if (existsSync(logoDir)) {
@@ -27,6 +31,8 @@ for (const j of jobs) {
   if (!existsSync(src)) { console.log(`スキップ（元画像なし）: ${j.src}`); continue; }
   const out = join(root, j.out);
   mkdirSync(join(out, '..'), { recursive: true });
-  await sharp(src).resize(j.width, j.height, { fit: 'inside' }).webp({ quality: 82, alphaQuality: 90 }).toFile(out);
+  const img = sharp(src).resize(j.width, j.height, { fit: j.cover ? 'cover' : 'inside' });
+  // シェア背景は Canvas に描いて PNG に書き出すため、どの環境でも読める JPEG にする
+  await (j.out.endsWith('.jpg') ? img.jpeg({ quality: 88 }) : img.webp({ quality: 82, alphaQuality: 90 })).toFile(out);
   console.log(`${j.out}  ${(statSync(out).size / 1024).toFixed(0)}KB  （元 ${(statSync(src).size / 1024).toFixed(0)}KB）`);
 }

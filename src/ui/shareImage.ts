@@ -6,7 +6,7 @@ import type { YearResult } from '../sim/year';
 import { fmtAvg, playerLabel } from './format';
 import { drawGmEmblem } from './emblemCanvas';
 import { gmRank } from './gmRank';
-import { SHARE_LAYOUT, type TextEl } from '../data/shareLayout';
+import { SHARE_LAYOUT, SHARE_LAYOUT_LANDSCAPE, type ShareLayout, type TextEl } from '../data/shareLayout';
 import { loadImage, loadTeamLogo, teamInitial, teamStyle } from './TeamLogo';
 
 
@@ -47,8 +47,17 @@ export function titleLines(result: YearResult, me: { league: 'east' | 'west'; pl
   return [...bats, ...pits].map((p) => ({ label: '主力', name: playerLabel(p), stat: stat(p, p.kind === 'batter' ? 'battingAvg' : 'wins') }));
 }
 
-export async function renderResultCard(_before: GameState, result: YearResult): Promise<Blob> {
-  const L = SHARE_LAYOUT;
+/** 縦（1080×1350。保存用）の結果カード */
+export function renderResultCard(_before: GameState, result: YearResult): Promise<Blob> {
+  return renderCard(result, SHARE_LAYOUT);
+}
+
+/** 横（1200×675。X 投稿用）の結果カード */
+export function renderResultCardLandscape(_before: GameState, result: YearResult): Promise<Blob> {
+  return renderCard(result, SHARE_LAYOUT_LANDSCAPE);
+}
+
+async function renderCard(result: YearResult, L: ShareLayout): Promise<Blob> {
   const W = L.width;
   const H = L.height;
   const st = result.state;
@@ -146,6 +155,7 @@ export async function renderResultCard(_before: GameState, result: YearResult): 
     }
   }
 
+  el(L.chronicle, st.owner.history.map((h) => `${h.year}年目 ${h.rank}位`).join(' → '));
   el(L.hashtag, '#ゼロから日本一');
 
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png'));

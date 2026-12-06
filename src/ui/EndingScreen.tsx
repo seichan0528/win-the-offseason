@@ -6,7 +6,7 @@ import type { YearResult } from '../sim/year';
 import { TeamLogo } from './TeamLogo';
 import { GmEmblem } from './GmEmblem';
 import { gmRank } from './gmRank';
-import { renderResultCard } from './shareImage';
+import { renderResultCard, renderResultCardLandscape } from './shareImage';
 import type { SeasonReach } from '../sim/types';
 import { findPlayer, fmtAvg, playerLabel } from './format';
 
@@ -115,8 +115,52 @@ export function EndingScreen({ before, result, onAgain }: Props) {
     }
   };
 
-  const share = () => {
+  // 横画像（X 投稿用）は、押したときに待たずに共有できるよう、画面を開いたときに先に作っておく
+  const [wide, setWide] = useState<Blob | null>(null);
+  useEffect(() => {
+    let on = true;
+    renderResultCardLandscape(before, result).then((b) => { if (on) setWide(b); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [before, result]);
+
+  const download = (blob: Blob, name: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+  };
+
+  /** Xで共有：横画像とツイート文を一緒に（共有シートが使えれば）。使えなければ、画像を保存して投稿画面を開く */
+  const share = async () => {
     const text = buildShareText(before, result);
+    let blob = wide;
+    try {
+      if (!blob) blob = await renderResultCardLandscape(before, result);
+    } catch {
+      blob = null;
+    }
+    if (blob) {
+      const file = new File([blob], 'zero-kara-nihonichi.png', { type: 'image/png' });
+      try {
+        if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], text });
+          return;
+        }
+      } catch (e) {
+        if (e instanceof DOMException && e.name === 'AbortError') return; // ユーザーがキャンセルしたとき
+        // それ以外の失敗は、下の保存＋投稿画面にもどる
+      }
+      try {
+        download(blob, 'zero-kara-nihonichi-x.png');
+        setImgMsg('画像を保存しました。投稿画面で画像を添付してください。');
+      } catch {
+        setImgMsg('画像を保存できませんでした。「結果を画像で保存」から保存してください。');
+      }
+    }
     window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
 
@@ -149,13 +193,13 @@ export function EndingScreen({ before, result, onAgain }: Props) {
       </div>
       {status === 'cleared' && <SeasonStats result={result} />}
       <div className="card">
-        <button type="button" className="btn" onClick={saveImage}>結果を画像で保存</button>
+        <button type="button" className="btn" onClick={saveImage}>画像を保存</button>
         {imgMsg && <div className="small" role="status">{imgMsg}</div>}
         {imgUrl && <a href={imgUrl} target="_blank" rel="noopener"><img src={imgUrl} alt="結果カード（長押しで保存）" className="result-img" /></a>}
       </div>
       <div className="sticky-bar">
         <button className="btn" onClick={onAgain}>もう一度</button>
-        <button className="btn primary" onClick={share}>Xでシェア</button>
+        <button className="btn primary" onClick={share}>Xで共有</button>
       </div>
     </section>
   );
