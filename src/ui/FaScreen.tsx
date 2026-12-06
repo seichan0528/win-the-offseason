@@ -55,7 +55,18 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
   useScrollTop(selId, poolId, outcomes !== null, view);
 
   const me = gs.playerTeamId;
-  const rows = useMemo(() => listFaMarket(gs), [gs]);
+  // 既定の並び：総合力ランクの高い順 → 同ランク内は前年成績の良い順（成績なしは末尾）
+  const rows = useMemo(() => {
+    const perf = (r: FaMarketRow): number => {
+      const st = getLastSeasonStats(gs, r.player.id);
+      return st.first || st.farm ? performanceScore(r.player, gs.lastSeasonStats) : -Infinity;
+    };
+    const rankIdx = (r: FaMarketRow): number => RANK_ORDER.length - 1 - RANK_ORDER.indexOf(rankFromOverall(calcOverall(r.player)));
+    return listFaMarket(gs)
+      .map((r) => ({ r, k: rankIdx(r), p: perf(r) }))
+      .sort((x, y) => y.k - x.k || (x.p === y.p ? 0 : x.p === -Infinity ? 1 : y.p === -Infinity ? -1 : y.p - x.p))
+      .map((x) => x.r);
+  }, [gs]);
   const offered = rows.filter((r) => r.myOffer);
   const offeredTotal = offered.reduce((s, r) => s + (r.myOffer?.salary ?? 0), 0);
   const sel = rows.find((r) => r.player.id === selId) ?? null;
