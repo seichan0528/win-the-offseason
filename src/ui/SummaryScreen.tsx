@@ -31,7 +31,7 @@ export function SummaryScreen({ game, season, post, onNext, onFront }: { game: G
         <strong>部門別の成績（リーグ内順位）</strong>
         <div className="dept-grid">
           {a.departments.map((d) => {
-            const tier = d.rank <= Math.ceil(d.teams / 3) ? "top" : d.rank > d.teams - Math.ceil(d.teams / 3) ? "low" : "mid";
+            const tier = d.rank === 1 ? "top" : d.rank === d.teams ? "low" : "mid";
             const fmt = (v: number) => (d.key === "batting" ? v.toFixed(3).replace(/^0/, "") : d.key === "power" ? String(Math.round(v)) : d.key === "rotation" || d.key === "bullpen" ? v.toFixed(2) : v.toFixed(1));
             return (
               <div key={d.key} className={`dept dept-${tier}`}>
