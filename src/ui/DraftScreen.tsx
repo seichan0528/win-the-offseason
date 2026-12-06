@@ -57,7 +57,8 @@ export function FlashOverlay({ flash, onClose }: { flash: Flash; onClose: () => 
 export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: GameState; start: DraftState; onSync: (d: DraftState) => void; onFront: () => void; onFinish: (d: DraftState) => void }) {
   const [d, setD] = useState<DraftState>(start);
   const pp = usePlayerPopup(d.game);
-  useScrollTop(pendingAction(d).kind === 'done');
+  // 指名が確定して次の手番（2位以降・巡目の変わり目・自分の番）に移るたびに、一覧の先頭へ戻す
+  useScrollTop(pendingAction(d).kind, d.phase, d.round, d.picks.length);
   useEffect(() => { onSync(d); }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sel, setSel] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>('overall');
@@ -79,7 +80,6 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   const total = cols.pitchers.length + cols.batters.length;
 
   const violations = (id: string): Violation[] => (pend.kind === 'done' ? [] : checkSigning(d, me, id, squad));
-  const myPicks = d.picks.filter((k) => k.teamId === me);
   const myRegular = d.game.teams.find((t) => t.id === me)!.players.filter((p) => p.squad === 'regular').length;
   const selVio = sel && d.remaining.includes(sel) ? violations(sel) : [];
   const selOk = !!sel && d.remaining.includes(sel) && selVio.length === 0;
@@ -202,12 +202,6 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         <span className="muted small">残り {total}人</span>
       </label>
 
-      {myPicks.length > 0 && (
-        <div className="card small">
-          <strong>指名済み（{myPicks.length}）</strong>
-          <div>{myPicks.map((k) => `${k.squad === 'development' ? '育成' : ''}${k.round}${k.squad === 'development' ? '巡' : '位'} ${nameOf(k.playerId)}`).join(' ／ ')}</div>
-        </div>
-      )}
       <div className="cand-grid">
         <div className="cand-head">投手（{cols.pitchers.length}）</div>
         <div className="cand-head">野手（{cols.batters.length}）</div>

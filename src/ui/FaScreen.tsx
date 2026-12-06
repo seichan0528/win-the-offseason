@@ -95,7 +95,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
             <div className="grow">
               <strong>{playerLabel(o.player)}</strong>
               <div className="small">
-                {o.result === 'won' ? `獲得成功${dealText(o.deal)}` : o.result === 'lost' ? `他球団へ（${o.to}）` : o.result === 'stayed' ? `宣言残留・${o.to ?? 'チーム'}` : 'どの球団とも合意せず自由契約'}
+                {o.result === 'won' ? `獲得成功${dealText(o.deal)}` : o.result === 'lost' ? `他球団へ（${o.to}）` : o.result === 'stayed' ? <><span className="tag">宣言残留</span>{o.to ?? 'チーム'}</> : 'どの球団とも合意せず自由契約'}
               </div>
             </div>
           </div>
