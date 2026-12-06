@@ -9,18 +9,18 @@ import { TEAM_DEFS } from '../data/names';
 export interface TeamStyle { main: string; sub: string; ink: string }
 
 export const TEAM_STYLES: readonly TeamStyle[] = [
-  { main: '#0e9aa7', sub: '#f4e3b0', ink: '#06272b' }, // 1 ビガーズ
-  { main: '#c98a2b', sub: '#5b1a2a', ink: '#2b1608' }, // 2 チーターズ
-  { main: '#7b3fe4', sub: '#c8f560', ink: '#1a0b3a' }, // 3 ワイバーンズ
-  { main: '#ff7f6e', sub: '#0b3b66', ink: '#3a0f09' }, // 4 サーモンズ
-  { main: '#3aa0ff', sub: '#eef4ff', ink: '#06213f' }, // 5 バードズ
-  { main: '#d63384', sub: '#ffd54a', ink: '#3a0620' }, // 6 シースターズ
-  { main: '#9aa6b8', sub: '#c4262e', ink: '#141a24' }, // 7 ファルコンズ
-  { main: '#1f9d63', sub: '#f2e6c8', ink: '#06261a' }, // 8 ジャガーズ
-  { main: '#8bc34a', sub: '#14213d', ink: '#14240a' }, // 9 セイラーズ
-  { main: '#8d5a2b', sub: '#f1dfbf', ink: '#2b1808' }, // 10 トンビーズ
-  { main: '#5d4037', sub: '#e07b39', ink: '#1d110d' }, // 11 バイソンズ
-  { main: '#2b2f3a', sub: '#a78bfa', ink: '#0d0f16' }, // 12 バトラーズ
+  { main: '#f28c28', sub: '#fff1d6', ink: '#3a1c04' }, // 1 ビガーズ（オレンジ）
+  { main: '#ffd21f', sub: '#fff3b0', ink: '#6b4a00' }, // 2 チーターズ（黄色）
+  { main: '#1e5bff', sub: '#cfe0ff', ink: '#07163f' }, // 3 ワイバーンズ（青）
+  { main: '#e53935', sub: '#ffe0dc', ink: '#3d0907' }, // 4 サーモンズ（赤）
+  { main: '#a6d82f', sub: '#f4ffd0', ink: '#243a05' }, // 5 バードズ（黄緑）
+  { main: '#4cc3ff', sub: '#e6f7ff', ink: '#05314d' }, // 6 シースターズ（空色）
+  { main: '#e6d98c', sub: '#ffffff', ink: '#4f4a2c' }, // 7 ファルコンズ（やや淡い黄色）
+  { main: '#2f3fa8', sub: '#e0e4ff', ink: '#0b1038' }, // 8 ジャガーズ（藍色）
+  { main: '#15171c', sub: '#f2f2f2', ink: '#000000' }, // 9 セイラーズ（黒）
+  { main: '#8c1f35', sub: '#f6dfe3', ink: '#2b050d' }, // 10 トンビーズ（えんじ色）
+  { main: '#14275e', sub: '#d6e0ff', ink: '#050b24' }, // 11 バイソンズ（紺色）
+  { main: '#35e0d2', sub: '#e0fffb', ink: '#06423d' }, // 12 バトラーズ（水色）
 ];
 
 export function teamIndex(teamId: string): number {
@@ -71,7 +71,8 @@ export function TeamLogo({ teamId, size = 48, title }: { teamId: string; size?: 
       <defs>
         <radialGradient id={gid} cx="0.35" cy="0.3" r="0.9"><stop offset="0" stopColor={s.main} /><stop offset="1" stopColor={s.ink} /></radialGradient>
       </defs>
-      <circle cx="50" cy="50" r="47" fill={`url(#${gid})`} stroke={s.sub} strokeWidth="5" />
+      <circle cx="50" cy="50" r="48" fill="none" stroke="rgba(255,255,255,.9)" strokeWidth="2" />
+      <circle cx="50" cy="50" r="45" fill={`url(#${gid})`} stroke={s.sub} strokeWidth="5" />
       <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,.35)" strokeWidth="1.5" />
       <g>{motif(i, s)}</g>
     </svg>

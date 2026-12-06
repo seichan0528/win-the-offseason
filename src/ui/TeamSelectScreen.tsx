@@ -4,6 +4,9 @@ import { generateLeague, previewTeams } from '../sim/team';
 import { TeamLogo } from './TeamLogo';
 import type { LeagueId } from '../sim/types';
 
+/** 球団選択の表示順（表示だけの並び。球団ID・sim の並びは変えない） */
+const DISPLAY_ORDER = ['team-2', 'team-1', 'team-6', 'team-4', 'team-5', 'team-3', 'team-7', 'team-8', 'team-12', 'team-11', 'team-9', 'team-10'];
+
 interface Props {
   seed: string;
   onBack: () => void;
@@ -13,18 +16,19 @@ interface Props {
 /** 球団選択。マスをタップするとそのままゲーム開始（確認なし） */
 export function TeamSelectScreen({ seed, onBack, onSelect }: Props) {
   const previews = useMemo(() => previewTeams(generateLeague(seed)), [seed]);
+  const orderOf = (id: string) => DISPLAY_ORDER.indexOf(id);
   const leagues: LeagueId[] = ['east', 'west'];
 
   return (
     <section className="screen tall">
       <h2>球団を選ぶ</h2>
-      <p className="notice">球団をタップするとゲームが始まります。どの球団でも最下位からのスタートで、他の球団は強豪ぞろいです。</p>
+      <p className="notice">球団をタップするとゲームが始まります。<br />どの球団を選んでも、最下位からのスタートです。</p>
 
       {leagues.map((lg) => (
         <div key={lg}>
           <h3 className="league">{LEAGUE_NAMES[lg]}</h3>
           <div className="team-grid">
-            {previews.filter((t) => t.league === lg).map((t) => (
+            {previews.filter((t) => t.league === lg).sort((a, b) => orderOf(a.id) - orderOf(b.id)).map((t) => (
               <button key={t.id} type="button" className="card team-sq" aria-label={t.name} onClick={() => onSelect(t.id)}>
                 <TeamLogo teamId={t.id} size={44} />
                 <span className="team-city">{t.city}</span>
