@@ -264,3 +264,12 @@ h1.title.logo { font-size: 2.4rem; font-weight: 900; letter-spacing: .1em; text-
 .gm-rank { display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .gm-emblem { filter: drop-shadow(0 6px 10px rgba(0,0,0,.6)); }
 .preview-panel { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; border-style: dashed; }
+
+/* ===== 用意したタイトル画像（public/title/title.png）の表示 ===== */
+.title-photo-root { position: fixed; inset: 0; z-index: 20; background: #02040a; display: flex; justify-content: center; align-items: center; }
+.title-photo { position: relative; height: min(100vh, calc(100vw * 1847 / 851)); aspect-ratio: 851 / 1847; background-size: 100% 100%; background-repeat: no-repeat; background-color: #02040a; }
+.title-hit { position: absolute; background: transparent; border: 0; padding: 0; border-radius: 999px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.title-start { transition: background .12s, box-shadow .12s; }
+.title-start:hover { background: rgba(255, 240, 170, .12); }
+.title-start:active { background: rgba(255, 240, 170, .4); box-shadow: 0 0 28px 6px rgba(255, 226, 122, .8); }
+.title-start:focus-visible { outline: 3px solid #ffe27a; outline-offset: 2px; }
