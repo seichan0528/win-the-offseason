@@ -160,7 +160,8 @@ function App() {
           onDone={() => {
             const result = screen.result;
             if (result.state.owner.status === 'playing') {
-              patch({ game: result.state, season: result.season, draft: null, note: null });
+              const e = enterDraft(result.state);
+              patch({ game: e.game, season: result.season, retired: e.retired, expired: e.expired, draft: null, note: null });
               setScreen({ name: 'step' });
             } else setScreen({ name: 'ending', before: screen.before, result });
           }}

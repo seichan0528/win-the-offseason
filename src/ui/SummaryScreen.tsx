@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
 import { analyzeSeason } from '../sim/analysis';
 import type { GameState, SeasonResult } from '../sim/types';
+import type { YearResult } from '../sim/year';
+import { PostseasonSummary } from './PostseasonSummary';
 
 const DEPT_SHORT: Record<string, string> = { batting: '打撃', power: '長打', rotation: '先発', bullpen: '救援', defense: '守備', strength: '総合戦力' };
 
 /** シーズンのまとめ（負けた原因の分析）。開始時は球団の物語を見せる導入画面 */
-export function SummaryScreen({ game, season, onNext, onFront }: { game: GameState; season?: SeasonResult; onNext: () => void; onFront?: () => void }) {
+export function SummaryScreen({ game, season, post, onNext, onFront }: { game: GameState; season?: SeasonResult; post?: { before: GameState; result: YearResult }; onNext: () => void; onFront?: () => void }) {
   const a = useMemo(() => analyzeSeason(game, { season }), [game, season]);
   const me = game.teams.find((t) => t.id === game.playerTeamId)!;
   const intro = game.lastSeasonStats.year === 0;
@@ -41,9 +43,15 @@ export function SummaryScreen({ game, season, onNext, onFront }: { game: GameSta
         </div>
       </div>
 
+      {post && (
+        <div className="card post-card">
+          <PostseasonSummary before={post.before} result={post.result} />
+        </div>
+      )}
+
       <div className="sticky-bar">
         {onFront && <button type="button" className="btn" onClick={onFront}>フロントへ</button>}
-        <button type="button" className="btn primary" onClick={onNext}>ドラフトへ</button>
+        <button type="button" className="btn primary" onClick={onNext}>{post ? 'オーナー評価へ' : 'ドラフトへ'}</button>
       </div>
     </section>
   );

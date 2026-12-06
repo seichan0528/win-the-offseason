@@ -269,3 +269,8 @@ input[type=text], .field input:not([type=radio]), select { background: #0b1330; 
 .compact-card { padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; font-size: .9rem; }
 .pick-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; }
 .pick-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.sticky-bar.compact { padding: 6px 10px; gap: 4px; }
+.sticky-bar.compact .btn { min-height: 44px; padding: 0 8px; }
+.banner.story { white-space: pre-line; }
+.sec-title { color: var(--gold); letter-spacing: .08em; }
+.post-card { display: flex; flex-direction: column; gap: 6px; }

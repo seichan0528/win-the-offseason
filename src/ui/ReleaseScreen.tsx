@@ -107,7 +107,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
   };
 
   return (
-    <section className="screen taller">
+    <section className="screen tall">
       {pp.node}
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
@@ -146,20 +146,20 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
           </li>
         ))}
       </ul>
-      <div className="sticky-bar col">
+      <div className="sticky-bar col compact">
         {bulkErr.length > 0 && <div className="over small" role="alert">{bulkErr.map((e, i) => <div key={i}>{e}</div>)}</div>}
         {picked.length > 0 && (
-          <div className="small">選択 {picked.length}人 ／ <strong>違約金の合計 {pickedPenalty > 0 ? formatMoney(pickedPenalty) : "なし"}</strong> ／ 戦力外にした場合の見込み：支配下 {after.regular}人・年俸総額 {formatMoney(after.payroll)}</div>
+          <div className="small">選択 {picked.length}人 ／ <strong>違約金 {pickedPenalty > 0 ? formatMoney(pickedPenalty) : "なし"}</strong> ／ 支配下 {after.regular}人・年俸 {formatMoney(after.payroll)}</div>
         )}
         <div className="row">
-          <button type="button" className="btn grow danger-btn btn-fit" disabled={picked.length === 0} onClick={() => { setBulkErr([]); bulkCut(); }}>選択した {picked.length} 人を戦力外</button>
-          <button type="button" className="btn grow btn-fit" disabled={picked.length === 0} onClick={() => { setBulkErr([]); bulkDev(); }}>選択した {picked.length} 人を育成契約</button>
+          <button type="button" className="btn grow danger-btn btn-fit" disabled={picked.length === 0} onClick={() => { setBulkErr([]); bulkCut(); }}>{picked.length}人を戦力外</button>
+          <button type="button" className="btn grow btn-fit" disabled={picked.length === 0} onClick={() => { setBulkErr([]); bulkDev(); }}>{picked.length}人を育成契約</button>
         </div>
         <div className="row">
-          <button type="button" className="btn" onClick={onFront}>フロントへ</button>
-          <button type="button" className="btn grow" onClick={() => onFinish(gs, true)}>おまかせ</button>
+          <button type="button" className="btn btn-fit" onClick={onFront}>フロント</button>
+          <button type="button" className="btn btn-fit" onClick={() => onFinish(gs, true)}>おまかせ</button>
+          <button type="button" className="btn primary grow" disabled={overLimit} onClick={() => onFinish(gs, false)}>締め切る（FAへ）</button>
         </div>
-        <button type="button" className="btn primary" disabled={overLimit} onClick={() => onFinish(gs, false)}>戦力外を締め切る（FAへ）</button>
       </div>
     </section>
   );

@@ -123,16 +123,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
     const res = submitPick(d, id);
     if (!res.ok) return;
     const nd = res.draft;
-    const added = nd.picks.slice(d.picks.length);
-    const others = added.filter((k) => k.teamId !== me);
-    const lines = others.slice(-5).map((k) => `${teamOf(k.teamId)}：${nameOf(k.playerId)}`);
-    if (others.length > 5) lines.unshift(`ほか${others.length - 5}件`);
-    const mine = added.find((k) => k.teamId === me);
-    setFlash({
-      title: mine ? `${nameOf(mine.playerId)} を指名` : id === null ? '指名終了' : '他球団の指名',
-      lines,
-      tone: mine ? 'win' : undefined,
-    });
+    // 指名ごとの演出は出さない（抽選結果の演出だけ残す）
     setD(nd);
     setSel(null);
   };
@@ -140,7 +131,6 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   const auto = () => {
     setD(advanceDraft(d, { autoPlayer: true }));
     setSel(null);
-    setFlash({ title: 'おまかせで指名しました', lines: [] });
   };
 
   if (pend.kind === 'done' || d.phase === 'done') {
