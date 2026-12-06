@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { DEVELOPMENT, RENEWAL, ROSTER_LIMIT, SALARY } from '../data/balance';
 import { type Violation } from '../sim/constraints';
 import {
-  autoRenewPlayerTeam, clubAppraisal, convertToDevelopment, promoteToRoster, promotionOffer, releasePenalty, releasePlayer, renewPlayer, unresolvedContracts,
+  autoRenewPlayerTeam, performanceScore, clubAppraisal, convertToDevelopment, promoteToRoster, promotionOffer, releasePenalty, releasePlayer, renewPlayer, unresolvedContracts,
 } from '../sim/contracts';
 import type { AwakeningRecord } from '../sim/awakening';
 import { finishOffseason } from '../sim/offseasonFlow';
@@ -11,6 +11,8 @@ import type { GameState, SeasonResult } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { careerLabel, formatMoney, playerLabel, roleLabel, playerLines, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
+import { useScrollTop } from './useScrollTop';
+import { getLastSeasonStats } from '../sim/season';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
@@ -36,8 +38,9 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
   const pp = usePlayerPopup(gs);
   useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
   const [mode, setMode] = useState<Mode>(null);
+  useScrollTop(mode?.id ?? null);
   const [tab, setTab] = useState<'renew' | 'dev'>('renew');
-  const [sortKey, setSortKey] = useState<'overall' | 'salary' | 'age'>('overall');
+  const [sortKey, setSortKey] = useState<'overall' | 'perf' | 'salary' | 'age'>('overall');
   const [form, setForm] = useState({ salary: 0, years: 1 });
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [flash, setFlash] = useState<Flash | null>(null);
@@ -192,7 +195,12 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
     );
   }
 
-  const key = (p: (typeof list)[number]): number => (sortKey === 'overall' ? calcOverall(p) : sortKey === 'salary' ? p.contract.salary : -p.age);
+  const perfKey = (id: string): number => {
+    const st = getLastSeasonStats(gs, id);
+    const pl = me.players.find((x) => x.id === id)!;
+    return st.first || st.farm ? performanceScore(pl, gs.lastSeasonStats) : -1e9;
+  };
+  const key = (p: (typeof list)[number]): number => (sortKey === 'overall' ? calcOverall(p) : sortKey === 'perf' ? perfKey(p.id) : sortKey === 'salary' ? p.contract.salary : -p.age);
   const rows = [...(tab === 'renew' ? list : devList)].sort(
     (a, b) => Number(held.has(b.id)) - Number(held.has(a.id)) || key(b) - key(a) || calcOverall(b) - calcOverall(a) || (a.id < b.id ? -1 : 1),
   );
@@ -214,6 +222,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
         並べ替え（保留中は上に固定）
         <select value={sortKey} onChange={(e) => setSortKey(e.target.value as typeof sortKey)}>
           <option value="overall">総合力順</option>
+          <option value="perf">成績順（前年）</option>
           <option value="salary">年俸順</option>
           <option value="age">若い順</option>
         </select>

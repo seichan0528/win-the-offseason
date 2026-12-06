@@ -5,6 +5,7 @@ import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { generateLeague, startGame } from '../sim/team';
 import type { GameState, SeasonResult } from '../sim/types';
 import { playYear, type YearResult } from '../sim/year';
+import { useScrollTop } from './useScrollTop';
 import { teamAccent } from './TeamLogo';
 import { ContractScreen } from './ContractScreen';
 import { DraftScreen } from './DraftScreen';
@@ -48,6 +49,7 @@ function App() {
   const [screen, setScreen] = useState<Screen>({ name: 'title' });
   const [run, setRun] = useState<Run | null>(null);
 
+  useScrollTop(screen.name, run?.game.phase);
   const patch = (p: Partial<Run>) => setRun((r) => (r ? { ...r, ...p } : r));
   const goStep = () => setScreen(run?.game.phase === 'ready' ? { name: 'home' } : { name: 'step' });
   const goHome = () => setScreen({ name: 'home' });

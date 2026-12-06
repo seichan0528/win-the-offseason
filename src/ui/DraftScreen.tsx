@@ -9,6 +9,7 @@ import { scoutingReport } from '../sim/scouting';
 import type { GameState, Player } from '../sim/types';
 import { ORIGIN_LABEL, formatMoney, playerLabel, roleLabel, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
+import { useScrollTop } from './useScrollTop';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
@@ -56,6 +57,7 @@ export function FlashOverlay({ flash, onClose }: { flash: Flash; onClose: () => 
 export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: GameState; start: DraftState; onSync: (d: DraftState) => void; onFront: () => void; onFinish: (d: DraftState) => void }) {
   const [d, setD] = useState<DraftState>(start);
   const pp = usePlayerPopup(d.game);
+  useScrollTop(pendingAction(d).kind === 'done');
   useEffect(() => { onSync(d); }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
   const [sel, setSel] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>('overall');

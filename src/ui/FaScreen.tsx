@@ -9,10 +9,11 @@ import { performanceScore, poolAsking, poolAskingDevelopment, signFromPool } fro
 import { finishFaPhase } from '../sim/offseasonFlow';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
-import type { PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from '../sim/types';
+import type { Rank, PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { POSITION_LABEL, RANK_ORDER, formatMoney, playerLabel, roleLabel, playerLines, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
+import { useScrollTop } from './useScrollTop';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { ExpBadge, RankBadge } from './RankBadge';
 
@@ -41,7 +42,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
   const [poolId, setPoolId] = useState<string | null>(null);
   const [pform, setPform] = useState({ salary: 0, years: 1, squad: 'regular' as 'regular' | 'development' });
   const [pmsg, setPmsg] = useState<string | null>(null);
-  const [poolSigned, setPoolSigned] = useState<string[]>([]);
+  const [poolSigned, setPoolSigned] = useState<{ name: string; rank: Rank }[]>([]);
   const [poolSort, setPoolSort] = useState<'perf' | 'overall' | 'age' | 'ask'>('perf');
   const [poolKind, setPoolKind] = useState<'all' | 'pitcher' | 'batter'>('all');
   const [poolPos, setPoolPos] = useState<string>('all');
@@ -49,8 +50,9 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
   useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
   const [selId, setSelId] = useState<string | null>(null);
   const [form, setForm] = useState<{ salary: number; years: number; promise: FaPromise }>({ salary: 0, years: 1, promise: 'none' });
-  const [outcomes, setOutcomes] = useState<{ list: Outcome[]; next: GameState; pool: string[] } | null>(null);
+  const [outcomes, setOutcomes] = useState<{ list: Outcome[]; next: GameState; pool: { name: string; rank: Rank }[] } | null>(null);
   const [flash, setFlash] = useState<Flash | null>(null);
+  useScrollTop(selId, poolId, outcomes !== null, view);
 
   const me = gs.playerTeamId;
   const rows = useMemo(() => listFaMarket(gs), [gs]);
@@ -72,14 +74,14 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
         <h2>FA交渉の結果</h2>
         <ul className="list">
           {outcomes.list.length === 0 && outcomes.pool.length === 0 && <li className="card muted">提示・獲得はありませんでした</li>}
-          {outcomes.pool.map((n, i) => <li key={`p${i}`} className="card"><strong>{n}</strong><div className="small">自由契約から獲得</div></li>)}
+          {outcomes.pool.map((n, i) => <li key={`p${i}`} className="card player"><RankBadge rank={n.rank} /><div className="grow"><strong>{n.name}</strong><div className="small">自由契約から獲得</div></div></li>)}
           {outcomes.list.map((o) => (
             <li key={o.player.id} {...pp.bind(o.player.id)} className={`lp card player${vetClass(o.player)}`}>
               <RankBadge rank={rankFromOverall(calcOverall(o.player))} />
               <div className="grow">
                 <strong>{playerLabel(o.player)}</strong>
                 <div className="small">
-                  {o.result === 'won' ? '獲得成功' : o.result === 'lost' ? `他球団へ（${o.to}）` : o.result === 'stayed' ? '宣言残留（チームに残りました）' : 'どの球団とも合意せず自由契約'}
+                  {o.result === 'won' ? '獲得成功' : o.result === 'lost' ? `他球団へ（${o.to}）` : o.result === 'stayed' ? '宣言残留・チームに残りました' : 'どの球団とも合意せず自由契約'}
                 </div>
               </div>
             </li>
@@ -129,7 +131,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
       const r = signFromPool(gs, me, p.id, { salary, years: pform.years, squad });
       if (r.ok) {
         setGs(r.state);
-        setPoolSigned([...poolSigned, playerLabel(p)]);
+        setPoolSigned([...poolSigned, { name: playerLabel(p), rank: rankFromOverall(calcOverall(p)) }]);
         setFlash({ title: "契約成立", lines: [playerLabel(p)], tone: "win" });
         setPoolId(null);
         setPmsg(null);
@@ -145,7 +147,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
           <RankBadge rank={rankFromOverall(calcOverall(p))} />
           <div className="grow">
             <strong>{playerLabel(p)}</strong><ExpBadge p={p} />
-            <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目 ／ {roleLabel(p)} ／ 元 {teamName(gs.teams, poolSel.fromTeamId)}</div>
+            <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目 ／ {roleLabel(p)} ／ {teamName(gs.teams, poolSel.fromTeamId)}</div>
             {playerLines(gs, p.id).map((l, i) => <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>)}
             <div className="small">要求 {formatMoney(ask.salary)} ／ {ask.years}年</div>
           </div>
@@ -195,7 +197,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
           <RankBadge rank={rankFromOverall(calcOverall(sel.player))} />
           <div className="grow">
             <strong>{playerLabel(sel.player)}</strong><ExpBadge p={sel.player} />
-            <div className="muted small">{sel.player.age}歳 ／ プロ{sel.player.proYears}年目 ／ {roleLabel(sel.player)} ／ 元 {teamName(gs.teams, sel.fromTeamId)}</div>
+            <div className="muted small">{sel.player.age}歳 ／ プロ{sel.player.proYears}年目 ／ {roleLabel(sel.player)} ／ {teamName(gs.teams, sel.fromTeamId)}</div>
             <div className="small">希望 {formatMoney(sel.ask.salary)} ／ {sel.ask.years}年 ／ 他球団の関心 {sel.interest}球団</div>
           </div>
         </div>
@@ -323,7 +325,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
                           <RankBadge rank={rankFromOverall(calcOverall(e.player))} />
                           <span className="grow">
                             <strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} />
-                            <span className="muted small block">{e.player.age}歳 ／ プロ{e.player.proYears}年目 ／ {roleLabel(e.player)} ／ 元 {teamName(gs.teams, e.fromTeamId)}</span>
+                            <span className="muted small block">{e.player.age}歳 ／ プロ{e.player.proYears}年目 ／ {roleLabel(e.player)} ／ {teamName(gs.teams, e.fromTeamId)}</span>
                             {playerLines(gs, e.player.id).map((l, i) => <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>)}
                             <span className="small block">要求 {formatMoney(ask.salary)}／{ask.years}年</span>
                           </span>
@@ -347,7 +349,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
               <RankBadge rank={rankFromOverall(calcOverall(r.player))} />
               <span className="grow">
                 <strong>{playerLabel(r.player)}</strong><ExpBadge p={r.player} />
-                <span className="muted small block">{r.player.age}歳 ／ プロ{r.player.proYears}年目 ／ {roleLabel(r.player)} ／ 元 {teamName(gs.teams, r.fromTeamId)}</span>
+                <span className="muted small block">{r.player.age}歳 ／ プロ{r.player.proYears}年目 ／ {roleLabel(r.player)} ／ {teamName(gs.teams, r.fromTeamId)}</span>
                 {playerLines(gs, r.player.id).map((l, i) => (
                   <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>
                 ))}

@@ -5,7 +5,25 @@ import type { GameState, LeagueAwards, Player, SeasonReach } from '../sim/types'
 import type { YearResult } from '../sim/year';
 import { fmtAvg, playerLabel } from './format';
 import { gmRank } from './gmRank';
-import { teamInitial, teamStyle } from './TeamLogo';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { TeamLogo, teamInitial, teamStyle } from './TeamLogo';
+
+/** TeamLogo の SVG を画像として読み込む（失敗したら null＝簡略版の円で代替） */
+async function loadLogo(teamId: string): Promise<HTMLImageElement | null> {
+  try {
+    const svg = renderToStaticMarkup(createElement(TeamLogo, { teamId, size: 200 })).replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+    const img = new Image();
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve();
+      img.onerror = () => reject(new Error('logo load failed'));
+      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    });
+    return img;
+  } catch {
+    return null;
+  }
+}
 
 const W = 1080;
 const H = 1350;
@@ -47,7 +65,7 @@ export function titleLines(result: YearResult, me: { league: 'east' | 'west'; pl
   return [...bats, ...pits].map((p) => ({ label: '主力', name: playerLabel(p), stat: stat(p, p.kind === 'batter' ? 'battingAvg' : 'wins') }));
 }
 
-export function renderResultCard(_before: GameState, result: YearResult): Promise<Blob> {
+export async function renderResultCard(_before: GameState, result: YearResult): Promise<Blob> {
   const st = result.state;
   const me = st.teams.find((t) => t.id === st.playerTeamId)!;
   const ev = result.evaluation;
@@ -55,6 +73,7 @@ export function renderResultCard(_before: GameState, result: YearResult): Promis
   const gm = gmRank(st.owner);
   const title = cleared ? `${ev.year}年目で日本一！` : st.owner.status === 'fired' ? `${ev.year}年目に解任` : `${OWNER.maxYears}年で日本一に届かず`;
   const lines = titleLines(result, me).slice(0, 4);
+  const logo = await loadLogo(me.id);
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -102,11 +121,15 @@ export function renderResultCard(_before: GameState, result: YearResult): Promis
   text(me.name, 620, 205, Math.min(88, Math.floor(740 / me.name.length)), { align: 'center', spacing: '2px' });
   // 簡略版ロゴ（球団色の円と頭文字）
   const ts = teamStyle(me.id);
-  const lg = c.createRadialGradient(150, 160, 4, 150, 170, 52);
-  lg.addColorStop(0, ts.main); lg.addColorStop(1, ts.ink);
-  c.beginPath(); c.arc(150, 175, 50, 0, Math.PI * 2); c.fillStyle = lg; c.fill();
-  c.lineWidth = 6; c.strokeStyle = ts.sub; c.stroke();
-  text(teamInitial(me.id), 150, 197, 60, { align: 'center', color: ts.sub });
+  if (logo) {
+    c.drawImage(logo, 90, 105, 120, 120);
+  } else {
+    const lg = c.createRadialGradient(150, 160, 4, 150, 170, 52);
+    lg.addColorStop(0, ts.main); lg.addColorStop(1, ts.ink);
+    c.beginPath(); c.arc(150, 165, 56, 0, Math.PI * 2); c.fillStyle = lg; c.fill();
+    c.lineWidth = 6; c.strokeStyle = ts.sub; c.stroke();
+    text(teamInitial(me.id), 150, 187, 60, { align: 'center', color: ts.sub });
+  }
   text(LEAGUE_NAMES[me.league], 620, 252, 28, { color: '#aab6d8', align: 'center', bold: false, spacing: '6px' });
 
   // GMランクのエンブレム（金の縁取りの円＋内側のリング）

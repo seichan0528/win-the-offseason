@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useScrollTop } from './useScrollTop';
 import { CountUp } from './CountUp';
 import { TeamLogo } from './TeamLogo';
 import { LEAGUE_NAMES } from '../data/names';
@@ -20,6 +21,7 @@ export function YearFlow({ before, result, onDone }: Props) {
   const ended = result.state.owner.status !== 'playing';
   const stages: Stage[] = ['season', 'post', 'owner'];
   const [idx, setIdx] = useState(0);
+  useScrollTop(idx);
   const stage = stages[idx] as Stage;
   const next = () => (idx + 1 >= stages.length ? onDone() : setIdx(idx + 1));
   const lastLabel = ended ? '結果を見る' : 'シーズンのまとめへ';

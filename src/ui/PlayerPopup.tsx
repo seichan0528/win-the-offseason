@@ -98,4 +98,4 @@ function PlayerPopup({ state, p, onClose }: { state: GameState; p: Player; onClo
   );
 }
 
-export const LongPressHint = () => <div className="lp-hint">👆 長押しで詳細（キャリアハイなど）</div>;
+export const LongPressHint = () => <div className="lp-hint">長押しで詳細（キャリアハイなど）</div>;
