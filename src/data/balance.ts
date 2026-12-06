@@ -981,6 +981,21 @@ export const FA = {
      * 他球団の関心（入札球団数）の目標。評価値（keepScore）が scoreLow 以下なら 0〜poorMax 球団、scoreHigh 以上なら goodMin〜goodMax 球団、
      * 間は線形に補間（下限 = round(goodMin×t)、上限 = round(poorMax + (goodMax-poorMax)×t)）。入札は実際の枠・予算に収まる範囲で増減する
      */
-    interest: { scoreLow: 62, scoreHigh: 78, poorMax: 2, goodMin: 2, goodMax: 9 },
+    interest: {
+      /** [評価値, 最少球団数, 最多球団数] の折れ線（間は線形補間、範囲外は端の値）。大物ほど取り合いになる */
+      points: [
+        [62, 0, 2],
+        [72, 2, 6],
+        [78, 4, 9],
+      ] as readonly (readonly [number, number, number])[],
+    },
+    /**
+     * 大物（評価値が starScore 以上）には、AI 球団は予算を starOverBudget（割合）まで超える見込みでも入札できる。
+     * 契約するときは、評価の低い選手（大物の評価 − starShedMargin 未満）を最大 starShedMax 人まで放出して予算・枠に収める（収まらなければ契約しない）。
+     */
+    starOverBudget: 0.1,
+    starShedMax: 3,
+    starShedMargin: 10,
+    starScore: 72,
   },
 } as const;

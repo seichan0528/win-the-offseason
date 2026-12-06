@@ -108,8 +108,8 @@ describe('開始時のプールのS・FA宣言の投手/野手・他球団の関
         if (r.player.kind === 'pitcher') pit++;
         else bat++;
         const range = interestRange(r.score);
-        if (r.score <= FA.ai.interest.scoreLow) poorMax = Math.max(poorMax, r.interest);
-        if (r.score >= FA.ai.interest.scoreHigh) {
+        if (r.score <= FA.ai.interest.points[0]![0]) poorMax = Math.max(poorMax, r.interest);
+        if (r.score >= FA.ai.starScore + 6) {
           good++;
           if (r.interest < 2) goodLow++;
           expect(r.interest).toBeLessThanOrEqual(range.max + 1);
@@ -117,7 +117,7 @@ describe('開始時のプールのS・FA宣言の投手/野手・他球団の関
       }
     }
     expect(Math.abs(pit - bat)).toBeLessThanOrEqual(Math.max(4, (pit + bat) * 0.15));
-    expect(poorMax).toBeLessThanOrEqual(FA.ai.interest.poorMax + 1);
+    expect(poorMax).toBeLessThanOrEqual(interestRange(0).max + 1);
     expect(goodLow).toBeLessThanOrEqual(good * 0.35);
   });
 });

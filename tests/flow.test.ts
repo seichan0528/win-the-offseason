@@ -155,7 +155,7 @@ function runOffseason(start: GameState, season: SeasonResult | undefined, sc: Sc
   expect(fin.ok).toBe(true);
   expect(fin.state.phase).toBe('ready');
   expect(offseasonReady(fin.state)).toEqual({ ok: true, pending: [], heldContracts: 0, blockers: [] });
-  // 70人調整の違約金で予算がわずかに（3%まで）超えるのは許容（戦力外の段階と同じ）
+  // 仕様（ユーザー確定）：AI の70人調整の違約金で予算がわずかに（3%まで）超えるのは許容（戦力外の段階と同じ）
   for (const t of fin.state.teams) if (t.id !== fin.state.playerTeamId) expect(validateTeam(t).filter((v) => !(v.code === 'payroll_over' && v.actual <= v.limit * 1.03))).toEqual([]);
   return fin.state;
 }

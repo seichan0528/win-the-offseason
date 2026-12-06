@@ -9,7 +9,7 @@
 import { CONTRACTS, FA, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY, STARTING } from '../data/balance';
 import { limitStatsForPool } from './career';
 import { teamBudget, validateTransaction, type Violation } from './constraints';
-import { keepScore, performanceScore, type StatsLike } from './contracts';
+import { isRecentDraftee, isRookieProtected, keepScore, moveManyToPool, performanceScore, type StatsLike } from './contracts';
 import { calcOverall, marketSalary } from './player';
 import { cloneRng, chance, nextFloat, nextInt, nextNormal, shuffle, type RngState } from './rng';
 import { teamStrength } from './season';
@@ -109,9 +109,39 @@ export function generateAiOffers(state: GameState, market: FaMarket, rng: RngSta
 
 /** 他球団の関心（入札球団数）の目標範囲。評価値が高いほど多く、低いほど少ない */
 export function interestRange(score: number): { min: number; max: number } {
-  const c = FA.ai.interest;
-  const t = clamp((score - c.scoreLow) / (c.scoreHigh - c.scoreLow), 0, 1);
-  return { min: Math.round(c.goodMin * t), max: Math.round(c.poorMax + (c.goodMax - c.poorMax) * t) };
+  const pts = FA.ai.interest.points;
+  const first = pts[0] as readonly [number, number, number];
+  const last = pts[pts.length - 1] as readonly [number, number, number];
+  if (score <= first[0]) return { min: first[1], max: first[2] };
+  if (score >= last[0]) return { min: last[1], max: last[2] };
+  for (let i = 1; i < pts.length; i++) {
+    const [x1, lo1, hi1] = pts[i] as readonly [number, number, number];
+    const [x0, lo0, hi0] = pts[i - 1] as readonly [number, number, number];
+    if (score <= x1) {
+      const t = (score - x0) / (x1 - x0);
+      return { min: Math.round(lo0 + (lo1 - lo0) * t), max: Math.round(hi0 + (hi1 - hi0) * t) };
+    }
+  }
+  return { min: last[1], max: last[2] };
+}
+
+/**
+ * 大物の獲得で予算を超える AI 球団は、評価の低い選手を放出（自由契約。違約金は通常どおり）して枠・予算に収める前提で契約する。
+ * 収まらなければ null（契約しない）。制約の検証は通常と同じ validateTransaction（収まった状態で必ず通す）。
+ */
+function makeRoomForStar(state: GameState, teamId: string, signed: Player, score: number): GameState | null {
+  if (score < FA.ai.starScore) return null;
+  let cur = state;
+  const stats = state.lastSeasonStats;
+  const cands = (state.teams.find((t) => t.id === teamId)?.players ?? [])
+    .filter((p) => p.squad === 'regular' && !isRecentDraftee(p, state.year) && !isRookieProtected(p, state.year) && keepScore(p, stats) < score - FA.ai.starShedMargin)
+    .sort((a, b) => keepScore(a, stats) - keepScore(b, stats) || (a.id < b.id ? -1 : 1));
+  for (let i = 0; i < FA.ai.starShedMax && i < cands.length; i++) {
+    cur = moveManyToPool(cur, teamId, [cands[i] as Player], state.year - 1).state;
+    const team = cur.teams.find((t) => t.id === teamId)!;
+    if (validateTransaction(team, { add: [signed] }).length === 0) return cur;
+  }
+  return null;
 }
 
 /**
@@ -155,10 +185,11 @@ export function adjustAiInterest(state: GameState, market: FaMarket, offers: rea
       if (bidding.size >= target) break;
       if (bidding.has(teamId)) continue;
       const team = state.teams.find((t) => t.id === teamId)!;
-      if ((regular.get(teamId) as number) >= ROSTER_LIMIT) continue;
+      if ((regular.get(teamId) as number) >= ROSTER_LIMIT || out.filter((o) => o.teamId === teamId).length >= FA.ai.maxBids) continue;
       const factor = FA.ai.offerFactorMin + nextFloat(rng) * (FA.ai.offerFactorMax - FA.ai.offerFactorMin);
       const salary = Math.max(SALARY.min, roundSal(e.ask.salary * factor));
-      if ((planned.get(teamId) as number) + salary > teamBudget(team)) continue;
+      const limit = teamBudget(team) * (e.score >= FA.ai.starScore ? 1 + FA.ai.starOverBudget : 1);
+      if ((planned.get(teamId) as number) + salary > limit) continue;
       const st = standingInTeam(team, e.player);
       out.push({ teamId, playerId: e.player.id, salary, years: e.ask.years, promise: st.rank === 0 ? 'starter' : 'none' });
       planned.set(teamId, (planned.get(teamId) as number) + salary);
@@ -383,7 +414,12 @@ export function resolveFaMarket(state: GameState, opts: { autoPlayerTeam?: boole
         faRights: { serviceDays: 0, acquired: false },
         contract: { salary: o.salary, yearsLeft: o.years },
       };
-      if (validateTransaction(team, { add: [signed] }).length > 0) continue;
+      if (validateTransaction(team, { add: [signed] }).length > 0) {
+        const room = o.teamId !== state.playerTeamId ? makeRoomForStar(cur, o.teamId, signed, e.score) : null;
+        if (!room) continue;
+        pool.push(...room.freeAgentPool.slice(cur.freeAgentPool.length)); // 放出された選手は自由契約プールへ
+        cur = room;
+      }
       cur = { ...cur, teams: cur.teams.map((t) => (t.id === team.id ? { ...t, players: [...t.players, signed] } : t)) };
       signings.push({ teamId: o.teamId, playerId: e.player.id, salary: o.salary, years: o.years, promise: o.promise, retained });
       done = true;

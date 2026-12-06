@@ -86,7 +86,8 @@ describe('入札と市場一覧', () => {
     for (const t of opened.teams) {
       if (t.id === base.playerTeamId) continue;
       const planned = t.players.reduce((s, p) => s + p.contract.salary, 0) + m.offers.filter((o) => o.teamId === t.id).reduce((s, o) => s + o.salary, 0);
-      expect(planned).toBeLessThanOrEqual(t.budget);
+      // 大物への入札は予算の starOverBudget まで超えてよい（契約時に他の選手を放出して収める）
+      expect(planned).toBeLessThanOrEqual(t.budget * (1 + FA.ai.starOverBudget));
     }
   });
   it('listFaMarket：関心度と自分の提示・反応が見える', () => {
