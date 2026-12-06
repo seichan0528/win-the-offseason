@@ -36,7 +36,7 @@ const reasonText = (vs: Violation[]): string => vs.map((v) => VIOLATION_TEXT[v.c
 
 type Sort = 'overall' | 'need';
 
-export interface Flash { title: string; lines: string[]; tone?: 'win' | 'lose' }
+export interface Flash { title: string; lines: string[]; tone?: 'win' | 'lose' | 'dev' }
 
 /** 短い演出。2秒で消え、タップで飛ばせる */
 export function FlashOverlay({ flash, onClose }: { flash: Flash; onClose: () => void }) {
@@ -66,6 +66,17 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   const [sel, setSel] = useState<string | null>(null);
   const [sort, setSort] = useState<Sort>('overall');
   const [flash, setFlash] = useState<Flash | null>(null);
+  const [flashQueue, setFlashQueue] = useState<Flash[]>([]);
+  /** 演出を順に出す（先頭を今出し、残りは閉じたあとに続けて出す） */
+  const showFlashes = (list: Flash[]) => { setFlash(list[0] ?? null); setFlashQueue(list.slice(1)); };
+  const closeFlash = () => { setFlash(flashQueue[0] ?? null); setFlashQueue(flashQueue.slice(1)); };
+  /** 支配下の指名が終わり、育成ドラフトに切り替わるか */
+  const toDevelopment = (prev: DraftState, next: DraftState): boolean => {
+    const a = pendingAction(prev);
+    const b = pendingAction(next);
+    return (a.kind === 'firstRoundBid' || (a.kind === 'pick' && a.phase === 'regular')) && b.kind === 'pick' && b.phase === 'development';
+  };
+  const devBanner: Flash = { title: '育成ドラフト開始', lines: [], tone: 'dev' };
 
   const me = d.game.playerTeamId;
   const pend = pendingAction(d);
@@ -90,7 +101,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
 
   const title =
     pend.kind === 'firstRoundBid' ? (pend.bidRound > 1 ? `1位 再入札（${pend.bidRound}回目）` : '1位入札')
-    : pend.kind === 'pick' ? (pend.phase === 'regular' ? `${pend.round}位指名` : `育成ドラフト ${pend.round}巡目`)
+    : pend.kind === 'pick' ? (pend.phase === 'regular' ? `${pend.round}位指名` : `育成ドラフト ${pend.round}位`)
     : 'ドラフト終了';
 
   const bid = (target: string | null) => {
@@ -117,7 +128,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         lines.push('もう一度入札します');
       }
     }
-    setFlash({ title: head, lines, tone });
+    showFlashes([{ title: head, lines, tone }, ...(toDevelopment(d, nd) ? [devBanner] : [])]);
     setD(nd);
     setSel(null);
   };
@@ -128,7 +139,10 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
     const nd = res.draft;
     // 自分の指名だけ短い演出を出す（他球団の指名情報は出さない）
     const mine = nd.picks.slice(d.picks.length).find((k) => k.teamId === me);
-    if (mine) setFlash({ title: `【${mine.squad === 'development' ? '育成' : ''}${mine.round}位】${nameOf(mine.playerId)}を指名！`, lines: [], tone: 'win' });
+    const list: Flash[] = [];
+    if (mine) list.push({ title: `【${mine.squad === 'development' ? '育成' : ''}${mine.round}位】${nameOf(mine.playerId)}を指名！`, lines: [], tone: 'win' });
+    if (toDevelopment(d, nd)) list.push(devBanner);
+    if (list.length > 0) showFlashes(list);
     setD(nd);
     setSel(null);
   };
@@ -142,7 +156,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
     const mine = d.picks.filter((k) => k.teamId === me);
     return (
       <section className="screen">
-        {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
+        {flash && <FlashOverlay flash={flash} onClose={closeFlash} />}
         <h2>ドラフト結果</h2>
         <p className="notice">指名した新人は {mine.length} 人です。</p>
         {pp.node}
@@ -180,10 +194,10 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
 
   return (
     <section className="screen tall">
-      {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
+      {flash && <FlashOverlay flash={flash} onClose={closeFlash} />}
       <header>
         <div className="muted small">{game.year}年目 オフ ドラフト会議</div>
-        <h2>{title}</h2>
+        <h2 className={pend.kind === 'pick' && pend.phase === 'development' ? 'dev-title' : undefined}>{title}</h2>
       </header>
       <BudgetInfo game={d.game} />
       <NeedsCard state={d.game} />
