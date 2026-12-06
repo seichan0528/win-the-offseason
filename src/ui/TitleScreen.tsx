@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 
 /**
- * タイトル画面は、用意した画像（public/title/title.png）だけを表示する。
+ * タイトル画面は、用意した画像（public/title/title.webp（元画像 design/title/title.png））だけを表示する。
  * 画像内に文字・ロゴ・「はじめる」ボタンが描かれているので、その位置に透明なタップ領域を重ねる。
  * 読み込み中は真っ暗な背景だけ。失敗したときだけ、最小限の「はじめる」ボタンを出す。
  */
-const TITLE_IMAGE = './title/title.png';
+const TITLE_IMAGE = './title/title.webp';
 const IMG_W = 851;
 const IMG_H = 1847;
 /** 画像内の領域（851×1847 基準のピクセル）。画像の表示サイズに合わせて比率で追従する */

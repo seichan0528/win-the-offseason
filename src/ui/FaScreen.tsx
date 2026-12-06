@@ -113,7 +113,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
       </section>
     );
     return (
-      <SceneBackground src="./bg/office.png" imgW={852} imgH={1846} fallback={legacy}>
+      <SceneBackground src="./bg/office.webp" imgW={852} imgH={1846} fallback={legacy}>
         {pp.node}
         {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
         <div className="fa-head"><h2>FA交渉の結果</h2></div>

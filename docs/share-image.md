@@ -18,7 +18,9 @@
 
 | 置き場所 | 大きさ | 形式 |
 | --- | --- | --- |
-| `public/logos/team-1.png` 〜 `public/logos/team-12.png` | **正方形**（例：512 × 512） | PNG（背景は透明がおすすめ） |
+| `design/logos-original/team-1.png` 〜 `team-12.png` | **正方形**（大きくてOK） | PNG（背景は透明がおすすめ） |
+
+> 置いたあと `npm run images` を実行すると、表示用の軽い画像（`public/logos/team-N.webp`、256×256）が作られます。タイトル画像（`design/title/title.png`）と FA 結果画面の背景（`design/bg/office.png`）も同じコマンドで変換されます。
 
 - ロゴは常にこの画像を使います（コードで描いたロゴはありません）。
 - 使われる場所：球団選択、フロント、順位表、結果画面、結果カード画像のすべてです。
@@ -75,7 +77,7 @@ npx tsx scripts/makeShareGuide.ts
 
 ## 5. 公開時の注意
 
-画像は相対パス（`./share/share-bg.png`、`./logos/team-1.png`）で読み込みます。公開するとき（Artifact など）は、`public` フォルダの中身がサイトと同じ場所に配信されるようにしてください（ビルド後の `dist` フォルダにそのままコピーされます）。
+画像は相対パス（`./share/share-bg.png`、`./logos/team-1.webp`）で読み込みます。公開するとき（Artifact など）は、`public` フォルダの中身がサイトと同じ場所に配信されるようにしてください（ビルド後の `dist` フォルダにそのままコピーされます）。
 
 ## 6. 確認のしかた（プレビュー）
 

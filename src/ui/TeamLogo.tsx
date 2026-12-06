@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { TEAM_DEFS } from '../data/names';
 
 /**
- * 球団ロゴ（public/logos/team-N.png の画像）と、チームカラーの定数表（画面のアクセント色用）。
+ * 球団ロゴ（public/logos/team-N.webp の画像。元画像は design/logos-original/team-N.png に置き npm run images で変換）と、チームカラーの定数表（画面のアクセント色用）。
  * 球団ID は team-1..team-12（TEAM_DEFS の並び順）。
  * 画像の読み込み中・失敗時だけ、球団カラーの円に愛称の頭文字1文字を出す。
  */
@@ -41,7 +41,7 @@ export function loadImage(src: string): Promise<HTMLImageElement | null> {
 }
 
 /** 球団ロゴ画像の場所（公開フォルダ public/logos。相対パス） */
-export const logoUrl = (teamId: string): string => `./logos/${teamId}.png`;
+export const logoUrl = (teamId: string): string => `./logos/${teamId}.webp`;
 
 /** シェア画像用：ロゴ画像を読み込む（失敗したら null＝呼び出し側で円＋頭文字に代える） */
 export function loadTeamLogo(teamId: string): Promise<HTMLImageElement | null> {
