@@ -21,7 +21,7 @@ export const TEAM_STYLES: readonly TeamStyle[] = [
   { main: '#15171c', sub: '#f2f2f2', ink: '#000000' }, // 9 セイラーズ（黒）
   { main: '#8c1f35', sub: '#f6dfe3', ink: '#2b050d' }, // 10 トンビーズ（えんじ色）
   { main: '#14275e', sub: '#d6e0ff', ink: '#050b24' }, // 11 バイソンズ（紺色）
-  { main: '#35e0d2', sub: '#e0fffb', ink: '#06423d' }, // 12 バトラーズ（水色）
+  { main: '#35e0d2', sub: '#e0fffb', ink: '#06423d' }, // 12 フォックス（水色）
 ];
 
 export function teamIndex(teamId: string): number {
@@ -57,8 +57,16 @@ function motif(i: number, s: TeamStyle): ReactNode {
       return (<><path d="M50 30 Q30 30 8 52 Q26 48 36 56 Q42 44 50 56 Q58 44 64 56 Q74 48 92 52 Q70 30 50 30 Z" fill={sub} /><path d="M50 56 L44 80 L50 74 L56 80 Z" fill={sub} /><circle cx="50" cy="36" r="6" fill={sub} /><path d="M52 36 L60 38 L52 40 Z" fill={ink} /></>);
     case 10: // バイソンズ：角とこぶのある頭
       return (<><path d="M14 40 Q10 20 30 22 Q24 32 30 38 Z M86 40 Q90 20 70 22 Q76 32 70 38 Z" fill={sub} /><path d="M28 36 Q50 12 72 36 L74 62 Q50 84 26 62 Z" fill={ink} stroke={sub} strokeWidth="3" /><circle cx="40" cy="52" r="3.5" fill={sub} /><circle cx="60" cy="52" r="3.5" fill={sub} /><ellipse cx="50" cy="68" rx="10" ry="6" fill={sub} /></>);
-    default: // バトラーズ：蝶ネクタイ
-      return (<><path d="M50 52 L16 34 L16 70 Z M50 52 L84 34 L84 70 Z" fill={sub} /><rect x="42" y="42" width="16" height="20" rx="4" fill={main} stroke={sub} strokeWidth="3" /><path d="M30 24 L70 24 L66 14 L34 14 Z" fill={sub} /></>);
+    default: // フォックス：キツネの顔（とがった耳・白い頬・細い目）
+      return (<>
+        <path d="M20 50 L26 12 L47 33 Z M80 50 L74 12 L53 33 Z" fill={sub} />
+        <path d="M28 40 L30 23 L41 33 Z M72 40 L70 23 L59 33 Z" fill={main} />
+        <path d="M18 48 Q50 26 82 48 Q92 56 84 62 Q70 82 50 90 Q30 82 16 62 Q8 56 18 48 Z" fill={sub} />
+        <path d="M44 36 L50 50 L56 36 Q50 32 44 36 Z" fill={main} />
+        <path d="M24 56 Q38 60 48 82 Q34 78 24 56 Z M76 56 Q62 60 52 82 Q66 78 76 56 Z" fill={main} opacity="0.55" />
+        <path d="M31 53 L45 58 L33 61 Z M69 53 L55 58 L67 61 Z" fill={ink} />
+        <circle cx="50" cy="84" r="4.6" fill={ink} />
+      </>);
   }
 }
 

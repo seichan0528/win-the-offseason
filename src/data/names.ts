@@ -30,7 +30,7 @@ export const TEAM_DEFS: readonly { readonly city: string; readonly nickname: str
   { city: '幕張', nickname: 'セイラーズ', league: 'west' },
   { city: '仙台', nickname: 'トンビーズ', league: 'west' },
   { city: '浪速', nickname: 'バイソンズ', league: 'west' },
-  { city: '北広島', nickname: 'バトラーズ', league: 'west' },
+  { city: '北広島', nickname: 'フォックス', league: 'west' },
 ];
 
 /** リーグ表示名（実在リーグ名は使わない） */
