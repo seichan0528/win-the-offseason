@@ -179,7 +179,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
             <strong>{playerLabel(p)}</strong><ExpBadge p={p} />
             <div className="muted small">{p.age}歳 ／ プロ{p.proYears}年目 ／ {roleLabel(p)} ／ {teamName(gs.teams, poolSel.fromTeamId)}</div>
             {playerLines(gs, p.id).map((l, i) => <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>)}
-            <div className="small">要求額（目安）{formatMoney(ask.salary)} ／ {ask.years}年</div>
+            <div className="small">目安額 {formatMoney(ask.salary)} ／ {ask.years}年</div>
           </div>
         </div>
         <div className="card">
@@ -357,7 +357,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
                             <strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} />
                             <span className="muted small block">{e.player.age}歳 ／ プロ{e.player.proYears}年目 ／ {roleLabel(e.player)} ／ {teamName(gs.teams, e.fromTeamId)}</span>
                             {playerLines(gs, e.player.id).map((l, i) => <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>)}
-                            <span className="small block">要求（目安）{formatMoney(ask.salary)}／{ask.years}年</span>
+                            <span className="small block">目安額 {formatMoney(ask.salary)}／{ask.years}年</span>
                           </span>
                         </button>
                       </li>
