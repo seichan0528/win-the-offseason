@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { startDraft, type DraftState } from '../sim/draftFlow';
 import type { AwakeningRecord } from '../sim/awakening';
 import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { generateLeague, startGame } from '../sim/team';
 import type { GameState, SeasonResult } from '../sim/types';
 import { playYear, type YearResult } from '../sim/year';
+import { clearSave, readSave, writeSave } from './saveGame';
 import { PreviewEnding } from './PreviewEnding';
 import { useScrollTop } from './useScrollTop';
 import { teamAccent } from './TeamLogo';
@@ -32,7 +33,7 @@ type Screen =
   | { name: 'ending'; before: GameState; result: YearResult };
 
 /** ゲーム進行の状態。各段階の返り値の state を必ずここに保持する（古い state を持ち続けない） */
-interface Run {
+export interface Run {
   game: GameState;
   /** 直近のシーズン結果（ドラフト順・契約更改の成績に使う。開始時は undefined） */
   season?: SeasonResult;
@@ -48,8 +49,19 @@ interface Run {
 }
 
 function App() {
-  const [screen, setScreen] = useState<Screen>(() => (new URLSearchParams(window.location.search).get('preview') === 'ending' ? { name: 'preview' } : { name: 'title' }));
-  const [run, setRun] = useState<Run | null>(null);
+  // 起動時：確認用プレビュー、なければ直前のセーブから再開（リロードしても続きから）、なければタイトル
+  const [boot] = useState(() => (new URLSearchParams(window.location.search).get('preview') === 'ending' ? null : readSave()));
+  const [screen, setScreen] = useState<Screen>(() => (new URLSearchParams(window.location.search).get('preview') === 'ending' ? { name: 'preview' } : boot ? { name: boot.screen } : { name: 'title' }));
+  const [run, setRun] = useState<Run | null>(boot?.run ?? null);
+
+  // 自動セーブ：フロントとオフの各段階で保存する。シーズン経過・評価・結果の途中は、シーズン開始前（フロント）の状態を保存する
+  useEffect(() => {
+    if (!run) return;
+    const saved = screen.name === 'home' ? 'home' : screen.name === 'step' ? 'step' : screen.name === 'year' || screen.name === 'ending' ? 'home' : null;
+    if (!saved) return;
+    const t = window.setTimeout(() => { writeSave(run, saved); }, 400);
+    return () => window.clearTimeout(t);
+  }, [run, screen.name]);
 
   useScrollTop(screen.name, run?.game.phase);
   const patch = (p: Partial<Run>) => setRun((r) => (r ? { ...r, ...p } : r));
@@ -143,7 +155,7 @@ function App() {
           game={run.game}
           awakenings={run.awakenings}
           onAwakeningsClose={() => patch({ awakenings: [] })}
-          onQuit={() => setScreen({ name: 'title' })}
+          onQuit={() => { clearSave(); setScreen({ name: 'title' }); }}
           onStep={goStep}
           onPlay={() => {
             const result = playYear(run.game);
@@ -167,7 +179,7 @@ function App() {
           }}
         />
       )}
-      {screen.name === 'ending' && <EndingScreen before={screen.before} result={screen.result} onAgain={() => setScreen({ name: 'title' })} />}
+      {screen.name === 'ending' && <EndingScreen before={screen.before} result={screen.result} onAgain={() => { clearSave(); setScreen({ name: 'title' }); }} />}
     </main>
   );
 }

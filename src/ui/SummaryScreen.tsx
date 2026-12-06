@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { analyzeSeason } from '../sim/analysis';
 import type { GameState, SeasonResult } from '../sim/types';
 import type { YearResult } from '../sim/year';
-import { PostseasonSummary } from './PostseasonSummary';
+import { OwnTitles, PostseasonSummary } from './PostseasonSummary';
 
 const DEPT_SHORT: Record<string, string> = { batting: '打撃', power: '長打', rotation: '先発', bullpen: '救援', defense: '守備', strength: '総合戦力' };
 
@@ -25,6 +25,8 @@ export function SummaryScreen({ game, season, post, onNext, onFront }: { game: G
         <div className="row between"><span>{intro ? '前年の成績' : '今季の成績'}</span><strong>{a.rank}位 ／ {a.wins}勝{a.losses}敗</strong></div>
       </div>
 
+      {post && <OwnTitles result={post.result} />}
+
       <div className="card">
         <strong>部門別の成績（リーグ内順位）</strong>
         <div className="dept-grid">
@@ -35,7 +37,6 @@ export function SummaryScreen({ game, season, post, onNext, onFront }: { game: G
               <div key={d.key} className={`dept dept-${tier}`}>
                 <div className="dept-name">{DEPT_SHORT[d.key] ?? d.label}</div>
                 <div className="dept-rank">{d.rank}位</div>
-                <div className="dept-tier">{tier === "top" ? "上位" : tier === "low" ? "下位" : "中位"}</div>
                 <div className="dept-detail">{fmt(d.value)}／平均{fmt(d.leagueAvg)}</div>
               </div>
             );
@@ -45,6 +46,7 @@ export function SummaryScreen({ game, season, post, onNext, onFront }: { game: G
 
       {post && (
         <div className="card post-card">
+          <strong className="sec-title">ポストシーズン</strong>
           <PostseasonSummary before={post.before} result={post.result} />
         </div>
       )}

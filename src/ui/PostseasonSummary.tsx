@@ -1,80 +1,81 @@
-import { LEAGUE_NAMES } from '../data/names';
-import { experienceLabel, postseasonExperienceEnabled } from '../sim/experience';
-import type { GameState, LeagueAwards, LeagueId, SeriesResult } from '../sim/types';
+import type { GameState, LeagueId, SeriesResult } from '../sim/types';
 import type { YearResult } from '../sim/year';
-import { findPlayer, playerLabel, teamName } from './format';
+import { teamName } from './format';
+import { titleLines } from './shareImage';
+import { TeamLogo } from './TeamLogo';
 
 const LEAGUES: LeagueId[] = ['east', 'west'];
 
-/** シーズンのまとめに載せるポストシーズンの情報：日本一の球団、自球団が関わったシリーズ、自球団のタイトル */
-function Series({ label, s, teams, me, exp }: { label: string; s: SeriesResult; teams: GameState['teams']; me?: string; exp?: Record<string, number> }) {
-  const enabled = postseasonExperienceEnabled();
-  const edge = enabled ? s.experienceEdge ?? 0 : 0;
-  // experienceEdge は teamA から見た値
-  const myEdge = me === s.teamA ? edge : me === s.teamB ? -edge : 0;
-  const lab = (id: string) => (enabled && exp && exp[id] !== undefined ? experienceLabel(exp[id] as number) : null);
-  return (
-    <div>
-      <div className="row between">
-        <span className="muted small">{label}</span>
-        <span>{teamName(teams, s.teamA)} {s.winsA}-{s.winsB} {teamName(teams, s.teamB)}　<strong>勝：{teamName(teams, s.winner)}</strong></span>
-      </div>
-      {lab(s.teamA) && lab(s.teamB) && (
-        <div className="muted small">短期決戦の経験：{teamName(teams, s.teamA)} {lab(s.teamA)} ／ {teamName(teams, s.teamB)} {lab(s.teamB)}</div>
-      )}
-      {myEdge !== 0 && <div className="small"><strong>経験の差が影響（{myEdge > 0 ? "自球団に有利" : "自球団に不利"}）</strong></div>}
-    </div>
-  );
-}
-
-const AWARD_LABELS: [keyof LeagueAwards, string][] = [
-  ['mvp', 'MVP'], ['battingAvg', '首位打者'], ['homeRuns', '本塁打王'], ['rbi', '打点王'],
-  ['steals', '盗塁王'], ['wins', '最多勝'], ['era', '最優秀防御率'], ['saves', '最多セーブ'], ['holds', '最優秀中継ぎ'],
-];
-
+/** シーズンのまとめに載せるポストシーズンの情報：日本一の球団（ロゴ付き）と、自球団が関わったシリーズ（1行ずつ） */
 export function PostseasonSummary({ before, result }: { before: GameState; result: YearResult }) {
   const po = result.postseason;
   const teams = before.teams;
   const me = before.playerTeamId;
-  const mine = po.champion === me;
+  const myTeam = result.state.teams.find((t) => t.id === me) ?? teams.find((t) => t.id === me)!;
   const involved = (x: SeriesResult) => x.teamA === me || x.teamB === me;
-  const myLeague = teams.find((t) => t.id === me)!.league;
-  const showCs = LEAGUES.filter((lg) => lg === myLeague && (involved(po.firstStage[lg]) || involved(po.finalStage[lg])));
-  const showJs = involved(po.japanSeries);
-  const myAwards = LEAGUES.map((lg) => ({
-    lg,
-    list: AWARD_LABELS.flatMap(([k, label]) => {
-      const p = findPlayer(teams, result.season.awards[lg][k]);
-      return p && teams.find((t) => t.id === me)!.players.some((x) => x.id === p.id) ? [{ label, p }] : [];
-    }),
-  })).filter((x) => x.list.length > 0);
+
+  const rounds: { key: string; label: string; s: SeriesResult; final?: boolean }[] = [];
+  for (const lg of LEAGUES) {
+    if (lg !== myTeam.league) continue;
+    if (involved(po.firstStage[lg])) rounds.push({ key: `f-${lg}`, label: 'CS 1st', s: po.firstStage[lg] });
+    if (involved(po.finalStage[lg])) rounds.push({ key: `n-${lg}`, label: 'CS Final', s: po.finalStage[lg] });
+  }
+  if (involved(po.japanSeries)) rounds.push({ key: 'js', label: '日本シリーズ', s: po.japanSeries, final: true });
+
   return (
-    <>
-      <strong className="sec-title">ポストシーズン</strong>
-      <div className={`banner${mine ? ' win' : ''}`}>日本一：{teamName(teams, po.champion)}</div>
-      {showCs.length === 0 && !showJs && <div className="card muted">今季はポストシーズン進出ならず</div>}
-      {showCs.map((lg) => (
-        <div key={lg} className="card">
-          <strong>{LEAGUE_NAMES[lg]} クライマックスシリーズ</strong>
-          {involved(po.firstStage[lg]) && <Series label="1st" s={po.firstStage[lg]} teams={teams} />}
-          {involved(po.finalStage[lg]) && <Series label="ファイナル" s={po.finalStage[lg]} teams={teams} />}
+    <div className="po-sum">
+      <div className={`po-champ${po.champion === me ? ' mine' : ''}`}>
+        <TeamLogo teamId={po.champion} size={36} />
+        <div>
+          <div className="po-champ-label">日本一</div>
+          <div className="po-champ-name">{teamName(teams, po.champion)}</div>
         </div>
-      ))}
-      {showJs && (
-        <div className="card">
-          <strong>日本シリーズ</strong>
-          <Series label="" s={po.japanSeries} teams={teams} />
+      </div>
+
+      {rounds.length === 0 ? (
+        <div className="muted small">今季はポストシーズン進出ならず</div>
+      ) : (
+        <div className="po-rounds">
+          {rounds.map(({ key, label, s, final }) => {
+            const meIsA = s.teamA === me;
+            const myWins = meIsA ? s.winsA : s.winsB;
+            const oppWins = meIsA ? s.winsB : s.winsA;
+            const opp = meIsA ? s.teamB : s.teamA;
+            const won = s.winner === me;
+            return (
+              <div key={key} className="po-row">
+                <span className="po-round">{label}</span>
+                <span className="po-score">
+                  <TeamLogo teamId={me} size={24} />
+                  <strong>{myWins}勝{oppWins}敗</strong>
+                  <TeamLogo teamId={opp} size={24} title={teamName(teams, opp)} />
+                </span>
+                <span className={`po-badge ${won ? 'win' : 'lose'}`}>{won ? (final ? '日本一' : '突破') : '敗退'}</span>
+              </div>
+            );
+          })}
         </div>
       )}
-      {myAwards.map(({ lg, list }) => (
-        <div key={lg} className="card">
-          <strong>自球団のタイトル（{LEAGUE_NAMES[lg]}）</strong>
-          {list.map(({ label, p }) => (
-            <div key={label} className="row between small"><span className="muted">{label}</span><span>{playerLabel(p)}</span></div>
-          ))}
-        </div>
-      ))}
-    </>
+
+    </div>
   );
 }
 
+/** 自球団のタイトル（MVP・首位打者など）を1行ずつ。「今期の成績」のすぐ下に置く */
+export function OwnTitles({ result }: { result: YearResult }) {
+  const st = result.state;
+  const myTeam = st.teams.find((t) => t.id === st.playerTeamId)!;
+  const titles = titleLines(result, myTeam).filter((l) => l.label !== '主力');
+  if (titles.length === 0) return null;
+  return (
+    <div className="card po-titles">
+      <div className="muted small">自球団のタイトル</div>
+      {titles.map((l) => (
+        <div key={l.label} className="po-title-row small">
+          <span>{l.name}</span>
+          <span><strong>{l.label}</strong> <span className="muted">{l.stat}</span></span>
+        </div>
+      ))}
+    </div>
+  );
+}
