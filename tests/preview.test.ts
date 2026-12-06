@@ -11,6 +11,6 @@ describe('結果プレビューのデータ', () => {
       expect(gmRank(r.state.owner).title).toBe(gmRank({ status: r.state.owner.status, history: r.state.owner.history }).title);
     }
     const grades = PREVIEW_KEYS.map((k) => gmRank(applyRankKey(sim.result, k).state.owner).grade);
-    expect(grades).toEqual(['SSS', 'SS', 'S', 'A', 'B', 'C', 'D', 'E', 'F', 'F', 'G']);
+    expect(grades).toEqual(['SSS', 'SS', 'S', 'A', 'B', 'C', 'D', 'E', 'F', 'G']);
   });
 });
