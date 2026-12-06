@@ -79,7 +79,7 @@ export function buildShareText(before: GameState, result: YearResult): string {
 GMランク：${gm.grade} ${gm.title}
 球団：${me.name}
 MVP：${mvpName}
-#ゼロから日本一`;
+#オフで勝て`;
 }
 
 export function EndingScreen({ before, result, onAgain }: Props) {
@@ -102,7 +102,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
       try {
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'zero-kara-nihonichi.png';
+        a.download = 'ofu-de-kate.png';
         document.body.appendChild(a);
         a.click();
         a.remove();
@@ -144,7 +144,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
       blob = null;
     }
     if (blob) {
-      const file = new File([blob], 'zero-kara-nihonichi.png', { type: 'image/png' });
+      const file = new File([blob], 'ofu-de-kate.png', { type: 'image/png' });
       try {
         if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
           await navigator.share({ files: [file], text });
@@ -155,7 +155,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
         // それ以外の失敗は、下の保存＋投稿画面にもどる
       }
       try {
-        download(blob, 'zero-kara-nihonichi-x.png');
+        download(blob, 'ofu-de-kate-x.png');
         setImgMsg('画像を保存しました。投稿画面で画像を添付してください。');
       } catch {
         setImgMsg('画像を保存できませんでした。「結果を画像で保存」から保存してください。');

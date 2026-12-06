@@ -48,7 +48,7 @@ export function TitleScreen({ onStart, onSecret }: { onStart: () => void; onSecr
   if (status === 'fail') {
     return (
       <div className="title-photo-root title-fail">
-        <h1 onClick={tapLogo}>ゼロから日本一</h1>
+        <h1 onClick={tapLogo}>オフで勝て！</h1>
         <button type="button" className="btn primary" onClick={onStart}>はじめる</button>
       </div>
     );

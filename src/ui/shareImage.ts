@@ -156,7 +156,7 @@ async function renderCard(result: YearResult, L: ShareLayout): Promise<Blob> {
   }
 
   el(L.chronicle, st.owner.history.map((h) => `${h.year}年目 ${h.rank}位`).join(' → '));
-  el(L.hashtag, '#ゼロから日本一');
+  el(L.hashtag, '#オフで勝て');
 
   return new Promise((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('toBlob failed'))), 'image/png'));
 }
