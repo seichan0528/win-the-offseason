@@ -1,4 +1,4 @@
-import { APPRAISAL, AUTO_MANAGER, CONTRACTS, DEVELOPMENT, DRAFT_FLOW, PLAYER_DEFAULTS, RENEWAL, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY } from '../data/balance';
+import { APPRAISAL, AUTO_MANAGER, CONTRACTS, DEVELOPMENT, DRAFT_FLOW, PLAYER_DEFAULTS, POOL_CAP, RENEWAL, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY } from '../data/balance';
 import { appraise, type ClubAppraisal } from './appraisal';
 import { limitStatsForPool } from './career';
 import { summarizeRoster, teamBudget, validateSummaryChange, validateTransaction, type RosterSummary, type Violation } from './constraints';
@@ -222,11 +222,31 @@ export interface SignResult {
   state: GameState;
   reason?: 'not_found' | 'not_in_pool' | 'offer_too_low' | 'constraint' | 'former_team';
   violations?: Violation[];
+  /**
+   * 年俸交渉の結果。'agreed'＝合意（ok）、'rejected'＝選手が断った（reason は 'offer_too_low'。同じオフ内で再提示できる）。
+   * 枠・予算の違反や対象外（not_found など）のときは省略。
+   */
+  outcome?: 'agreed' | 'rejected';
+  /** 断られたとき、あとどのくらいか（'close'＝もう少し・'far'＝かなり足りない。ぼかした目安） */
+  gap?: 'close' | 'far';
+}
+
+/**
+ * 自由契約選手の受諾ライン（要求額に対する提示額の比率。0.6〜1.0）。選手・年ごとに決定的（乱数は選手ID＋年のシードで固定）。
+ * 評価（score）が高いほど・若いほど高く（強気）、プールで過ごしたオフ数が多い・高齢・評価が低いほど低い（行き場がない）。
+ */
+export function poolAcceptLine(entry: PoolEntry, year: number): number {
+  const c = CONTRACTS.poolNegotiation;
+  const rng = createRng(`poolneg|${entry.player.id}|${year}`);
+  const jitter = (nextFloat(rng) * 2 - 1) * c.jitter;
+  const line =
+    c.base + jitter + (entry.score - c.scoreRef) * c.perScore - entry.offseasons * c.perOffseason - Math.max(0, entry.player.age - c.ageRef) * c.perAge;
+  return clamp(line, c.minLine, c.maxLine);
 }
 
 /**
  * 自由契約プールから獲得する（プレイヤー・AI共通の入口）。
- * 提示年俸が要求未満なら拒否。枠・予算は constraints.validateTransaction で検証。
+ * 要求額は目安で、選手ごとの受諾ライン（poolAcceptLine）以上の提示なら合意、下回れば拒否（outcome 'rejected'）。枠・予算は constraints.validateTransaction で検証。
  * 自球団が自由契約にした選手（fromTeamId が自球団）は、プールにいる間は支配下では獲得できない（育成契約は可。offer.squad）
  * （戦力外にして更改より安く再獲得する抜け道の防止。AI・プレイヤー共通）。
  */
@@ -238,13 +258,17 @@ export function signFromPool(state: GameState, teamId: string, playerId: string,
   const squad = offer.squad ?? entry.player.squad;
   if (entry.fromTeamId === teamId && squad === 'regular') return { ok: false, state, reason: 'former_team' };
   const ask = squad === 'development' ? poolAskingDevelopment(entry.player) : poolAsking(entry.player);
-  if (offer.salary < ask.salary || offer.years < 1) return { ok: false, state, reason: 'offer_too_low' };
+  if (offer.years < 1) return { ok: false, state, reason: 'offer_too_low' };
   if (squad === 'development' && offer.salary > DEVELOPMENT.maxSalary) return { ok: false, state, reason: 'offer_too_low' };
+  // 要求額は目安：受諾ライン（要求額 × poolAcceptLine）以上なら合意。決定的なので提示を上げるほど通りやすく、再提示で引き直せない
+  const need = Math.min(ask.salary, ask.salary * poolAcceptLine(entry, state.year));
+  if (offer.salary < need) return { ok: false, state, reason: 'offer_too_low', outcome: 'rejected', gap: offer.salary >= need * CONTRACTS.poolNegotiation.closeRatio ? 'close' : 'far' };
   const signed: Player = { ...entry.player, squad, yearsWithTeam: 0, contract: { salary: offer.salary, yearsLeft: Math.floor(offer.years) } };
   const violations = validateTransaction(team, { add: [signed] });
   if (violations.length > 0) return { ok: false, state, reason: 'constraint', violations };
   return {
     ok: true,
+    outcome: 'agreed',
     state: {
       ...state,
       teams: state.teams.map((t) => (t.id === teamId ? { ...t, players: [...t.players, signed] } : t)),
@@ -301,6 +325,61 @@ export function runAiPoolSigning(state: GameState, rng: RngState): { state: Game
     }
   }
   return { state: cur, signings };
+}
+
+/**
+ * 自由契約プールのランク上限を守る（開始時・どの年も）。S・A・B の人数は POOL_CAP（開始時／2年目以降。年ごとに範囲から抽選）まで。
+ * 超える分は総合力の高い順に残し、あふれた選手は AI 球団が拾う（枠・予算に空きがあれば）。拾い手がいなければ引退扱いでプールから消える。
+ * 返り値の retired は引退扱いになった選手。
+ */
+export function capPoolRanks(state: GameState): { state: GameState; retired: Retirement[]; pickedUp: string[] } {
+  const rng = cloneRng(state.rng);
+  const cap = state.lastSeasonStats.year === 0 ? POOL_CAP.start : POOL_CAP.later;
+  // 開始時は生成時に人数が決まっている（S は確率）ので上限（範囲の最大）で切るだけ。2年目以降は範囲から抽選
+  const start = state.lastSeasonStats.year === 0;
+  const draw = (r: readonly [number, number]): number => (start ? r[1] : nextInt(rng, r[0], r[1]));
+  const capS = draw(cap.s);
+  const capA = draw(cap.a);
+  const capB = draw(cap.b);
+  const sorted = [...state.freeAgentPool].sort((a, b) => calcOverall(b.player) - calcOverall(a.player) || (a.player.id < b.player.id ? -1 : 1));
+  let sCnt = 0;
+  let a = 0;
+  let b = 0;
+  const excess: PoolEntry[] = [];
+  for (const e of sorted) {
+    const o = calcOverall(e.player);
+    if (o >= 85) {
+      if (++sCnt > capS) excess.push(e);
+    } else if (o >= 75) {
+      if (++a > capA) excess.push(e);
+    } else if (o >= 65) {
+      if (++b > capB) excess.push(e);
+    }
+  }
+  if (excess.length === 0) return { state, retired: [], pickedUp: [] };
+  let cur = state;
+  const retired: Retirement[] = [];
+  const pickedUp: string[] = [];
+  const aiIds = state.teams.filter((t) => t.id !== state.playerTeamId).map((t) => t.id);
+  for (const e of excess) {
+    let done = false;
+    for (const teamId of shuffle(rng, aiIds)) {
+      if (teamId === e.fromTeamId) continue;
+      const ask = poolAsking(e.player);
+      const r = signFromPool(cur, teamId, e.player.id, ask);
+      if (r.ok) {
+        cur = r.state;
+        pickedUp.push(e.player.id);
+        done = true;
+        break;
+      }
+    }
+    if (!done) {
+      cur = { ...cur, freeAgentPool: cur.freeAgentPool.filter((x) => x.player.id !== e.player.id) };
+      retired.push({ player: e.player, teamId: e.fromTeamId, year: state.year - 1 });
+    }
+  }
+  return { state: { ...cur, rng: { s: rng.s } }, retired, pickedUp };
 }
 
 /** プールの経過処理：1オフ経過。上限を超えた選手は引退扱いで消える */

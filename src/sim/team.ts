@@ -15,7 +15,7 @@ import {
 import { TEAM_DEFS } from '../data/names';
 import { initialOwnerState } from './owner';
 import { calcOverall, generatePlayer } from './player';
-import { chance, createRng, nextFloat, nextInt, nextNormal, shuffle, type RngState } from './rng';
+import { chance, createRng, nextFloat, nextInt, nextNormal, pickWeighted, shuffle, type RngState } from './rng';
 import { summarizeRoster } from './constraints';
 import { applySeasonCareerHighs, generateStartingCareerHighs, limitStatsForPool, withStartingCareerHigh } from './career';
 import { keepScore } from './contracts';
@@ -184,6 +184,15 @@ export function generateTeamPlayers(rng: RngState, ids: IdCounter, spec: TeamSpe
   for (const [pos, n] of Object.entries(ROSTER_COMPOSITION.batters) as [BatterPosition, number][]) {
     for (let i = 0; i < n; i++) add({ ...base, id: newId(), position: pos });
   }
+  // 開始時の支配下人数は球団ごとにランダム（startRegularMin〜Max）。基本の内訳を超える分は控えとして上乗せ
+  const baseRegular = players.length;
+  const extra = nextInt(rng, ROSTER_COMPOSITION.startRegularMin, ROSTER_COMPOSITION.startRegularMax) - baseRegular;
+  const extraKeys = Object.keys(ROSTER_COMPOSITION.extraWeights);
+  for (let i = 0; i < extra; i++) {
+    const key = pickWeighted(rng, extraKeys.map((k) => ({ value: k, weight: ROSTER_COMPOSITION.extraWeights[k]! })));
+    if (key.startsWith('P:')) add({ ...base, id: newId(), pitcherRole: key.slice(2) as PitcherRole });
+    else add({ ...base, id: newId(), position: key as BatterPosition });
+  }
   const devCount = nextInt(rng, ROSTER_COMPOSITION.developmentMin, ROSTER_COMPOSITION.developmentMax);
   for (let i = 0; i < devCount; i++) {
     const origin = chance(rng, 0.6) ? ('highschool' as const) : ('independent' as const);
@@ -191,13 +200,18 @@ export function generateTeamPlayers(rng: RngState, ids: IdCounter, spec: TeamSpe
   }
   // FA権取得済みの中堅〜ベテラン（現在総合力の高い順）を数人作る（開始時FA市場・実績ある選手用）
   const fh = STARTING.faHolders;
-  const holders = new Set(
-    players
-      .filter((p) => p.squad === 'regular' && p.age >= fh.minAge && p.age <= fh.maxAge && calcOverall(p) >= fh.minOverall)
-      .sort((a, b) => calcOverall(b) - calcOverall(a) || (a.id < b.id ? -1 : 1))
-      .slice(0, nextInt(rng, fh.min, fh.max))
-      .map((p) => p.id),
-  );
+  const holderN = nextInt(rng, fh.min, fh.max);
+  const eligibleHolder = (p: Player, minOverall: number): boolean => p.squad === 'regular' && p.age >= fh.minAge && p.age <= fh.maxAge && calcOverall(p) >= minOverall;
+  const byOverall = (x: Player, y: Player): number => calcOverall(y) - calcOverall(x) || (x.id < y.id ? -1 : 1);
+  // 半数程度は投手（先発・抑えの主力級を優先）。打者は現在総合力の高い順
+  const holderPool = players.filter((p) => p.kind === 'batter' && eligibleHolder(p, fh.minOverall)).sort(byOverall);
+  const pitchHolders = players
+    .filter((p) => p.kind === 'pitcher' && eligibleHolder(p, fh.pitcherMinOverall))
+    .sort((x, y) => Number(x.kind === 'pitcher' && x.pitcherRole === 'reliever') - Number(y.kind === 'pitcher' && y.pitcherRole === 'reliever') || byOverall(x, y));
+  const nPitch = Math.min(pitchHolders.length, Math.round(holderN * fh.pitcherShare));
+  const pickedPitch = pitchHolders.slice(0, nPitch);
+  const pickedBat = holderPool.slice(0, holderN - pickedPitch.length);
+  const holders = new Set([...pickedPitch, ...pickedBat].map((p) => p.id));
   players = players.map((p) =>
     holders.has(p.id)
       ? { ...p, contract: { ...p.contract, yearsLeft: nextInt(rng, 0, fh.yearsLeftMax) }, faRights: { serviceDays: FA_RIGHTS.requiredDays + nextInt(rng, 0, 400), acquired: true } }
@@ -423,10 +437,25 @@ export function startGame(league: League, teamId: string): GameState {
   // 開始時の自由契約プール：即戦力級（中堅〜ベテラン）を数人置く（開始時のオフの補強の余地）
   const sp = STARTING.poolVets;
   const startingPool: PoolEntry[] = [];
-  const vets = nextInt(rng, sp.min, sp.max);
-  for (let i = 0; i < vets; i++) {
-    const overall = nextInt(rng, sp.overall[0], sp.overall[1]);
-    const gen = generatePlayer(rng, { id: `p${ids.next++}`, origin: 'pro', age: nextInt(rng, sp.age[0], sp.age[1]), currentOverall: overall, potentialOverall: overall + 3 });
+  const vetOveralls: number[] = [
+    ...(chance(rng, sp.sChance) ? [nextInt(rng, sp.sOverall[0], sp.sOverall[1])] : []),
+    ...Array.from({ length: nextInt(rng, sp.a[0], sp.a[1]) }, () => nextInt(rng, sp.aOverall[0], sp.aOverall[1])),
+    ...Array.from({ length: nextInt(rng, sp.b[0], sp.b[1]) }, () => nextInt(rng, sp.bOverall[0], sp.bOverall[1])),
+    ...Array.from({ length: nextInt(rng, sp.c[0], sp.c[1]) }, () => nextInt(rng, sp.cOverall[0], sp.cOverall[1])),
+  ];
+  for (let i = 0; i < vetOveralls.length; i++) {
+    const overall = vetOveralls[i] as number;
+    // 半数は投手（先発・抑えが中心）
+    const role: PitcherRole = (['starter', 'closer', 'reliever'] as const)[nextInt(rng, 0, 2)]!;
+    const pos = (Object.keys(ROSTER_COMPOSITION.batters) as BatterPosition[])[nextInt(rng, 0, 7)]!;
+    const kindOpts = i % 2 === 0 ? { pitcherRole: role } : { position: pos };
+    // 生成のばらつきでランクがずれたら引き直す（A=75以上 / B=65〜74 / C=55〜64 の人数を守る）
+    const bucket = (o: number): number => (o >= 85 ? 3 : o >= 75 ? 2 : o >= 65 ? 1 : 0);
+    let gen = generatePlayer(rng, { id: `p${ids.next}`, origin: 'pro', ...kindOpts, age: nextInt(rng, sp.age[0], sp.age[1]), currentOverall: overall, potentialOverall: overall + 3 });
+    for (let t = 0; t < 12 && bucket(calcOverall(gen)) !== bucket(overall); t++) {
+      gen = generatePlayer(rng, { id: `p${ids.next}`, origin: 'pro', ...kindOpts, age: nextInt(rng, sp.age[0], sp.age[1]), currentOverall: overall, potentialOverall: overall + 3 });
+    }
+    ids.next++;
     const player = { ...gen, contract: { ...gen.contract, yearsLeft: 0 }, postseasonExp: nextInt(rng, 0, 3) };
     const from = rivalOrder[nextInt(rng, 0, rivalOrder.length - 1)] as string;
     startingPool.push({ player, fromTeamId: from, releasedYear: 0, offseasons: 0, score: keepScore(player) });

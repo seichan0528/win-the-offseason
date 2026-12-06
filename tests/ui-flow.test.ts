@@ -6,6 +6,9 @@ import { offseasonReady, playSeason } from '../src/sim/year';
 import { analyzeSeason } from '../src/sim/analysis';
 import { enterContracts, enterDraft, enterFa, enterReady, enterRelease } from '../src/ui/flow';
 import { newGame } from './helpers';
+import { autoReleasePlayerTeam } from '../src/sim/autoManager';
+
+const me = (g: GameState) => g.teams.find((t) => t.id === g.playerTeamId)!;
 import type { GameState } from '../src/sim/types';
 
 function passDraft(d: DraftState): DraftState {
@@ -35,7 +38,8 @@ function run(manual: boolean, draftMode: 'pass' | 'auto'): GameState {
     expect(pendingAction(d).kind).toBe('done');
     g = enterRelease(d);
     expect(g.phase).toBe('release');
-    g = enterFa(g).game; // 戦力外は0人で締め切り（人数上限なし）
+    expect(enterFa(g).game.phase).toBe(me(g).players.filter((p) => p.squad === 'regular').length > 70 ? 'release' : 'fa'); // 70人超は進めない
+    g = enterFa(autoReleasePlayerTeam(g)).game; // 70人以下にして締め切り
     expect(g.phase).toBe('fa');
     expect(g.fa).not.toBeNull();
     expect(listFaMarket(g).length).toBeGreaterThanOrEqual(0);
@@ -103,7 +107,7 @@ describe('UI遷移（開始 → 1年目 → 2年目オフ → 2年目）', () =>
     const r = releasePlayer(g, p.id);
     expect(r.penalty?.total).toBe(info.total);
     expect(offseasonPenalties(r.state).newTotal).toBe(info.total);
-    g = enterFa(r.state).game;
+    g = enterFa(autoReleasePlayerTeam(r.state)).game;
     expect(g.phase).toBe('fa');
   });
   it('育成再契約：支配下から育成へ（違約金なし）', () => {
@@ -116,10 +120,10 @@ describe('UI遷移（開始 → 1年目 → 2年目オフ → 2年目）', () =>
     expect(mine(g).players.find((p) => p.id === entry.player.id)!.squad).toBe('development');
     expect(mine(g).players.filter((p) => p.squad === 'regular').length).toBe(before - 1);
     expect(offseasonPenalties(g).newTotal).toBe(0);
-    expect(enterFa(g).game.phase).toBe('fa');
+    expect(enterFa(autoReleasePlayerTeam(g)).game.phase).toBe('fa');
   });
   it('契約更改：球団査定の額で提示でき、育成選手を支配下に登録できる', () => {
-    let g = enterContracts(enterFa(atRelease('uiflow5')).game).state;
+    let g = enterContracts(enterFa(autoReleasePlayerTeam(atRelease('uiflow5'))).game).state;
     expect(g.phase).toBe('contracts');
     for (const p of unresolvedContracts(g)) {
       const a = clubAppraisal(g, p.id)!;

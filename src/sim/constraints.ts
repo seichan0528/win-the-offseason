@@ -35,9 +35,9 @@ export function summarizeRoster(players: readonly Player[]): RosterSummary {
 }
 
 /** 集計値から違反を求める（全経路共通のコア） */
-export function violationsFromSummary(s: RosterSummary, budget: number): Violation[] {
+export function violationsFromSummary(s: RosterSummary, budget: number, rosterLimit: number = ROSTER_LIMIT): Violation[] {
   const v: Violation[] = [];
-  if (s.regularCount > ROSTER_LIMIT) v.push({ code: 'roster_over', actual: s.regularCount, limit: ROSTER_LIMIT });
+  if (s.regularCount > rosterLimit) v.push({ code: 'roster_over', actual: s.regularCount, limit: rosterLimit });
   if (s.developmentCount > DEVELOPMENT.maxCount) {
     v.push({ code: 'development_over', actual: s.developmentCount, limit: DEVELOPMENT.maxCount });
   }
@@ -55,9 +55,9 @@ export function validateRoster(players: readonly Player[], budget: number): Viol
  * 集計値ベースの取引検証（高速版。ドラフトの大量判定用）。validateTransaction と同じ規則：
  * すでにある違反は、悪化しない限り許容する。
  */
-export function validateSummaryChange(before: RosterSummary, after: RosterSummary, budget: number): Violation[] {
-  const prev = violationsFromSummary(before, budget);
-  return violationsFromSummary(after, budget).filter((v) => {
+export function validateSummaryChange(before: RosterSummary, after: RosterSummary, budget: number, rosterLimit: number = ROSTER_LIMIT): Violation[] {
+  const prev = violationsFromSummary(before, budget, rosterLimit);
+  return violationsFromSummary(after, budget, rosterLimit).filter((v) => {
     const b = prev.find((x) => x.code === v.code);
     return !(b && v.actual <= b.actual);
   });

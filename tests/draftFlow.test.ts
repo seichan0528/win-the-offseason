@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEVELOPMENT, DRAFT_FLOW, ROSTER_LIMIT, SALARY } from '../src/data/balance';
+import { DEVELOPMENT, DRAFT_FLOW, SALARY } from '../src/data/balance';
 import { summarizeRoster, validateTeam } from '../src/sim/constraints';
 import { runContractPhase } from '../src/sim/contracts';
 import {
@@ -38,13 +38,13 @@ describe('runAutoDraft（全球団おまかせ）', () => {
     // 抽選で外れた球団は再入札する（入札回数が複数）
     if (draft.lotteries.length > 0) expect(Math.max(...first.map((p) => p.bidRound))).toBeGreaterThan(1);
   });
-  it('制約：全球団で支配下70以内・育成上限以内・新規の予算超過なし', () => {
+  it('制約：全球団で支配下はドラフト上限（75）以内・育成上限以内・新規の予算超過なし。ドラフト後に70を超えるのは戦力外で調整', () => {
     for (const t of state.teams) {
       const s = summarizeRoster(t.players);
-      expect(s.regularCount).toBeLessThanOrEqual(ROSTER_LIMIT);
+      expect(s.regularCount).toBeLessThanOrEqual(DRAFT_FLOW.rosterLimit);
       expect(s.developmentCount).toBeLessThanOrEqual(DEVELOPMENT.maxCount);
       const before = summarizeRoster(afterOff.teams.find((x) => x.id === t.id)!.players);
-      if (t.id !== g.playerTeamId) expect(validateTeam(t)).toEqual([]);
+      if (t.id !== g.playerTeamId) expect(validateTeam(t).filter((v) => v.code !== 'roster_over')).toEqual([]); // 70人超はドラフト直後のみ許容（戦力外で調整）
       else if (before.payroll > t.budget) expect(s.payroll).toBeLessThanOrEqual(before.payroll);
     }
   });

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { RETIREMENT } from '../src/data/balance';
 import { summarizeRoster, validateTeam } from '../src/sim/constraints';
 import { advanceYear, retirementProbability } from '../src/sim/offseason';
-import { generatePlayer } from '../src/sim/player';
+import { generatePlayer, calcOverall } from '../src/sim/player';
+import { performanceZ } from '../src/sim/appraisal';
+import { playSeason } from '../src/sim/year';
 import { createRng } from '../src/sim/rng';
 import { cpuMsBest, newGame, machineSlowdown } from './helpers';
 import type { GrowthType, Player } from '../src/sim/types';
@@ -17,26 +19,35 @@ const mk = (age: number, growthType?: GrowthType): Player => {
 };
 
 describe('retirementProbability', () => {
-  it('30歳未満は0、forceAge以上は1、範囲は0〜1', () => {
-    expect(retirementProbability(mk(29))).toBe(0);
+  const season = playSeason(newGame('ret')).season;
+  const none = { batting: {}, pitching: {} };
+  /** 一軍で十分に出場し、成績も悪くない選手（シーズンの実成績から探す） */
+  const good = (() => {
+    const g = newGame('ret');
+    for (const t of g.teams) for (const p of t.players) {
+      const ab = season.batting[p.id]?.ab ?? 0;
+      if (p.kind === 'batter' && ab >= 400 && calcOverall(p) >= RETIREMENT.lowOverall && (performanceZ(p, season) ?? -9) > RETIREMENT.poorZ) return p;
+    }
+    throw new Error('no good batter');
+  })();
+  it('42歳を超えたら必ず1。37歳以下は成績や能力に関わらず0。範囲は0〜1', () => {
+    expect(retirementProbability({ ...mk(30), age: 43 }, season)).toBe(1);
     expect(retirementProbability({ ...mk(30), age: RETIREMENT.forceAge })).toBe(1);
-    for (let a = 19; a <= 45; a++) {
-      const p = retirementProbability({ ...mk(25), age: a });
+    for (let a = 18; a <= 37; a++) expect(retirementProbability({ ...mk(25), age: a }, none)).toBe(0);
+    for (let a = 18; a <= 50; a++) {
+      const p = retirementProbability({ ...mk(25), age: a }, none);
       expect(p).toBeGreaterThanOrEqual(0);
       expect(p).toBeLessThanOrEqual(1);
     }
   });
-  it('年齢が上がるほど、能力が低いほど、早熟ほど高い', () => {
-    const base = mk(30, 'normal');
-    const at = (age: number, p: Player = base) => retirementProbability({ ...p, age });
-    expect(at(38)).toBeGreaterThan(at(33));
-    expect(at(33)).toBeGreaterThanOrEqual(at(31));
-    const weak = { ...base, abilities: { ...base.abilities } } as Player;
+  it('38〜42歳でも、一軍で出場し成績が悪くなければ引退しない。出場がない・総合力が低いと確率が付き、年齢とともに上がる', () => {
+    for (let a = 38; a <= 42; a++) expect(retirementProbability({ ...good, age: a }, season)).toBe(0);
+    const at = (age: number, p: Player, st = none) => retirementProbability({ ...p, age }, st);
+    expect(at(38, good)).toBeGreaterThan(0); // 出場なし
+    expect(at(40, good)).toBeGreaterThan(at(38, good));
+    const weak = { ...good, abilities: { ...good.abilities } } as Player;
     for (const k of Object.keys(weak.abilities)) (weak.abilities as unknown as Record<string, number>)[k] = 10;
-    expect(at(35, weak)).toBeGreaterThan(at(35));
-    expect(retirementProbability({ ...base, age: 34, growthType: 'early' })).toBeGreaterThan(
-      retirementProbability({ ...base, age: 34, growthType: 'late' }),
-    );
+    expect(at(39, weak, season)).toBeGreaterThan(0); // 出場していても総合力が低い
   });
 });
 
@@ -58,7 +69,7 @@ describe('advanceYear', () => {
     for (const r of res.retired) {
       expect(all.has(r.player.id)).toBe(false);
       expect(r.year).toBe(1);
-      expect(r.player.age).toBeGreaterThanOrEqual(RETIREMENT.minAge);
+      expect(r.player.age).toBeGreaterThanOrEqual(RETIREMENT.poorMinAge);
     }
   });
   it('契約年数が1減り、0になった選手が契約満了として返る', () => {

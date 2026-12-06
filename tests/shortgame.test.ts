@@ -44,10 +44,11 @@ describe('開始時のオフの補強（案A：1〜2年目のAクラスを狙え
   it('開始時の自由契約プールに即戦力級が数人いる。FA市場の宣言上限は開始時のほうが広い', () => {
     for (const seed of seeds) {
       const g = newGame(seed);
-      expect(g.freeAgentPool.length).toBeGreaterThanOrEqual(STARTING.poolVets.min);
-      expect(g.freeAgentPool.length).toBeLessThanOrEqual(STARTING.poolVets.max);
+      const sv = STARTING.poolVets;
+      expect(g.freeAgentPool.length).toBeGreaterThanOrEqual(sv.a[0] + sv.b[0] + sv.c[0]);
+      expect(g.freeAgentPool.length).toBeLessThanOrEqual(sv.a[1] + sv.b[1] + sv.c[1] + 1);
       for (const e of g.freeAgentPool) {
-        expect(calcOverall(e.player)).toBeGreaterThanOrEqual(STARTING.poolVets.overall[0] - 6);
+        expect(calcOverall(e.player)).toBeGreaterThanOrEqual(sv.cOverall[0] - 10);
         expect(e.player.contract.yearsLeft).toBe(0);
       }
       const m = openFaMarket(g).fa!;

@@ -26,6 +26,10 @@ function goalText(kind: OwnerGoal['kind'], value: number): string {
       return 'CSファイナルステージ進出';
     case 'japanSeries':
       return '日本シリーズ進出';
+    case 'improve':
+      return '前年度より成績向上';
+    case 'champion':
+      return '日本一';
   }
 }
 
@@ -80,10 +84,18 @@ export function evaluateSeason(
     case 'japanSeries':
       goalGap = REACH_LEVEL.japanSeries - REACH_LEVEL[reached];
       break;
+    case 'champion':
+      goalGap = REACH_LEVEL.champion - REACH_LEVEL[reached];
+      break;
+    case 'improve':
+      goalGap = 0; // 下で前年比から決める
+      break;
   }
-  const achieved = goalGap <= 0;
-  // 前年比（開始年は生成された前年の順位表）。未達でも大幅に向上していれば連続未達に数えず続投（据え置き）
   const prev = state.lastSeasonRecords.find((r) => r.teamId === state.playerTeamId);
+  // improve：前年より勝率が上がったか（引き分けを含めない勝率で判定。前年＝開始年は生成された前年成績）
+  if (goal.kind === 'improve') goalGap = prev ? Math.round((prev.pct - row.pct) * 1000 + (row.pct > prev.pct ? 0 : 1)) : 0;
+  const achieved = goal.kind === 'improve' ? !prev || row.pct > prev.pct : goalGap <= 0;
+  // 前年比（開始年は生成された前年の順位表）。未達でも大幅に向上していれば連続未達に数えず続投（据え置き）
   const prevWins = prev?.wins ?? row.wins;
   const prevRank = prev?.rank ?? row.rank;
   const winsDelta = row.wins - prevWins;

@@ -8,6 +8,7 @@
  *   - 契約更改は AI と同じ希望年俸（desiredSalary）と減額手順を使う（交渉要素は未実装）。
  *   - ボット自身が戦力外にした選手は自由契約プールに入れない（再獲得の抜け道を避けるための割り切り）。
  */
+import { autoReleasePlayerTeam } from '../src/sim/autoManager';
 import { CONTRACTS, DEVELOPMENT, SALARY } from '../src/data/balance';
 import { validateTransaction } from '../src/sim/constraints';
 import {
@@ -410,7 +411,7 @@ function botFlow(s: Strategy, state: GameState, season: SeasonResult | undefined
       if (s.cutFirst(p)) cur = releasePlayer(cur, p.id).state;
     }
   }
-  cur = openFaMarket(finishRelease(cur).state);
+  cur = openFaMarket(finishRelease(autoReleasePlayerTeam(cur)).state);
   if (cur.fa) cur = s.fa(cur, season, botRng);
   cur = s.pool(cur, botRng);
   cur = finishFaPhase(cur).state;

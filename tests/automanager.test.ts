@@ -9,7 +9,7 @@ import { calcOverall } from '../src/sim/player';
 import { selectFirstTeam, teamStrength } from '../src/sim/season';
 import { advanceToDraft, finishFaPhase, finishRelease } from '../src/sim/offseasonFlow';
 import { runAutoDraft } from '../src/sim/draftFlow';
-import { newGame } from './helpers';
+import { newGame, finishReleaseTrim } from './helpers';
 import type { GameState, Player } from '../src/sim/types';
 
 const me = (s: GameState) => s.teams.find((t) => t.id === s.playerTeamId)!;
@@ -40,7 +40,7 @@ describe('おまかせ：戦力外', () => {
   });
   it('finishRelease（おまかせ）は自球団に autoReleasePlayerTeam を使い、AI 球団の判断は変えない', () => {
     const a = finishRelease(atRelease, { autoPlayerTeam: true });
-    const manual = finishRelease(atRelease, {});
+    const manual = finishReleaseTrim(atRelease, {});
     expect(a.state.phase).toBe('fa');
     for (const t of manual.state.teams) if (t.id !== atRelease.playerTeamId) expect(a.state.teams.find((x) => x.id === t.id)!.players.map((p) => p.id)).toEqual(t.players.map((p) => p.id));
   });

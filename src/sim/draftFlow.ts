@@ -9,7 +9,7 @@
  * advanceDraft は AI の手番を、プレイヤーの入力待ちか終了まで進める。
  * 簡易化（仮決め）：リーグ間の優先は設けず、12球団を前年勝率で通しで並べる。
  */
-import { AUTO_MANAGER, DEVELOPMENT, DRAFT_FLOW, ROSTER_LIMIT, SALARY, STARTING } from '../data/balance';
+import { AUTO_MANAGER, DEVELOPMENT, DRAFT_FLOW, SALARY, STARTING } from '../data/balance';
 import { summarizeRoster, teamBudget, validateSummaryChange, type RosterSummary, type Violation } from './constraints';
 import { generateDraftCandidates } from './draft';
 import { calcOverall, calcPotentialOverall } from './player';
@@ -117,7 +117,7 @@ export function checkSigning(d: DraftState, teamId: string, candidateId: string,
     developmentCount: before.developmentCount + (squad === 'development' ? 1 : 0),
     payroll: before.payroll + salary,
   };
-  return validateSummaryChange(before, after, teamBudget(team));
+  return validateSummaryChange(before, after, teamBudget(team), DRAFT_FLOW.rosterLimit);
 }
 
 /**
@@ -129,7 +129,7 @@ function signingFits(d: DraftState, teamId: string, candidateId: string, squad: 
   const before = summaryOf(team);
   const cand = candOf(d, candidateId);
   const salary = squad === 'development' ? DEVELOPMENT.rookieSalary : SALARY.rookie[cand.origin as Exclude<Player['origin'], 'pro'>];
-  if (squad === 'regular' ? before.regularCount + 1 > ROSTER_LIMIT : before.developmentCount + 1 > DEVELOPMENT.maxCount) return false;
+  if (squad === 'regular' ? before.regularCount + 1 > DRAFT_FLOW.rosterLimit : before.developmentCount + 1 > DEVELOPMENT.maxCount) return false;
   return before.payroll + salary <= teamBudget(team);
 }
 

@@ -396,7 +396,7 @@ export function generateTeamStats(
           continue;
         }
         if (p.squad === 'development' && u < ABSENCE.injuryRate + ABSENCE.developmentNoPlayRate) {
-          absences[p.id] = { kind: 'development_noplay', label: '出場機会なし（育成）' };
+          absences[p.id] = { kind: 'development_noplay', label: '出場無し' };
           continue;
         }
       }

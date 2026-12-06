@@ -139,7 +139,7 @@ describe('育成 → 支配下登録（promoteToRoster）', () => {
     expect(promoteToRoster(tight, dev.id, offer).reason).toBe('constraint');
     const full: GameState = {
       ...rich,
-      teams: rich.teams.map((t) => (t.id === rich.playerTeamId ? { ...t, players: [...t.players, ...t.players.filter((p) => p.squad === 'regular').slice(0, 10).map((p, i) => ({ ...p, id: `ff${i}` }))] } : t)),
+      teams: rich.teams.map((t) => (t.id === rich.playerTeamId ? { ...t, players: [...t.players, ...t.players.filter((p) => p.squad === 'regular').slice(0, 70 - summarizeRoster(t.players).regularCount).map((p, i) => ({ ...p, id: `ff${i}` }))] } : t)),
     };
     expect(summarizeRoster(me(full).players).regularCount).toBe(70);
     expect(promoteToRoster(full, dev.id, offer).reason).toBe('constraint');

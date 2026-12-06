@@ -319,7 +319,7 @@ export interface CareerHigh {
 /** 出場しなかった理由 */
 export interface Absence {
   kind: 'injury' | 'development_noplay';
-  /** 表示用（例：右肘のけが / 出場機会なし（育成）） */
+  /** 表示用（例：右肘のけが / 出場無し） */
   label: string;
   /** 故障の部位（injury のとき） */
   part?: string;
@@ -335,7 +335,7 @@ export interface SeasonStats {
   /** 二軍成績（SeasonResult.farmBatting / farmPitching と同じ） */
   farmBatting: Record<string, BattingLine>;
   farmPitching: Record<string, PitchingLine>;
-  /** 前年に出場がなかった選手の理由（一軍・二軍とも成績がない選手のうち、故障・育成で出場機会なし）。新人（入団前）は含まない（absenceReason が補う） */
+  /** 前年に出場がなかった選手の理由（一軍・二軍とも成績がない選手のうち、故障・育成で出場機会なし）。入団前（新人）は含まない（absenceReason が補う） */
   absences?: Record<string, Absence>;
   /** 各リーグの MVP の選手ID（契約更改の査定用。開始時は省略） */
   mvp?: string[];
@@ -354,7 +354,7 @@ export interface PlayerSeasonStats {
 
 /** ---- オーナー評価 ---- */
 
-export type OwnerGoalKind = 'maxDebt' | 'rank' | 'cs' | 'csFinal' | 'japanSeries';
+export type OwnerGoalKind = 'maxDebt' | 'rank' | 'cs' | 'csFinal' | 'japanSeries' | 'improve' | 'champion';
 export type GameStatus = 'playing' | 'cleared' | 'fired' | 'timeUp';
 /** そのシーズンで到達した段階 */
 export type SeasonReach = 'missedPostseason' | 'csFirst' | 'csFinal' | 'japanSeries' | 'champion';
@@ -362,7 +362,7 @@ export type SeasonReach = 'missedPostseason' | 'csFirst' | 'csFinal' | 'japanSer
 export interface OwnerGoal {
   year: number;
   kind: OwnerGoalKind;
-  /** maxDebt: 許容する借金数 / rank: 順位 / それ以外は 0 */
+  /** maxDebt: 許容する借金数 / rank: 順位 / それ以外は 0（improve は前年より勝率向上、champion は日本一） */
   value: number;
   /** 表示用（例：借金25以内） */
   text: string;

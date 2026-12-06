@@ -30,20 +30,30 @@ function fake(state: GameState, rank: number, wins: number, champion = false): {
 }
 
 describe('goalForYear', () => {
-  it('年が進むほど段階的に厳しくなる（借金→順位→CS→日本シリーズ）', () => {
-    // 最大5シーズン制：借金 → Aクラス → CS進出 → CSファイナル → 日本シリーズ進出
+  it('1・2年目：前年より成績向上 → 3・4年目：Aクラス入り → 5年目：日本一', () => {
     const kinds = Array.from({ length: OWNER.maxYears }, (_, i) => goalForYear(i + 1).kind);
     expect(OWNER.maxYears).toBe(5);
-    expect(kinds).toEqual(['maxDebt', 'rank', 'cs', 'csFinal', 'japanSeries']);
-    expect(goalForYear(2).value).toBe(3);
-    expect(goalForYear(1).text).toContain('借金');
-    expect(goalForYear(2).text).toContain('Aクラス');
-    expect(goalForYear(3).text).toContain('CS進出');
+    expect(kinds).toEqual(['improve', 'improve', 'rank', 'rank', 'champion']);
+    expect(goalForYear(3).value).toBe(3);
+    expect(goalForYear(1).text).toBe('前年度より成績向上');
+    expect(goalForYear(2).text).toBe('前年度より成績向上');
+    expect(goalForYear(3).text).toContain('Aクラス');
+    expect(goalForYear(4).text).toContain('Aクラス');
+    expect(goalForYear(5).text).toBe('日本一');
   });
-  it('1年目の借金目標は、勝率.350の球団（50勝93敗＝借金43）が少し上積みすれば届く水準', () => {
-    const debtAt350 = 93 - 50;
-    expect(debtAt350).toBeGreaterThan(goalForYear(1).value);
-    expect(debtAt350 - goalForYear(1).value).toBeLessThanOrEqual(25); // 開始時のオフの補強で届く水準（勝率.43前後）
+  it('improve は勝率で判定：前年と同じ勝率は未達、わずかでも上回れば達成（引き分けに強い）', () => {
+    const prev = g0.lastSeasonRecords.find((r) => r.teamId === g0.playerTeamId)!;
+    const f = fake(g0, 5, prev.wins);
+    const same = evaluateSeason(g0, f.season, f.post);
+    const ev0 = { pct: f.season.final.find((r) => r.teamId === g0.playerTeamId)!.pct };
+    expect(ev0.pct <= prev.pct + 0.01).toBe(true);
+    const up = evaluateSeason(g0, fake(g0, 5, prev.wins + 5).season, fake(g0, 5, prev.wins + 5).post);
+    expect(up.achieved).toBe(true);
+    expect(up.goalGap).toBeLessThanOrEqual(0);
+    const down = evaluateSeason(g0, fake(g0, 6, prev.wins - 3).season, fake(g0, 6, prev.wins - 3).post);
+    expect(down.achieved).toBe(false);
+    expect(down.goalGap).toBeGreaterThan(0);
+    expect(typeof same.achieved).toBe('boolean');
   });
   it('開始時の GameState に1年目の目標が入っている', () => {
     expect(g0.owner).toEqual(initialOwnerState());
@@ -103,13 +113,15 @@ describe('evaluateSeason / settleOwner', () => {
     expect(s.state.owner.status).toBe('timeUp');
   });
   it('ステージ目標：CSファイナル/日本シリーズ到達の判定と goalGap', () => {
-    const y7: GameState = { ...g0, year: 4, owner: { ...g0.owner, goal: goalForYear(4) } };
-    expect(y7.owner.goal.kind).toBe('csFinal');
-    const f = fake(y7, 2, 80);
-    const ev = evaluateSeason(y7, f.season, f.post);
+    const y5: GameState = { ...g0, year: 5, owner: { ...g0.owner, goal: goalForYear(5) } };
+    expect(y5.owner.goal.kind).toBe('champion');
+    const f = fake(y5, 2, 80);
+    const ev = evaluateSeason(y5, f.season, f.post);
     expect(ev.reached).toBe('csFirst');
-    expect(ev.goalGap).toBe(1);
+    expect(ev.goalGap).toBe(3);
     expect(ev.achieved).toBe(false);
+    const w = fake(y5, 2, 80, true);
+    expect(evaluateSeason(y5, w.season, w.post).achieved).toBe(true);
   });
 });
 
@@ -117,11 +129,13 @@ describe('成績向上による続投', () => {
   /** 前年（開始時の前年成績）を指定した状態にする */
   const withPrev = (wins: number, rank: number): GameState => ({
     ...g0,
+    year: 3,
+    owner: { ...g0.owner, goal: goalForYear(3) },
     lastSeasonRecords: g0.lastSeasonRecords.map((r) => (r.teamId === g0.playerTeamId ? { ...r, wins, losses: 143 - wins, rank } : r)),
   });
   it('目標未達でも前年比で勝利数+10以上なら連続未達に数えず続投', () => {
     const st = withPrev(30, 6);
-    const f = fake(st, 5, 40 + OWNER.improvement.winsGain); // 50勝93敗 → 借金43 > 35 で未達だが +20 勝
+    const f = fake(st, 5, 40 + OWNER.improvement.winsGain); // 5位（Aクラス未達）だが +20 勝
     const s = settleOwner(st, f.season, f.post);
     expect(s.evaluation.achieved).toBe(false);
     expect(s.evaluation.retainedByImprovement).toBe(true);
@@ -150,7 +164,7 @@ describe('成績向上による続投', () => {
     const ok = settleOwner(st, f3.season, f3.post);
     expect(ok.evaluation.achieved).toBe(true);
     expect(ok.evaluation.retainedByImprovement).toBe(false);
-    const held: GameState = { ...withPrev(30, 6), owner: { ...g0.owner, consecutiveMisses: 1, warning: true } };
+    const held: GameState = { ...withPrev(30, 6), owner: { ...withPrev(30, 6).owner, consecutiveMisses: 1, warning: true } };
     const f = fake(held, 5, 45);
     const r = settleOwner(held, f.season, f.post);
     expect(r.evaluation.retainedByImprovement).toBe(true);

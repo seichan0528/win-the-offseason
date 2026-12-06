@@ -32,6 +32,7 @@ describe('前年に出場がなかった理由（absenceReason）', () => {
           expect(r!.part).toBeDefined();
         } else if (r!.kind === 'development_noplay') {
           noPlay++;
+          expect(r!.label).toBe('出場無し');
           expect(p.squad).toBe('development');
         }
       }
@@ -43,11 +44,11 @@ describe('前年に出場がなかった理由（absenceReason）', () => {
     expect(injuries / all(g).length).toBeLessThan(ABSENCE.injuryRate * 2);
     expect(absenceReason(g, 'zzz')).toBeNull();
   });
-  it('新人（今回のドラフトで入団）は「新人（入団前）」', () => {
+  it('新人（今回のドラフトで入団）は「入団前」', () => {
     const base = playSeason(g).state;
     const rookie = { ...all(base)[0]!, id: 'newbie', draftYear: base.year + 1 };
     const st: GameState = { ...base, year: base.year + 1, teams: base.teams.map((t, i) => (i === 0 ? { ...t, players: [...t.players, rookie] } : t)) };
-    expect(absenceReason(st, 'newbie')).toEqual({ kind: 'rookie', label: '新人（入団前）' });
+    expect(absenceReason(st, 'newbie')).toEqual({ kind: 'rookie', label: '入団前' });
   });
   it('シーズン後も同様（成績がない選手に理由が付く）。再現性がある', () => {
     const y = playSeason(g);
@@ -68,7 +69,7 @@ describe('自由契約プールの選手の出場なし', () => {
     for (const e of g.freeAgentPool) {
       const s = g.lastSeasonStats;
       const p = e.player;
-      expect(calcOverall(p)).toBeGreaterThanOrEqual(ABSENCE.poolLimitedOverall);
+      if (calcOverall(p) < ABSENCE.poolLimitedOverall) continue; // ランクC以下の即戦力級は対象外
       const r = absenceReason(g, p.id)!;
       expect(r.kind).toBe('injury');
       expect(r.part).toBeDefined();
@@ -83,7 +84,7 @@ describe('自由契約プールの選手の出場なし', () => {
         else expect((line as { ip: number }).ip).toBeLessThan(10);
       }
     }
-    expect(none + few).toBe(g.freeAgentPool.length);
+    expect(none + few).toBe(g.freeAgentPool.filter((e) => calcOverall(e.player) >= ABSENCE.poolLimitedOverall).length);
   });
   it('戦力外になってプールに入るランクB以上の選手も、同じ扱い（出場なし or 極端に少ない＋理由）。ランクC以下は変わらない', () => {
     const star = all(g).find((p) => p.squad === 'regular' && calcOverall(p) >= 65 && g.lastSeasonStats.batting[p.id] !== undefined && p.kind === 'batter')!;

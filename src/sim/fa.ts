@@ -11,7 +11,7 @@ import { limitStatsForPool } from './career';
 import { teamBudget, validateTransaction, type Violation } from './constraints';
 import { keepScore, performanceScore, type StatsLike } from './contracts';
 import { calcOverall, marketSalary } from './player';
-import { cloneRng, chance, nextFloat, nextNormal, shuffle, type RngState } from './rng';
+import { cloneRng, chance, nextFloat, nextInt, nextNormal, shuffle, type RngState } from './rng';
 import { teamStrength } from './season';
 import type { FaAsk, FaEntry, FaMarket, FaOffer, FaPromise, FaSigning, GameState, Player, Team } from './types';
 
@@ -41,6 +41,7 @@ export function declarationProbability(p: Player, teamStrengthGap: number, stats
   if (teamStrengthGap < 0) prob += d.weakTeamBonus;
   prob += (50 - p.morale) * d.moralePerPoint;
   if (p.age >= d.oldAge) prob -= d.oldPenalty;
+  if (p.kind === 'pitcher' && p.pitcherRole !== 'reliever') prob += d.pitcherBonus; // 先発・抑えの主力級
   return clamp(prob * d.scale, d.min, d.max);
 }
 
@@ -106,6 +107,68 @@ export function generateAiOffers(state: GameState, market: FaMarket, rng: RngSta
   return offers;
 }
 
+/** 他球団の関心（入札球団数）の目標範囲。評価値が高いほど多く、低いほど少ない */
+export function interestRange(score: number): { min: number; max: number } {
+  const c = FA.ai.interest;
+  const t = clamp((score - c.scoreLow) / (c.scoreHigh - c.scoreLow), 0, 1);
+  return { min: Math.round(c.goodMin * t), max: Math.round(c.poorMax + (c.goodMax - c.poorMax) * t) };
+}
+
+/**
+ * AI の入札数を、選手の評価に応じた関心の目標（interestRange）に近づける。多すぎれば抽選で取り下げ（元球団の残留提示は残す）、
+ * 少なすぎれば枠・予算に収まる球団が追加で入札する。teamIds は入札する AI 球団。入力の offers は変更しない。
+ */
+export function adjustAiInterest(state: GameState, market: FaMarket, offers: readonly FaOffer[], rng: RngState, teamIds: readonly string[]): FaOffer[] {
+  let out = [...offers];
+  const planned = new Map<string, number>();
+  const regular = new Map<string, number>();
+  for (const id of teamIds) {
+    const t = state.teams.find((x) => x.id === id)!;
+    planned.set(id, t.players.reduce((s, p) => s + p.contract.salary, 0) + out.filter((o) => o.teamId === id).reduce((s, o) => s + o.salary, 0));
+    regular.set(id, t.players.filter((p) => p.squad === 'regular').length + out.filter((o) => o.teamId === id).length);
+  }
+  const entries = [...market.entries].sort((a, b) => b.score - a.score || (a.player.id < b.player.id ? -1 : 1));
+  const targets = new Map<string, number>();
+  for (const e of entries) {
+    const r = interestRange(e.score);
+    targets.set(e.player.id, nextInt(rng, r.min, r.max));
+  }
+  // 1) 多すぎる入札を先に取り下げて、球団の予算・枠を空ける
+  for (const e of entries) {
+    const target = targets.get(e.player.id) as number;
+    const mine = out.filter((o) => o.playerId === e.player.id);
+    if (mine.length <= target) continue;
+    const removable = shuffle(rng, mine.filter((o) => o.teamId !== e.fromTeamId));
+    const drop = removable.slice(0, mine.length - target);
+    for (const o of drop) {
+      planned.set(o.teamId, (planned.get(o.teamId) as number) - o.salary);
+      regular.set(o.teamId, (regular.get(o.teamId) as number) - 1);
+    }
+    out = out.filter((o) => !drop.includes(o));
+  }
+  // 2) 少ない選手には、枠・予算に収まる球団が追加で入札する（評価の高い選手から）
+  for (const e of entries) {
+    const target = targets.get(e.player.id) as number;
+    const bidding = new Set(out.filter((o) => o.playerId === e.player.id).map((o) => o.teamId));
+    if (bidding.size >= target || e.player.squad !== 'regular') continue;
+    for (const teamId of shuffle(rng, teamIds)) {
+      if (bidding.size >= target) break;
+      if (bidding.has(teamId)) continue;
+      const team = state.teams.find((t) => t.id === teamId)!;
+      if ((regular.get(teamId) as number) >= ROSTER_LIMIT) continue;
+      const factor = FA.ai.offerFactorMin + nextFloat(rng) * (FA.ai.offerFactorMax - FA.ai.offerFactorMin);
+      const salary = Math.max(SALARY.min, roundSal(e.ask.salary * factor));
+      if ((planned.get(teamId) as number) + salary > teamBudget(team)) continue;
+      const st = standingInTeam(team, e.player);
+      out.push({ teamId, playerId: e.player.id, salary, years: e.ask.years, promise: st.rank === 0 ? 'starter' : 'none' });
+      planned.set(teamId, (planned.get(teamId) as number) + salary);
+      regular.set(teamId, (regular.get(teamId) as number) + 1);
+      bidding.add(teamId);
+    }
+  }
+  return out;
+}
+
 /**
  * FA市場を開く（FA宣言）。FA権取得済みで契約満了の選手が、性格・年齢・年俸満足度・チーム状況に応じた確率で宣言し、
  * 球団から外れて市場に入る（自球団・他球団とも。宣言しなかった選手は通常の契約更改へ）。
@@ -128,7 +191,19 @@ export function openFaMarket(state: GameState, opts: { autoPlayerTeam?: boolean 
   }
   // 開始時（前年成績が生成されたもの）は補強の余地を残すため上限を広げる（STARTING.faCap）
   const cap = state.lastSeasonStats.year === 0 ? STARTING.faCap : FA.declare.maxPerYear;
-  const chosen = new Set((declared.length > cap ? shuffle(rng, declared).slice(0, cap) : declared).map((d) => d.player.id));
+  // 投手と野手がほぼ同数になるように、多いほうを抽選で間引く（差は kindBalanceTol まで）。そのうえで上限を超えるときは、同じ比率を保って抽選
+  const tol = FA.declare.kindBalanceTol;
+  const shuffled = shuffle(rng, declared);
+  const pit = shuffled.filter((d) => d.player.kind === 'pitcher');
+  const bat = shuffled.filter((d) => d.player.kind === 'batter');
+  let nPit = Math.min(pit.length, bat.length + tol);
+  let nBat = Math.min(bat.length, pit.length + tol);
+  while (nPit + nBat > cap) {
+    if (nPit >= nBat) nPit--;
+    else nBat--;
+  }
+  const picked = [...pit.slice(0, nPit), ...bat.slice(0, nBat)];
+  const chosen = new Set(picked.map((d) => d.player.id));
   const entries: FaEntry[] = [];
   const teams = state.teams.map((t) => {
     const stay: Player[] = [];
@@ -143,7 +218,7 @@ export function openFaMarket(state: GameState, opts: { autoPlayerTeam?: boolean 
   // 自球団の入札は、手動なら submitFaOffer、おまかせなら autoSignPlayerTeam（finishFaPhase）で行う。ここでは AI 球団だけ
   const aiTeams = teams.filter((t) => t.id !== state.playerTeamId).map((t) => t.id);
   void opts;
-  market.offers = generateAiOffers(base, market, rng, aiTeams);
+  market.offers = adjustAiInterest(base, market, generateAiOffers(base, market, rng, aiTeams), rng, aiTeams);
   return { ...base, fa: { ...market }, rng: { s: rng.s } };
 }
 

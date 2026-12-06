@@ -8,11 +8,11 @@ import { advanceDraft, finishDraft, pendingAction, runAutoDraft, startDraft, sub
 import { computeFinance } from '../src/sim/owner';
 import { offseasonReady, playSeason, playYear } from '../src/sim/year';
 import { calcOverall } from '../src/sim/player';
-import { advanceToDraft, finishFaPhase, finishOffseason, finishRelease } from '../src/sim/offseasonFlow';
+import { advanceToDraft, finishFaPhase, finishOffseason } from '../src/sim/offseasonFlow';
 import { analyzeSeason } from '../src/sim/analysis';
 import { formerStarsOf } from '../src/sim/team';
 import { autoRenewPlayerTeam } from '../src/sim/contracts';
-import { autoOffseason, newGame } from './helpers';
+import { autoOffseason, newGame, finishReleaseTrim } from './helpers';
 import type { GameState } from '../src/sim/types';
 
 const g = newGame('flow');
@@ -182,7 +182,7 @@ describe('元球団の育成再契約・二軍成績の評価', () => {
     const ok = signFromPool(rich, g.playerTeamId, p0.id, { ...ask, squad: 'development' });
     expect(ok.ok).toBe(true);
     expect(me(ok.state).players.find((p) => p.id === p0.id)!.squad).toBe('development');
-    expect(signFromPool(rich, g.playerTeamId, p0.id, { salary: ask.salary - 50, years: 1, squad: 'development' }).reason).toBe('offer_too_low');
+    expect(signFromPool(rich, g.playerTeamId, p0.id, { salary: Math.round(ask.salary * 0.2), years: 1, squad: 'development' }).reason).toBe('offer_too_low');
   });
   it('二軍成績が評価に反映される（一軍より低い重み）', () => {
     const p = me(g).players.find((x) => x.kind === 'batter')!;
@@ -282,7 +282,7 @@ describe('新しい1年の流れ（まとめ → 戦力外 → ドラフト → 
     const done = advanceDraft(startDraft(adv.state), { autoPlayer: true });
     const rel = finishDraft(done);
     expect(rel.phase).toBe('release');
-    const rel1 = finishRelease(rel, {});
+    const rel1 = finishReleaseTrim(rel, {});
     expect(rel1.released.every((e) => e.fromTeamId !== g.playerTeamId)).toBe(true); // 手動ではプレイヤーの戦力外は選んだ分だけ
     const fa = rel1.state;
     expect(fa.phase).toBe('fa');
@@ -321,7 +321,7 @@ describe('新しい1年の流れ（まとめ → 戦力外 → ドラフト → 
   });
   it('保留は持ち越せない：保留（低額提示で未合意）のまま finishOffseason は通らない。再提示で合意すれば通る。モチベ低下は残る', () => {
     const y = playSeason(autoOffseason(g));
-    let s = finishFaPhase(openFaMarket(finishRelease(finishDraft(advanceDraft(startDraft(advanceToDraft(y.state).state, y.season), { autoPlayer: true }))).state)).state;
+    let s = finishFaPhase(openFaMarket(finishReleaseTrim(finishDraft(advanceDraft(startDraft(advanceToDraft(y.state).state, y.season), { autoPlayer: true }))).state)).state;
     const todo = unresolvedContracts(s);
     expect(todo.length).toBeGreaterThan(0);
     const p = todo[0]!;
@@ -353,7 +353,7 @@ describe('新しい1年の流れ（まとめ → 戦力外 → ドラフト → 
     const victim = me(relPhase).players.find((p) => p.squad === 'regular' && p.contract.yearsLeft > 1 && !isRecentDraftee(p, relPhase.year))!; // 契約が残っていても戦力外にできる
     const rel0 = releasePlayer(relPhase, victim.id);
     expect(rel0.ok).toBe(true);
-    const rel = finishRelease(rel0.state, {});
+    const rel = finishReleaseTrim(rel0.state, {});
     expect(rel.state.freeAgentPool.some((e) => e.player.id === victim.id)).toBe(true);
     const opened = openFaMarket(rel.state);
     // 自由契約プールからの獲得もこの段階：元球団（自球団）は支配下では不可
@@ -378,7 +378,7 @@ describe('新しい1年の流れ（まとめ → 戦力外 → ドラフト → 
   it('戦力外の段階で AI も戦力外を決める（契約満了で基準未満の選手が自由契約プールへ）。新人保護中の選手は切らない', () => {
     const y = playSeason(autoOffseason(g));
     const adv = finishDraft(advanceDraft(startDraft(advanceToDraft(y.state).state, y.season), { autoPlayer: true }));
-    const rel = finishRelease(adv, {});
+    const rel = finishReleaseTrim(adv, {});
     expect(rel.released.length).toBeGreaterThan(0);
     for (const e of rel.released) {
       expect(e.player.contract.yearsLeft).toBe(0);
@@ -458,7 +458,7 @@ describe('autoRenewPlayerTeam（プレイヤー球団の契約満了者だけを
   it('契約満了者がいなくなり、プールへの追加・rng更新まで完結。AI球団は変わらない', () => {
     const y = playSeason(autoOffseason(g));
     const drafted = finishDraft(advanceDraft(startDraft(advanceToDraft(y.state).state, y.season), { autoPlayer: true }));
-    const before = finishFaPhase(openFaMarket(finishRelease(drafted, {}).state)).state;
+    const before = finishFaPhase(openFaMarket(finishReleaseTrim(drafted, {}).state)).state;
     expect(unresolvedContracts(before).length).toBeGreaterThan(0);
     const r = autoRenewPlayerTeam(before);
     expect(unresolvedContracts(r.state)).toEqual([]);

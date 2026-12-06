@@ -1,4 +1,6 @@
-import { GROWTH_CURVE, PLAYER_DEFAULTS, RETIREMENT } from '../data/balance';
+import { PLAYER_DEFAULTS, RETIREMENT, STATS } from '../data/balance';
+import { performanceZ } from './appraisal';
+import type { StatsLike } from './contracts';
 import { applyAnnualGrowth, type GrowthOptions } from './growth';
 import { calcOverall } from './player';
 import { cloneRng, nextFloat } from './rng';
@@ -24,17 +26,21 @@ export interface OffseasonResult {
   expiredContracts: ExpiredContract[];
 }
 
-/** 引退確率（0〜1）。age はその時点（成長後）の年齢・能力で評価する */
-export function retirementProbability(p: Player): number {
+/**
+ * 引退確率（0〜1）。age は判定時の年齢。stats は直近シーズンの成績（省略すると「成績なし」＝出場が少ない扱い）。
+ *   ・age ≥ RETIREMENT.forceAge（42歳を超えた）は必ず引退
+ *   ・37歳以下は引退しない
+ *   ・38歳以上は、成績が芳しくない（総合力が低い／一軍の出場が少ない／成績が期待より悪い）ときだけ、base + (age-38)×perYear
+ */
+export function retirementProbability(p: Player, stats?: StatsLike): number {
   if (p.age >= RETIREMENT.forceAge) return 1;
-  if (p.age < RETIREMENT.minAge) return 0;
-  const pastDecline = Math.max(0, p.age - GROWTH_CURVE[p.growthType].declineStartAge);
-  const weak = Math.max(0, RETIREMENT.lowOverall - calcOverall(p)) / 10;
-  const prob =
-    pastDecline * RETIREMENT.perYearPastDecline +
-    (p.age - RETIREMENT.minAge) * RETIREMENT.agePerYear +
-    weak * RETIREMENT.lowOverallPer10;
-  return Math.min(1, Math.max(0, prob));
+  if (p.age < RETIREMENT.poorMinAge) return 0;
+  const first = p.kind === 'batter' ? stats?.batting[p.id] : stats?.pitching[p.id];
+  const played = p.kind === 'batter' ? (first as { ab: number } | undefined)?.ab !== undefined && (first as { ab: number }).ab >= STATS.farm.minAb : first !== undefined && (first as { ip: number }).ip >= STATS.farm.minIp;
+  const z = performanceZ(p, stats);
+  const poor = calcOverall(p) < RETIREMENT.lowOverall || !played || (z !== null && z <= RETIREMENT.poorZ);
+  if (!poor) return 0;
+  return Math.min(1, RETIREMENT.base + (p.age - RETIREMENT.poorMinAge) * RETIREMENT.perYear);
 }
 
 /**
@@ -58,7 +64,7 @@ export function advanceYear(state: GameState, opts: GrowthOptions = {}): Offseas
     for (const p of team.players) {
       // 2. 引退（確率が0または1のときも乱数を消費して消費回数を一定に保つ）
       const roll = nextFloat(rng);
-      if (roll < retirementProbability(p)) {
+      if (roll < retirementProbability(p, state.lastSeasonStats)) {
         retired.push({ player: p, teamId: team.id, year: endedYear });
         continue;
       }

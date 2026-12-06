@@ -282,7 +282,19 @@ export const STARTING = {
    */
   playerPayrollRatio: { min: 0.66, max: 0.76 },
   faCap: 14,
-  poolVets: { min: 8, max: 10, overall: [68, 80] as readonly [number, number], age: [27, 33] as readonly [number, number] },
+  /** 開始時の自由契約プール：ランクA（総合力75以上）1〜2人・ランクB（65〜74）2〜3人（POOL_CAP と同じ）に、ランクCの即戦力級を数人 */
+  poolVets: {
+    /** ランクS（85以上）が出る確率（出る場合は1人まで。約5%＝20回に1回） */
+    sChance: 0.05,
+    sOverall: [85, 87] as readonly [number, number],
+    a: [1, 2] as readonly [number, number],
+    b: [2, 3] as readonly [number, number],
+    c: [3, 5] as readonly [number, number],
+    aOverall: [75, 80] as readonly [number, number],
+    bOverall: [65, 72] as readonly [number, number],
+    cOverall: [57, 62] as readonly [number, number],
+    age: [27, 33] as readonly [number, number],
+  },
   draftBoost: { S: 2, A: 1.5 } as Partial<Record<DraftTier, number>>,
   /** 開始時から在籍する若手（プロ1〜3年目）にも、まれに覚醒の素質持ち（非公開）を置く（確率は1人あたり） */
   youngTalent: { prob: 0.04, maxProYears: 3 },
@@ -291,7 +303,7 @@ export const STARTING = {
   exStars: { min: 2, max: 4, minAge: 26, maxAge: 34, topN: 3, departedYear: -1 },
   /** 球団史（開始前）：A年（2年前＝year -1）は日本一、同年オフに主力が流出（departedYear）、B年（前年＝year 0）はダントツ最下位。A年の成績（仮置き） */
   preHistoryA: { winsMin: 82, winsMax: 92 },
-  faHolders: { min: 3, max: 5, minAge: 29, maxAge: 37, minOverall: 70, yearsLeftMax: 2 },
+  faHolders: { min: 3, max: 5, minAge: 29, maxAge: 37, minOverall: 70, yearsLeftMax: 2, pitcherShare: 0.4, pitcherMinOverall: 70 },
 } as const;
 
 /** 人気（0〜100） */
@@ -305,6 +317,13 @@ export const POPULARITY = {
 export const ROSTER_COMPOSITION = {
   pitchers: { starter: 10, reliever: 16, closer: 4 },
   batters: { C: 4, '1B': 3, '2B': 4, '3B': 4, SS: 4, LF: 4, CF: 4, RF: 3 } as Record<BatterPosition, number>,
+  /**
+   * 開始時の支配下人数の範囲（球団ごとにランダム）。上の内訳（投手30＋野手30＝60人）が最小で、
+   * 超えた分（0〜7人）は extraWeights の比率で各ポジション・役割に上乗せする（控え・二番手の層）。
+   */
+  startRegularMin: 60,
+  startRegularMax: 67,
+  extraWeights: { 'P:starter': 2, 'P:reliever': 3, 'P:closer': 0.3, C: 1, '1B': 1, '2B': 1, '3B': 1, SS: 1, LF: 1, CF: 1, RF: 1 } as Record<string, number>,
   /** 開始時の育成人数の範囲 */
   developmentMin: 4,
   developmentMax: 8,
@@ -367,19 +386,22 @@ export const GROWTH = {
   policyMultiplier: { none: 1, batting: 1, pitching: 1 } as Record<'none' | 'batting' | 'pitching', number>,
 } as const;
 
-/** 引退（仮置き）。確率 = 衰え開始年齢超過年数×perYear + (年齢-minAge)×agePerYear + 低総合力ボーナス。forceAge 以上は必ず引退 */
+/**
+ * 引退（仮置き）。42歳を超えたら（判定時の年齢が forceAge 以上）必ず引退。37歳以下は原則引退しない。
+ * 38歳以上は、成績が芳しくない（一軍の出場が少ない／成績が期待より悪い／総合力が低い）場合にだけ、
+ * base + (年齢-poorMinAge)×perYear の確率で引退する。成績が良ければ引退しない。
+ */
 export const RETIREMENT = {
-  /** この年齢未満は引退しない（若手の整理は戦力外通告の領分） */
-  minAge: 30,
-  /** 成長型ごとの衰え開始年齢を超えた年数あたりの加算 */
-  perYearPastDecline: 0.06,
-  /** minAge からの年数あたりの加算 */
-  agePerYear: 0.01,
-  /** 総合力がこれ未満だと、10下回るごとに lowOverallPer10 を加算 */
-  lowOverall: 40,
-  lowOverallPer10: 0.08,
-  /** 必ず引退する年齢 */
-  forceAge: 42,
+  /** 成績が芳しくないときの引退判定を始める年齢 */
+  poorMinAge: 38,
+  /** 判定時の年齢がこれ以上なら必ず引退（42歳を超えたら） */
+  forceAge: 43,
+  /** 成績が芳しくないときの引退確率（38歳）と、1歳ごとの加算 */
+  base: 0.3,
+  perYear: 0.08,
+  /** 「芳しくない」の基準：総合力がこれ未満／一軍出場がない・少ない（打数 CAREER.minAb 未満など）／成績の標準化スコアがこれ以下 */
+  lowOverall: 48,
+  poorZ: -0.5,
 } as const;
 
 /** シーズン（仮置き。リーグ内5球団×25試合 + 交流戦6球団×3試合 = 143試合） */
@@ -662,6 +684,13 @@ export const CONTRACTS = {
   poolMaxOffseasons: 1,
   /** プレイヤーが提示すべき最低年俸（相場に対する倍率） */
   poolAskingFactor: 0.85,
+  /**
+   * 自由契約選手の年俸交渉。要求額（poolAsking）は目安で、選手ごとの受諾ライン（要求額に対する提示額の比率）以上なら合意する。
+   * ライン = base + 成績の評価（score-scoreRef）×perScore − プールで過ごしたオフ数×perOffseason − 高齢（ageRef 超）×perAge ± jitter。
+   * jitter は選手・年ごとに固定（再提示で引き直せない）。ラインは minLine〜maxLine。要求額以上は常に合意。
+   * 評価の高い・若い選手は強気（ラインが 1 に近い）、行き場のない選手（評価が低い・売れ残り・高齢）は低い年俸でも受ける。
+   */
+  poolNegotiation: { base: 0.9, jitter: 0.07, scoreRef: 62, perScore: 0.004, perOffseason: 0.06, ageRef: 31, perAge: 0.012, minLine: 0.6, maxLine: 1, closeRatio: 0.95 },
 } as const;
 
 /** ドラフト進行（仮置き） */
@@ -691,6 +720,8 @@ export const DRAFT_FLOW = {
   devMinValue: 46,
   aiMaxDevPicks: 3,
   devMaxRounds: 4,
+  /** ドラフトで指名できる支配下の上限（70人枠を超えて指名できる。超えた分は戦力外の段階で70人以下に調整する） */
+  rosterLimit: 75,
   /** 新人の契約年数（ユーザー決定：支配下1年・育成3年） */
   rookieYearsRegular: 1,
   rookieYearsDevelopment: 3,
@@ -726,15 +757,14 @@ export const OWNER = {
    * 年ごとの目標。各行は fromYear〜toYear に適用。
    * maxDebt: 借金（負け越し数）が value 以内（開始時はダントツ最下位＝借金40台からの上積みを前提）。
    * rank: リーグ内 value 位以内。cs: CS進出。csFinal: CSファイナルステージ進出。japanSeries: 日本シリーズ進出。
-   * 最大5シーズン制：1年目 借金20以内 → 2年目 Aクラス → 3年目 CS進出 → 4年目 CSファイナル → 5年目 日本シリーズ進出（仮置き）。
+   * improve: 前年より勝率が上がる（引き分けに強い勝率で判定。前年＝開始年は生成された前年成績）。champion: 日本一。
+   * 最大5シーズン制：1・2年目 前年より成績向上 → 3・4年目 Aクラス入り（3位以内） → 5年目 日本一。
    */
   goals: [
-    { fromYear: 1, toYear: 1, kind: 'maxDebt', value: 20 },
-    { fromYear: 2, toYear: 2, kind: 'rank', value: 3 },
-    { fromYear: 3, toYear: 3, kind: 'cs', value: 0 },
-    { fromYear: 4, toYear: 4, kind: 'csFinal', value: 0 },
-    { fromYear: 5, toYear: 5, kind: 'japanSeries', value: 0 },
-  ] as readonly { fromYear: number; toYear: number; kind: 'maxDebt' | 'rank' | 'cs' | 'csFinal' | 'japanSeries'; value: number }[],
+    { fromYear: 1, toYear: 2, kind: 'improve', value: 0 },
+    { fromYear: 3, toYear: 4, kind: 'rank', value: 3 },
+    { fromYear: 5, toYear: 5, kind: 'champion', value: 0 },
+  ] as readonly { fromYear: number; toYear: number; kind: 'maxDebt' | 'rank' | 'cs' | 'csFinal' | 'japanSeries' | 'improve' | 'champion'; value: number }[],
   /** 目標未達でも成績が大幅に向上していれば連続未達に数えず続投（どちらかを満たせば適用。仮置き） */
   improvement: {
     /** 前年比の勝利数増加 */
@@ -825,6 +855,8 @@ export const APPRAISAL = {
    * 相場との差の catchUp の割合だけ追加で埋める。相場より高い場合は何もしない（成績帯のダウンのみ）。
    */
   catchUp: 0.25,
+  /** 表示の帯は最終の増減率で決め直す：増減率の絶対値がこれ以内なら「据え置き」、相場への引き上げで上がったなら「アップ」 */
+  flatTolerance: 0.02,
   market: { factor: 0.8, zToOverall: 2.5, zMax: 8, titleBonus: 4, mvpBonus: 6, maxMultiple: 6 },
   farmWeight: 0.4,
   hold: {
@@ -858,12 +890,27 @@ export const RENEWAL = {
 } as const;
 
 /** FA（フリーエージェント）。仮置き */
+/**
+ * 自由契約プールのランク上限（開始時・どの年も）。総合力ランクA以上（75〜）は a 人、B（65〜74）は b 人の範囲（人数は年ごとに抽選）。
+ * 上限を超える分は、総合力の低い順に AI 球団が拾う（枠・予算に空きがあれば）か、拾い手がいなければ引退扱いでプールから消える。
+ */
+export const POOL_CAP = {
+  /** 開始時（初年度のオフ）。S は STARTING.poolVets.sChance の確率で1人まで（ここでは上限1） */
+  start: { s: [0, 1] as readonly [number, number], a: [1, 2] as readonly [number, number], b: [2, 3] as readonly [number, number] },
+  /** 2年目以降 */
+  later: { s: [0, 0] as readonly [number, number], a: [0, 1] as readonly [number, number], b: [1, 3] as readonly [number, number] },
+} as const;
+
 export const FA = {
   /** FA宣言確率 = base + 性格 + 年俸不満 + 弱いチーム + モチベ低下 − 高齢。[min,max] に収める */
   declare: {
     /** 宣言できるのは総合力がこれ以上（ランクB）の選手だけ。リーグ全体で毎年3〜6人程度になるよう scale で調整 */
     minOverall: 65,
     scale: 0.8,
+    /** 投手（先発・抑え）の宣言確率への加算（FA市場に投手が少なくならないように） */
+    pitcherBonus: 0,
+    /** 宣言者の投手と野手の人数差の許容（投手が野手より tol 人を超えて多い、またはその逆にならないよう抽選で間引く）。ほぼ同数にする */
+    kindBalanceTol: 1,
     /** 1年にFA宣言できる人数の上限（リーグ全体）。これを超えたら抽選 */
     maxPerYear: 6,
     base: 0.55,
@@ -930,5 +977,10 @@ export const FA = {
     offerFactorMax: 1.15,
     /** 入札する最低の評価値（keepScore） */
     minScore: 48,
+    /**
+     * 他球団の関心（入札球団数）の目標。評価値（keepScore）が scoreLow 以下なら 0〜poorMax 球団、scoreHigh 以上なら goodMin〜goodMax 球団、
+     * 間は線形に補間（下限 = round(goodMin×t)、上限 = round(poorMax + (goodMax-poorMax)×t)）。入札は実際の枠・予算に収まる範囲で増減する
+     */
+    interest: { scoreLow: 62, scoreHigh: 78, poorMax: 2, goodMin: 2, goodMax: 9 },
   },
 } as const;

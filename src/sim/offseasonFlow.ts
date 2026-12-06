@@ -10,10 +10,11 @@
  * 開始時（lastSeasonStats.year === 0）は引退・契約消化・成長を行わない（生成時点の状態が「今」）。
  * 各段階の入力 state は変更しない。
  */
-import { CONTRACTS, FA, PLAYER_DEFAULTS } from '../data/balance';
+import { CONTRACTS, FA, PLAYER_DEFAULTS, ROSTER_LIMIT } from '../data/balance';
 import { calcOverall, calcPotentialOverall, marketSalary } from './player';
 import {
   agePool,
+  capPoolRanks,
   autoRenewProtected,
   isRecentDraftee,
   isRookieProtected,
@@ -62,7 +63,7 @@ export function advanceToDraft(state: GameState): AdvanceToDraftResult {
     const kept: Player[] = [];
     for (const p of team.players) {
       const roll = nextFloat(rng); // 確率が0/1でも乱数を消費して消費回数を一定に保つ
-      if (roll < retirementProbability({ ...p, age: p.age + 1 })) {
+      if (roll < retirementProbability({ ...p, age: p.age + 1 }, state.lastSeasonStats)) {
         retired.push({ player: p, teamId: team.id, year: state.year });
         continue;
       }
@@ -135,8 +136,20 @@ export function aiReleaseCandidates(state: GameState, teamId: string): Player[] 
     for (const p of rest) {
       if (trimmed >= c.maxSecond || payroll <= teamBudget(team)) break;
       out.push(p);
+      taken.add(p.id);
       payroll -= p.contract.salary;
       trimmed++;
+    }
+  }
+  // どんな場合でも、70人以下になるまで（ドラフトで枠を超えた分）
+  if (regular > ROSTER_LIMIT) {
+    // 予算への影響（違約金の一括負担 - 浮く年俸）が小さい選手から（評価の低い順）
+    const burden = (p: Player): number => penaltyOf(p).total - p.contract.salary;
+    for (const p of cuttable.filter((x) => !taken.has(x.id)).sort((x, y) => burden(x) - burden(y) || byScore(x, y))) {
+      if (regular <= ROSTER_LIMIT) break;
+      out.push(p);
+      taken.add(p.id);
+      regular--;
     }
   }
   return out;
@@ -148,6 +161,18 @@ export interface FinishReleaseResult {
   released: PoolEntry[];
   /** 戦力外にする代わりに育成選手として再契約した選手のID（若くて潜在のある選手。自由契約プールには入らない） */
   toDevelopment: string[];
+  /** false：自球団の支配下が70人を超えていて進めない（state は変わらない）。省略時は true */
+  ok?: boolean;
+  blockers?: OffseasonBlocker[];
+}
+
+/** 支配下が上限を超えているときの未了項目（戦力外の段階） */
+export function rosterOverBlocker(state: GameState): OffseasonBlocker | null {
+  const t = state.teams.find((x) => x.id === state.playerTeamId);
+  const n = t ? t.players.filter((p) => p.squad === 'regular').length : 0;
+  return n > ROSTER_LIMIT
+    ? { step: 'release', action: 'releasePlayer', message: `支配下が${n}人です。${ROSTER_LIMIT}人以下になるまで戦力外にしてください` }
+    : null;
 }
 
 /**
@@ -157,6 +182,10 @@ export interface FinishReleaseResult {
  */
 export function finishRelease(state: GameState, opts: { autoPlayerTeam?: boolean } = {}): FinishReleaseResult {
   if (state.phase !== 'release') return { state, released: [], toDevelopment: [] };
+  if (!opts.autoPlayerTeam) {
+    const b = rosterOverBlocker(state);
+    if (b) return { state, released: [], toDevelopment: [], ok: false, blockers: [b] };
+  }
   let cur = state;
   const released: PoolEntry[] = [];
   const toDevelopment: string[] = [];
@@ -187,6 +216,7 @@ export function finishRelease(state: GameState, opts: { autoPlayerTeam?: boolean
     cur = autoReleasePlayerTeam(cur);
     released.push(...cur.freeAgentPool.slice(before));
   }
+  cur = capPoolRanks(cur).state;
   return { state: { ...cur, phase: 'fa' }, released, toDevelopment };
 }
 
@@ -226,13 +256,13 @@ export function finishFaPhase(state: GameState, opts: { autoPlayerTeam?: boolean
     released.push(...r.released);
     return r.team;
   });
-  const next: GameState = {
+  const next: GameState = capPoolRanks({
     ...ai.state,
     teams,
     freeAgentPool: [...ai.state.freeAgentPool, ...released],
     rng: { s: rng.s },
     phase: 'contracts',
-  };
+  }).state;
   return { state: next, fa, poolSignings: ai.signings, renewed, released };
 }
 
@@ -324,7 +354,7 @@ export function offseasonReady(state: GameState): OffseasonReadiness {
       blockers.push({ step: 'summary', action: 'advanceToDraft', message: 'シーズンのまとめを終えて、ドラフトの段階へ進んでください' });
       break;
     case 'release':
-      blockers.push({ step: 'release', action: 'finishRelease', message: '戦力外の選択を締め切ってください（誰も切らなくても締め切りが必要です）' });
+      blockers.push(rosterOverBlocker(state) ?? { step: 'release', action: 'finishRelease', message: '戦力外の選択を締め切ってください（誰も切らなくても締め切りが必要です）' });
       break;
     case 'draft':
       blockers.push({ step: 'draft', action: 'finishDraft', message: 'ドラフトが未完了です（指名を終えて確定してください）' });

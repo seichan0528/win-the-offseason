@@ -106,7 +106,7 @@ describe('プール', () => {
   it('プレイヤーが獲得：提示不足は拒否、枠・予算超過は拒否、条件を満たせば成功', () => {
     const e = pool.find((x) => x.player.squad === 'regular')!;
     const ask = poolAsking(e.player);
-    expect(signFromPool(r.state, g.playerTeamId, e.player.id, { salary: ask.salary - 50, years: 1 }).reason).toBe('offer_too_low');
+    expect(signFromPool(r.state, g.playerTeamId, e.player.id, { salary: Math.round(ask.salary * 0.3), years: 1 }).reason).toBe('offer_too_low');
     expect(signFromPool(r.state, 'nope', e.player.id, ask).reason).toBe('not_found');
     expect(signFromPool(r.state, g.playerTeamId, 'zzz', ask).reason).toBe('not_in_pool');
     // 予算ぎりぎり（年俸総額=予算）のプレイヤー球団 → 獲得は拒否される

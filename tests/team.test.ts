@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TEAM_DEFS } from '../src/data/names';
-import { BUDGET, RIVALS, STARTING, DEVELOPMENT, LEAGUE, ROSTER_LIMIT } from '../src/data/balance';
+import { BUDGET, RIVALS, STARTING, DEVELOPMENT, LEAGUE, ROSTER_LIMIT, ROSTER_COMPOSITION } from '../src/data/balance';
 import { canApply, summarizeRoster, validateRoster, validateTeam, validateTransaction } from '../src/sim/constraints';
 import { generatePlayer, calcOverall } from '../src/sim/player';
 import { createRng } from '../src/sim/rng';
@@ -21,19 +21,20 @@ describe('newGame', () => {
     expect(g.year).toBe(1);
     expect(g.teams.some((t) => t.id === g.playerTeamId)).toBe(true);
   });
-  it('各球団 支配下60・育成は範囲内、投手30/野手30、ID一意', () => {
+  it('各球団 支配下は60〜67人（ランダム）・育成は範囲内、投手30人以上/野手30人以上、ID一意', () => {
     const g = newGame('roster');
     const ids = new Set<string>();
     for (const t of g.teams) {
       const s = summarizeRoster(t.players);
-      expect(s.regularCount).toBe(60); // 10枠の空きを残してドラフト・開始時FAに備える
+      expect(s.regularCount).toBeGreaterThanOrEqual(ROSTER_COMPOSITION.startRegularMin);
+      expect(s.regularCount).toBeLessThanOrEqual(ROSTER_COMPOSITION.startRegularMax);
       expect(s.regularCount).toBeLessThan(ROSTER_LIMIT);
       expect(s.developmentCount).toBeGreaterThanOrEqual(4);
       expect(s.developmentCount).toBeLessThanOrEqual(DEVELOPMENT.maxCount);
       const reg = t.players.filter((p) => p.squad === 'regular');
-      expect(reg.filter((p) => p.kind === 'pitcher')).toHaveLength(30);
-      expect(reg.filter((p) => p.kind === 'pitcher' && p.pitcherRole === 'closer')).toHaveLength(4);
-      expect(reg.filter((p) => p.position === 'C')).toHaveLength(4);
+      expect(reg.filter((p) => p.kind === 'pitcher').length).toBeGreaterThanOrEqual(30);
+      expect(reg.filter((p) => p.kind === 'pitcher' && p.pitcherRole === 'closer').length).toBeGreaterThanOrEqual(4);
+      expect(reg.filter((p) => p.position === 'C').length).toBeGreaterThanOrEqual(4);
       for (const p of t.players) {
         expect(ids.has(p.id)).toBe(false);
         ids.add(p.id);

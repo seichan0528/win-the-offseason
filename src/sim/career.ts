@@ -123,7 +123,7 @@ export type AbsenceKind = Absence['kind'] | 'rookie' | 'other';
 
 /**
  * 前年に一軍・二軍とも成績がない理由（成績がある選手は null）。UI 用。
- *   rookie：新人（今回のドラフト・入団前）／ injury：故障（部位つき。label 例「右肘のけが」）／ development_noplay：育成で出場機会なし／ other：理由の記録なし
+ *   rookie：入団前（今回のドラフトで入団）／ injury：故障（部位つき。label 例「右肘のけが」）／ development_noplay：育成で出場無し／ other：理由の記録なし
  */
 export function absenceReason(state: GameState, playerId: string): { kind: AbsenceKind; label: string; part?: string; limited?: boolean } | null {
   const s = state.lastSeasonStats;
@@ -138,7 +138,7 @@ export function absenceReason(state: GameState, playerId: string): { kind: Absen
   }
   const p = findPlayerAnywhere(state, playerId);
   if (!p) return null;
-  if (p.draftYear !== undefined && p.draftYear >= state.year) return { kind: 'rookie', label: '新人（入団前）' };
+  if (p.draftYear !== undefined && p.draftYear >= state.year) return { kind: 'rookie', label: '入団前' };
   return { kind: 'other', label: '出場なし' };
 }
 

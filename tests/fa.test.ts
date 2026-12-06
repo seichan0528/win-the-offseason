@@ -9,11 +9,11 @@ import {
 } from '../src/sim/fa';
 import { advanceYear } from '../src/sim/offseason';
 import { runAutoDraft } from '../src/sim/draftFlow';
-import { advanceToDraft, finishRelease } from '../src/sim/offseasonFlow';
+import { advanceToDraft } from '../src/sim/offseasonFlow';
 import { calcOverall, generatePlayer } from '../src/sim/player';
 import { createRng } from '../src/sim/rng';
 import { playSeason, playYear } from '../src/sim/year';
-import { newGame } from './helpers';
+import { newGame, finishReleaseTrim } from './helpers';
 import type { FaOffer, GameState, Player } from '../src/sim/types';
 
 /** FA権を持つ契約満了選手を多めに用意した状態（FA権の取得には長い年数がかかるため） */
@@ -144,7 +144,9 @@ describe('選手の移籍先決定（faUtility / resolveFaMarket）', () => {
     expect(own('loyal')).toBeGreaterThan(own('balanced'));
   });
   it('確定：移籍は制約を満たし、選手は重複せず、FA権がリセットされ、成立しなければ元球団へ戻る（宣言残留）', () => {
-    const r = resolveFaMarket(opened, { autoPlayerTeam: false });
+    // 提示のない選手を数人混ぜて、宣言残留を作る（AI の入札は関心の目標に合わせて十分あるため）
+    const noBid = new Set(m.entries.slice(0, 2).map((e) => e.player.id));
+    const r = resolveFaMarket({ ...opened, fa: { ...m, offers: m.offers.filter((o) => !noBid.has(o.playerId)) } }, { autoPlayerTeam: false });
     expect(r.state.fa).toBeNull();
     expect(r.signings.length).toBeGreaterThan(0);
     expect(r.signings.length + r.stayedAfterDeclaring.length + r.unsigned.length).toBe(m.entries.length);
@@ -237,7 +239,7 @@ describe('プレイヤー球団の契約更改API', () => {
     const flat = { ...base0, personality: 'balanced' as const, morale: 50, contract: { salary: 4000, yearsLeft: 0 } };
     const st: GameState = { ...rich, lastSeasonStats: { ...rich.lastSeasonStats, batting: {}, pitching: {}, farmBatting: {}, farmPitching: {} }, teams: rich.teams.map((t) => (t.id === s0.playerTeamId ? { ...t, players: t.players.map((p) => (p.id === p0.id ? flat : p)) } : t)) };
     const ap = renewalDemand(flat, st.lastSeasonStats);
-    expect(ap.salary).toBe(4000); // 成績なし＝据え置き査定
+    expect(ap.salary).toBeGreaterThanOrEqual(4000); // 成績なし＝据え置き（能力の相場に届かなければ相場まで引き上げ）
     expect(renewPlayer(st, flat.id, { salary: ap.salary, years: 1 }).outcome).toBe('signed');
     expect(renewPlayer(st, flat.id, { salary: ap.salary * 2, years: 1 }).outcome).toBe('signed');
     expect(renewPlayer(st, flat.id, { salary: Math.round(ap.salary * 0.5), years: 1 }).outcome).toBe('held');
@@ -305,7 +307,7 @@ describe('playYear への組み込み', () => {
     expect(manual.state.fa).toBeNull();
     // 新しい流れ：戦力外 → ドラフト → FA市場（開く）→ 確定
     const drafted = runAutoDraft(advanceToDraft(manual.state).state, manual.season).state;
-    const opened = openFaMarket(finishRelease(drafted).state);
+    const opened = openFaMarket(finishReleaseTrim(drafted).state);
     expect(opened.fa).not.toBeNull();
     expect(resolveFaMarket(opened).state.fa).toBeNull();
   });

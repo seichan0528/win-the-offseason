@@ -4,7 +4,7 @@
  *   ・戦力外：枠と予算を空けるために、一軍に入らない低能力で伸びしろのない選手を必要な分だけ（autoReleasePlayerTeam）
  *   ・補強：チームの戦力値が最も上がる即戦力を、自由契約プールとFAから予算・枠の範囲で（autoSignPlayerTeam）
  */
-import { AUTO_MANAGER } from '../data/balance';
+import { AUTO_MANAGER, ROSTER_LIMIT } from '../data/balance';
 import { teamBudget } from './constraints';
 import { poolAsking, isRecentDraftee, isRookieProtected, releasePenalty, releasePlayer, signFromPool } from './contracts';
 import { faOfferInterest, submitFaOffer } from './fa';
@@ -46,6 +46,17 @@ export function autoReleasePlayerTeam(state: GameState): GameState {
       cur = r.state;
       cuts++;
     }
+  }
+  // ドラフトで70人を超えた分は、必ず70人以下になるまで（総合力の低い順に。新人・保護中は除く）
+  while (regularCount(myTeam(cur)) > ROSTER_LIMIT) {
+    const t = myTeam(cur);
+    const victim = t.players
+      .filter((p) => p.squad === 'regular' && !isRecentDraftee(p, cur.year) && !isRookieProtected(p, cur.year))
+      .sort((a, b) => calcOverall(a) - calcOverall(b) || (a.id < b.id ? -1 : 1))[0];
+    if (!victim) break;
+    const r = releasePlayer(cur, victim.id);
+    if (!r.ok) break;
+    cur = r.state;
   }
   return cur;
 }
@@ -94,7 +105,7 @@ export function autoSignPlayerTeam(state: GameState): GameState {
     const pick = best as Cand;
     skip.add(pick.player.id);
     // 支配下枠が埋まっていれば、不要な選手を戦力外にして空ける
-    if (regularCount(team) + pendingFa.length >= 70) {
+    if (regularCount(team) + pendingFa.length >= ROSTER_LIMIT) {
       const victim = cutCandidates(cur)[0];
       if (!victim) continue;
       const r = releasePlayer(cur, victim.id);

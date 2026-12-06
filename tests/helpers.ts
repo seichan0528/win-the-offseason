@@ -1,3 +1,4 @@
+import { autoReleasePlayerTeam } from '../src/sim/autoManager';
 import { generateLeague, startGame } from '../src/sim/team';
 import { runAutoDraft } from '../src/sim/draftFlow';
 import { openFaMarket } from '../src/sim/fa';
@@ -59,4 +60,11 @@ export function machineSlowdown(): number {
   }
   slowdownCache = Math.min(10, Math.max(1, best / 30));
   return slowdownCache;
+}
+
+/** 手動の戦力外締め切り用：ドラフトで70人を超えていたら、おまかせの判断で70人以下にしてから finishRelease する */
+export function finishReleaseTrim(state: GameState, opts: { autoPlayerTeam?: boolean } = {}): ReturnType<typeof finishRelease> {
+  const t = state.teams.find((x) => x.id === state.playerTeamId)!;
+  const over = t.players.filter((p) => p.squad === 'regular').length > 70;
+  return finishRelease(over && !opts.autoPlayerTeam ? autoReleasePlayerTeam(state) : state, opts);
 }
