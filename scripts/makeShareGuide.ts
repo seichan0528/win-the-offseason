@@ -30,8 +30,8 @@ function guide(L: ShareLayout, title: string): string {
   textBox('球団名', L.teamName, 7);
   textBox('リーグ名', L.leagueName, 5);
   if (L.emblem.show) {
-    const r = L.emblem.radius * 1.3;
-    box('GMランクのエンブレム', Math.round(L.emblem.x - r), Math.round(L.emblem.y - r), Math.round(r * 2), Math.round(r * 2.4));
+    const size = L.emblem.radius * 3; // 紋章画像は radius × 3 の正方形（x, y が中心）
+    box('GMランクの紋章（画像）', Math.round(L.emblem.x - size / 2), Math.round(L.emblem.y - size / 2), size, size);
   }
   textBox('称号（GMランク）', L.gmTitle, 9);
   textBox('見出し（◯年目で日本一！）', L.headline, 9);

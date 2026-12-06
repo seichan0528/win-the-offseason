@@ -4,7 +4,7 @@ import { LEAGUE_NAMES } from '../data/names';
 import type { GameState, LeagueAwards, Player, SeasonReach } from '../sim/types';
 import type { YearResult } from '../sim/year';
 import { fmtAvg, playerLabel } from './format';
-import { drawGmEmblem } from './emblemCanvas';
+import { loadRankImage } from './RankEmblem';
 import { gmRank } from './gmRank';
 import { SHARE_LAYOUT, SHARE_LAYOUT_LANDSCAPE, type ShareLayout, type TextEl } from '../data/shareLayout';
 import { loadImage, loadTeamLogo, teamInitial, teamStyle } from './TeamLogo';
@@ -72,6 +72,7 @@ async function renderCard(result: YearResult, L: ShareLayout): Promise<Blob> {
   // 画像の読み込み（背景・ロゴ。失敗したらコード製にもどる）
   const bgImg = L.useBackgroundImage ? await loadImage(L.backgroundPath) : null;
   const logo = L.logo.show ? await loadTeamLogo(me.id) : null;
+  const emblem = L.emblem.show ? await loadRankImage(gm.grade) : null;
 
   const canvas = document.createElement('canvas');
   canvas.width = W;
@@ -115,7 +116,12 @@ async function renderCard(result: YearResult, L: ShareLayout): Promise<Blob> {
     }
   }
 
-  if (L.emblem.show) drawGmEmblem(c, L.emblem.x, L.emblem.y, L.emblem.radius, gm.grade);
+  // GMランクの紋章（画像）。x, y は中心、画像は radius × 3 の正方形。読み込めないときだけランク文字
+  if (L.emblem.show) {
+    const size = L.emblem.radius * 3;
+    if (emblem) c.drawImage(emblem, L.emblem.x - size / 2, L.emblem.y - size / 2, size, size);
+    else text(gm.grade, L.emblem.x, L.emblem.y + L.emblem.radius * 0.5, L.emblem.radius * 1.6, { align: 'center', color: gm.color });
+  }
   el(L.gmTitle, gm.title);
   el(L.headline, title, cleared ? L.headline.color : L.headline.colorLose);
   el(L.mvp, `MVP：${mvpP ? playerLabel(mvpP) : 'なし'}`);

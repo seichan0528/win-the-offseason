@@ -20,6 +20,14 @@ const jobs: { src: string; out: string; width: number; height?: number; cover?: 
   { src: 'design/share/share-bg-portrait.png', out: 'public/share/share-bg-portrait.jpg', width: 1080, height: 1350, cover: true },
   { src: 'design/share/share-bg-landscape.png', out: 'public/share/share-bg-landscape.jpg', width: 1200, height: 675, cover: true },
 ];
+// GMランクの紋章（design/rank/SSS.png 〜 G.png → public/rank/*.webp、512×512、背景透過）
+const rankDir = join(root, 'design/rank');
+if (existsSync(rankDir)) {
+  for (const f of readdirSync(rankDir)) {
+    const m = /^([A-Z]+)\.png$/.exec(f);
+    if (m) jobs.push({ src: `design/rank/${f}`, out: `public/rank/${m[1]}.webp`, width: 512, height: 512 });
+  }
+}
 const logoDir = join(root, 'design/logos-original');
 if (existsSync(logoDir)) {
   for (const f of readdirSync(logoDir)) {

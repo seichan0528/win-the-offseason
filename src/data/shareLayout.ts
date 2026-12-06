@@ -75,7 +75,7 @@ export const SHARE_LAYOUT: ShareLayout = {
   /** リーグ名（東リーグ／西リーグ） */
   leagueName: { show: true, x: 620, y: 502, align: 'center', size: 26, color: '#aab6d8', bold: false, spacing: 6 },
 
-  /** GMランクのエンブレム。x, y は中心、radius は大きさ（外径） */
+  /** GMランクの紋章（画像）。x, y は中心、radius × 3 が画像の一辺 */
   emblem: { show: true, x: 540, y: 585, radius: 82 },
 
   /** GMランクの称号（例：電撃再建の立役者） */

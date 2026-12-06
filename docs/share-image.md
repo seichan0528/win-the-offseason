@@ -44,6 +44,16 @@
 
 （元の定義は `src/data/names.ts` の `TEAM_DEFS`。上から順に team-1, team-2, … です。）
 
+### GMランクの紋章画像
+
+| 置き場所 | 大きさ | 形式 |
+| --- | --- | --- |
+| `design/rank/SSS.png`、`SS.png`、`S.png`、`A.png`〜`G.png`（元画像） | 正方形（例：512×512）。背景は透明 | PNG |
+
+- 紋章の中に、ランク文字（SSS など）を描き込んでおいてください。結果画面とシェア画像（縦・横）に、そのまま使われます。
+- 置いたあと `npm run images` を実行すると、表示用の軽い画像（`public/rank/SSS.webp` など）が作られます。
+- 画像が読み込めなかったときだけ、ランク文字だけの簡易表示になります。
+
 ## 3. 要素の位置・大きさ・色を変える（`src/data/shareLayout.ts`）
 
 結果カードの「どこに・どんな大きさで・何色で」描くかは、`src/data/shareLayout.ts` のファイルに数字で書いてあります。**縦は `SHARE_LAYOUT`、横は `SHARE_LAYOUT_LANDSCAPE`** で、書式は同じです（横画像は 1200×675 の座標）。
@@ -62,7 +72,7 @@
 | `spacing` | 文字と文字の間隔（ピクセル） |
 | `maxWidth` | 文字が長いとき、この幅に収まるよう自動で小さくする |
 
-主な要素：`tagline`（キャッチコピー）、`logo`（球団ロゴ）、`teamName`（球団名）、`leagueName`（リーグ名）、`emblem`（GMランクのエンブレム。`radius` が大きさ）、`gmTitle`（称号）、`headline`（「◯年目で日本一！」）、`mvp`（MVP。初期値は非表示）、`timeline`（年表）、`titles`（タイトル獲得者リスト。`lineHeight` が行の間隔、`max` が最大人数）、`chronicle`（年表の一行まとめ。横画像用）、`hashtag`（ハッシュタグ）。
+主な要素：`tagline`（キャッチコピー）、`logo`（球団ロゴ）、`teamName`（球団名）、`leagueName`（リーグ名）、`emblem`（GMランクの紋章画像。x, y が中心、`radius` × 3 が画像の一辺）、`gmTitle`（称号）、`headline`（「◯年目で日本一！」）、`mvp`（MVP。初期値は非表示）、`timeline`（年表）、`titles`（タイトル獲得者リスト。`lineHeight` が行の間隔、`max` が最大人数）、`chronicle`（年表の一行まとめ。横画像用）、`hashtag`（ハッシュタグ）。
 
 ### 編集例
 

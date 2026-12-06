@@ -4,7 +4,7 @@ import { LEAGUE_NAMES } from '../data/names';
 import type { GameState } from '../sim/types';
 import type { YearResult } from '../sim/year';
 import { TeamLogo } from './TeamLogo';
-import { GmEmblem } from './GmEmblem';
+import { RankEmblem, preloadRankImages } from './RankEmblem';
 import { gmRank } from './gmRank';
 import { renderResultCard, renderResultCardLandscape } from './shareImage';
 import type { SeasonReach } from '../sim/types';
@@ -58,6 +58,8 @@ function SeasonStats({ result }: { result: YearResult }) {
     </div>
   );
 }
+
+preloadRankImages();
 
 interface Props { before: GameState; result: YearResult; onAgain: () => void }
 
@@ -167,7 +169,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   return (
     <section className="screen tall">
       <div className="gm-rank" style={{ borderColor: gm.color }}>
-        <GmEmblem grade={gm.grade} size={200} />
+        <RankEmblem grade={gm.grade} size={220} color={gm.color} />
         <div className="gm-title">{gm.title}</div>
         <div className="muted small">{gm.desc}</div>
       </div>
