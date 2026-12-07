@@ -13,7 +13,7 @@ import { recentFirstTeamLines } from '../sim/career';
 import type { Rank, PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from '../sim/types';
 import { playSe } from './sound';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { POSITION_LABEL, RANK_ORDER, formatMoney, playerLabel, roleLabel, playerLines, isGoodLine, teamName, vetClass } from './format';
+import { RANK_ORDER, formatMoney, playerLabel, roleLabel, playerLines, isGoodLine, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { SceneBackground, preloadImage } from './SceneBackground';
 
@@ -53,9 +53,10 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
   const [pform, setPform] = useState({ salary: 0, years: 1, squad: 'regular' as 'regular' | 'development' });
   const [pmsg, setPmsg] = useState<string | null>(null);
   const [poolSigned, setPoolSigned] = useState<PoolSigned[]>([]);
-  const [poolSort, setPoolSort] = useState<'perf' | 'overall' | 'age' | 'ask'>('perf');
-  const [poolKind, setPoolKind] = useState<'all' | 'pitcher' | 'batter'>('all');
-  const [poolPos, setPoolPos] = useState<string>('all');
+  // 自由契約は並べ替え・投手/野手の絞り込みなし：全員を前年の成績順（ランク→成績）で1つの一覧に出す
+  const poolSort = 'perf' as 'perf' | 'overall' | 'age' | 'ask';
+  const poolKind = 'all' as 'all' | 'pitcher' | 'batter';
+  const poolPos = 'all' as string;
   const [poolShown, setPoolShown] = useState(30);
   useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
   const [selId, setSelId] = useState<string | null>(null);
@@ -325,31 +326,6 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
       </div>
       {view === "pool" && (
         <>
-          <div className="tabs" role="tablist">
-            {([["all", "全て"], ["pitcher", "投手"], ["batter", "野手"]] as const).map(([k, l]) => (
-              <button key={k} role="tab" aria-selected={poolKind === k} className={poolKind === k ? "active" : ""} onClick={() => { setPoolKind(k); setPoolPos("all"); setPoolShown(30); }}>{l}</button>
-            ))}
-          </div>
-          <div className="row">
-            <label className="sort grow">
-              並べ替え
-              <select value={poolSort} onChange={(e) => { setPoolSort(e.target.value as typeof poolSort); setPoolShown(30); }}>
-                <option value="perf">成績順（前年）</option>
-                <option value="overall">総合力順</option>
-                <option value="age">若い順</option>
-                <option value="ask">要求年俸の安い順</option>
-              </select>
-            </label>
-            {poolKind === "batter" && (
-              <label className="sort">
-                守備
-                <select value={poolPos} onChange={(e) => { setPoolPos(e.target.value); setPoolShown(30); }}>
-                  <option value="all">全て</option>
-                  {["C", "1B", "2B", "3B", "SS", "LF", "CF", "RF"].map((x) => <option key={x} value={x}>{POSITION_LABEL[x]}</option>)}
-                </select>
-              </label>
-            )}
-          </div>
           {(() => {
             const perf = (e: PoolEntry) => {
               const st = getLastSeasonStats(gs, e.player.id);
@@ -366,7 +342,6 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
             return (
               <>
                 <LongPressHint />
-                <div className="muted small">{filtered.length}人{poolSort === "perf" ? "（前年の成績が良い順。成績なしは末尾）" : ""}</div>
                 <ul className="list list-scroll">
                   {filtered.length === 0 && <li className="card muted">該当する選手はいません</li>}
                   {filtered.slice(0, poolShown).map((e) => {
