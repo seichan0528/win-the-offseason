@@ -89,6 +89,12 @@ interface PlayerBase {
   /** プロ何年目（ドラフト入団1年目のシーズンが1。advanceYear で+1。移籍・自由契約でも継続。yearsWithTeam とは別） */
   proYears: number;
   /** キャリアハイ（過去のシーズンの一軍成績のベスト。career.ts）。未設定は記録なし */
+  /** ドラフト候補の「原石」（現在は低いが潜在を引き上げた素材型。スカウト評が素材を褒める文言になる）。draft.ts */
+  gem?: true;
+  /** 原石のうち、スカウト評に「何かを持っている」と書かれる候補（潜在ランクの分布が良い。DRAFT.gem.specialWeights）。draft.ts */
+  special?: true;
+  /** 「見るたびに上手くなる」候補（入団後すぐ上達。成長倍率 GROWTH.quickStudyMult。スカウト評の同文言と必ず一致）。draft.ts */
+  quickStudy?: true;
   careerHigh?: CareerHigh;
   /** 直近の一軍成績（最大3件、新しい順。一軍で成績が残ったシーズンのみ）。career.ts の recentFirstTeamLines で直近3年に絞って読む。自由契約の★判定などに使う */
   recentFirst?: { year: number; line: BattingLine | PitchingLine }[];

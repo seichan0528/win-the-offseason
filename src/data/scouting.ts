@@ -33,16 +33,23 @@ export const SCOUT_RAW = ['まだ線が細い', '体づくりはこれから'] a
 export const SCOUT_QUOTES = {
   immediate: ['すぐ一軍で使える', '1年目から戦力になる', '即戦力として計算できる'],
   polished: ['完成度は高い', '大崩れしないタイプ', '計算が立つ'],
-  growing: ['見るたびに上手くなる', '伸びしろは計り知れない', '数年後が楽しみ'],
+  growing: ['伸びしろは計り知れない', '数年後が楽しみ'],
+  /** 成長が速い候補（Player.quickStudy）だけに付く */
+  quick: ['見るたびに上手くなる'],
+  /** 原石（Player.gem。現在は低いが潜在を引き上げた候補）だけに付く */
+  gem: ['素材は悪くない', '化ければ面白い', '磨けば光る'],
   ambitious: ['向上心が強い', '練習の虫'],
   money: ['契約にはシビア', 'プロ意識が高い'],
   loyal: ['チーム愛が強い', '義理堅い性格'],
   balanced: ['性格がいい', '誰からも好かれる'],
-  fallback: ['素材は悪くない', '地道に育てたい', '化ければ面白い'],
+  fallback: ['地道に育てたい', '派手さはない', 'コツコツ型'],
 } as const;
 
 /** 化ける可能性を匂わせる一言（素質持ちに低確率で混ざる。素質のない選手にもごく稀に混ざるので、確実なヒントにはならない） */
-export const SCOUT_HINTS = ['何かを持っている', '底が知れない', '化けるかもしれない'] as const;
+export const SCOUT_HINTS = ['底が知れない', '化けるかもしれない'] as const;
+
+/** 原石の中でも潜在が高めの候補（Player.special）だけに付く一言（ランダムな匂わせ SCOUT_HINTS には混ぜない） */
+export const SCOUT_SPECIAL = '何かを持っている';
 
 /** 出身ごとの通算本塁打の言い方 */
 export const SCOUT_HR_PREFIX = { highschool: '高校通算', university: '大学通算', corporate: '社会人通算', independent: '独立リーグで通算', pro: '通算' } as const;

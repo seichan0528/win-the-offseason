@@ -347,6 +347,25 @@ export const DRAFT = {
     B: { weight: 27, potential: [68, 86], current: [55, 64], origin: { highschool: 60, university: 15, corporate: 10, independent: 15 }, growth: { early: 10, normal: 40, late: 50 } },
     C: { weight: 46.25, potential: [52, 64], current: [47, 56], origin: { highschool: 35, university: 20, corporate: 15, independent: 30 }, growth: { early: 25, normal: 50, late: 25 } },
   } as Record<DraftTier, { weight: number; potential: readonly [number, number]; current: readonly [number, number]; origin: Record<'highschool' | 'university' | 'corporate' | 'independent', number>; growth: Record<GrowthType, number> }>,
+  /**
+   * 原石：現在の総合力が低い（ランクD：maxCurrent 未満）素材型（tiers に含まれる階層）の候補のうち prob の割合は、潜在がランクS〜Bまで引き上がる。
+   * 潜在ランクの内訳は weights（S 5% / A 25% / B 70%）、各ランクの潜在総合力は potential の一様レンジ。スカウト評は「素材は悪くない」系の文言（SCOUT_QUOTES.gem）になる。
+   */
+  gem: {
+    tiers: ['B', 'C'] as readonly DraftTier[],
+    maxCurrent: 55,
+    prob: 0.12,
+    weights: { S: 5, A: 25, B: 70 } as Record<'S' | 'A' | 'B', number>,
+    potential: { S: [85, 90], A: [75, 84], B: [65, 74] } as Record<'S' | 'A' | 'B', readonly [number, number]>,
+    /** 原石のうち「何かを持っている」（スカウト評の一言。この文言は special の候補だけに付く）の割合と、その潜在ランクの内訳（S 10% / A 30% / B 60%） */
+    specialProb: 0.25,
+    specialWeights: { S: 10, A: 30, B: 60 } as Record<'S' | 'A' | 'B', number>,
+  },
+  /**
+   * 「見るたびに上手くなる」候補（quickStudy）：入団後 GROWTH.quickStudyYears 年は成長期の伸びに GROWTH.quickStudyMult が掛かる。
+   * この文言は quickStudy の候補にだけ付く（必ず一致）。原石は gemProb、それ以外は otherProb の確率。
+   */
+  quickStudy: { gemProb: 0.5, otherProb: 0.08 },
   /** 出身区分の比率（合計100にしておくと件数がそのまま人数になる） */
   originWeights: { highschool: 35, university: 30, corporate: 20, independent: 15 },
 } as const;
@@ -378,6 +397,9 @@ export const GROWTH = {
   declineNoiseSd: 1.2,
   /** 成長期の伸びの全体倍率（最大5シーズン制：若手が5年以内に戦力になるよう早める。潜在は超えない） */
   growthSpeed: 1.8,
+  /** 「見るたびに上手くなる」選手（Player.quickStudy）の成長倍率と、その対象になる在籍年数（プロ入り後 quickStudyYears 年目まで） */
+  quickStudyMult: 1.7,
+  quickStudyYears: 3,
   /** 成長期でも負になりうる下限（不調年） */
   minGain: -1,
   /** 育成選手の成長倍率（成長期の伸び（潜在までの残り÷残り年数）に掛ける。二軍で出場して鍛えられる分。潜在の上限は超えない） */

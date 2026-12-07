@@ -1,6 +1,6 @@
 import { AWAKENING, DRAFT } from '../data/balance';
-import { calcOverall, generatePlayer } from './player';
-import { nextFloat, nextInt, pickWeighted, shuffle, type RngState } from './rng';
+import { calcOverall, calcPotentialOverall, generatePlayer } from './player';
+import { chance, nextFloat, nextInt, pickWeighted, shuffle, type RngState } from './rng';
 import type { AgeOrigin, DraftTier, GrowthType, Player } from './types';
 
 /*
@@ -47,6 +47,21 @@ function floorCandidate(p: Player): Player {
   return cur;
 }
 
+/** 潜在総合力を [lo, hi] に収める（生成のぶれで外れた分を、全能力の潜在を±1ずつ動かして補正。現在の能力は下回らない） */
+function fitPotential(p: Player, lo: number, hi: number): Player {
+  let cur = p;
+  for (let i = 0; i < 60; i++) {
+    const v = calcPotentialOverall(cur);
+    const d = v < lo ? 1 : v > hi ? -1 : 0;
+    if (d === 0) break;
+    const potential = Object.fromEntries(
+      Object.entries(cur.potential).map(([k, x]) => [k, Math.min(100, Math.max((cur.abilities as unknown as Record<string, number>)[k] as number, (x as number) + d))]),
+    );
+    cur = { ...cur, potential } as unknown as Player;
+  }
+  return cur;
+}
+
 /**
  * ドラフト候補を生成（指名・抽選・スカウトは含まない）。並びはシャッフル済み。
  * 候補ごとに階層（SS/S/A/B/C。DRAFT.tiers の weight で抽選）を決め、階層ごとの潜在・現在能力のレンジ、出身区分、成長型で生成する。
@@ -68,17 +83,33 @@ export function generateDraftCandidates(
     const growthType = pickWeighted(rng, (Object.keys(cfg.growth) as GrowthType[]).map((k) => ({ value: k, weight: cfg.growth[k] })));
     const talent = nextFloat(rng) < AWAKENING.prob[tier];
     const hidden = talent ? nextInt(rng, AWAKENING.ceiling[0], AWAKENING.ceiling[1]) : undefined;
-    const gen = floorCandidate(
+    const current = nextInt(rng, cfg.current[0], cfg.current[1]);
+    let potential = nextInt(rng, cfg.potential[0], cfg.potential[1]);
+    let fit: readonly [number, number] | null = null;
+    let special = false;
+    // 原石：現在がランクDの素材型の一部は、潜在をランクS〜Bまで引き上げる
+    const gemCfg = DRAFT.gem;
+    const gem = (gemCfg.tiers as readonly DraftTier[]).includes(tier) && current < gemCfg.maxCurrent && chance(rng, gemCfg.prob);
+    if (gem) {
+      special = chance(rng, gemCfg.specialProb);
+      const w = special ? gemCfg.specialWeights : gemCfg.weights;
+      const rk = pickWeighted(rng, (['S', 'A', 'B'] as const).map((k) => ({ value: k, weight: w[k] })));
+      fit = gemCfg.potential[rk];
+      potential = nextInt(rng, fit[0], fit[1]);
+    }
+    const quick = chance(rng, gem ? DRAFT.quickStudy.gemProb : DRAFT.quickStudy.otherProb);
+    const gen0 = floorCandidate(
       generatePlayer(rng, {
         id: `p${id++}`,
         origin,
         growthType,
         draftTier: tier,
-        potentialOverall: nextInt(rng, cfg.potential[0], cfg.potential[1]),
-        currentOverall: nextInt(rng, cfg.current[0], cfg.current[1]),
+        potentialOverall: potential,
+        currentOverall: current,
       })
     );
-    list.push(hidden === undefined ? gen : { ...gen, hiddenCeiling: hidden });
+    const gen = fit ? fitPotential(gen0, fit[0], fit[1]) : gen0;
+    list.push({ ...gen, ...(hidden === undefined ? {} : { hiddenCeiling: hidden }), ...(gem ? { gem: true as const } : {}), ...(special ? { special: true as const } : {}), ...(quick ? { quickStudy: true as const } : {}) });
   }
   return { candidates: shuffle(rng, list), nextPlayerId: id };
 }

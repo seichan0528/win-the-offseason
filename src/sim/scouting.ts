@@ -4,7 +4,7 @@
  * （SCOUTING.noiseSd）を含み、真の値をそのまま示さない。
  */
 import { AWAKENING, SCOUTING } from '../data/balance';
-import { SCOUT_HINTS, SCOUT_HR_PREFIX, SCOUT_NEGATIVE, SCOUT_POSITIVE, SCOUT_QUOTES, SCOUT_RAW } from '../data/scouting';
+import { SCOUT_HINTS, SCOUT_HR_PREFIX, SCOUT_NEGATIVE, SCOUT_POSITIVE, SCOUT_QUOTES, SCOUT_RAW, SCOUT_SPECIAL } from '../data/scouting';
 import { calcOverall, calcPotentialOverall } from './player';
 import { createRng, nextFloat, nextNormal, nextInt, type RngState } from './rng';
 import type { Player } from './types';
@@ -79,7 +79,10 @@ export function scoutingReport(p: Player): ScoutingReport {
     gap >= SCOUTING.bigGap || (p.growthType === 'late' && gap >= SCOUTING.smallGap + 2) ? 'big' : gap <= SCOUTING.smallGap && p.growthType !== 'late' ? 'small' : 'mid';
   const ready = seenCurrent >= SCOUTING.immediateMin ? SCOUT_QUOTES.immediate : SCOUT_QUOTES.polished;
   let list: readonly string[];
-  if (truth === 'mid') {
+  // 成長が速い候補（quickStudy）・原石（gem）の文言は、その候補だけに付く（成長・潜在と必ず一致させる）。quickStudy が優先
+  if (p.quickStudy) list = SCOUT_QUOTES.quick;
+  else if (p.gem) list = SCOUT_QUOTES.gem;
+  else if (truth === 'mid') {
     if (seenCurrent >= SCOUTING.immediateMin) list = SCOUT_QUOTES.immediate;
     else if (p.personality === 'balanced' || p.personality === 'loyal' || p.personality === 'ambitious' || p.personality === 'money') {
       list = nextInt(rng, 0, 2) === 0 ? SCOUT_QUOTES[p.personality] : SCOUT_QUOTES.fallback;
@@ -92,5 +95,6 @@ export function scoutingReport(p: Player): ScoutingReport {
   // 覚醒の素質を「確実」には示さない：素質持ちに低確率で、素質なしにもごく稀に、匂わせの一言が混ざる
   const hint = p.hiddenCeiling !== undefined ? AWAKENING.hint.withTalent : AWAKENING.hint.without;
   if (nextFloat(rng) < hint && traits.length < 4) traits.push(pickOf(rng, SCOUT_HINTS));
+  if (p.special) traits.push(SCOUT_SPECIAL); // 「何かを持っている」は special の候補だけ（潜在の分布と必ず一致）
   return { headline, traits, quote };
 }

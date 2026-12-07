@@ -92,6 +92,7 @@ describe('ドラフト候補の分布（1ドラフト約100人）と寸評の一
     let smallOk = 0;
     for (const d of many({}, 60)) {
       for (const p of d) {
+        if (p.gem || p.quickStudy) continue; // 原石・見るたびに上手くなる候補の文言は固定（別テスト）
         const gap = calcPotentialOverall(p) - calcOverall(p);
         const truth = gap >= SCOUTING.bigGap || (p.growthType === 'late' && gap >= SCOUTING.smallGap + 2) ? 'big' : gap <= SCOUTING.smallGap && p.growthType !== 'late' ? 'small' : 'mid';
         const g = grow.has(scoutingReport(p).quote);
