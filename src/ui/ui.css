@@ -352,7 +352,8 @@ input[type=text], .field input:not([type=radio]), select { background: #0b1330; 
 .meta1 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .8rem; }
 .sal-up { color: #9be15d; }
 .sal-down { color: var(--danger); }
-.po-ch { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.po-ch { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+.po-ch .tag { white-space: nowrap; }
 .po-ch .when { font-size: .8em; margin-left: 2px; }
 
 /* 押しただけ（触れただけ）では黄色にしない。黄色の枠は「選択済み」のときだけ。hover はマウスのある端末だけ、ごく薄く */
@@ -421,7 +422,6 @@ h2.dev-title { color: #7ee2a0; border-left-color: #2fbf7a; }
 
 .card.cand.own-fa { border: 2px solid #ffd54a; box-shadow: 0 0 14px rgba(245,197,66,.45); }
 .own-fa-note { margin-left: 8px; color: #ffd54a; font-size: .8rem; font-weight: 700; }
-.debug-abil { border-top: 1px dashed var(--border); padding-top: 6px; display: flex; flex-direction: column; gap: 2px; }
 
 /* 球団選択：スクロールなしで12球団（東6・西6）が収まるよう、画面の高さに合わせて均等割り */
 .screen.team-select { height: calc(100dvh - 12px - 88px); min-height: 0; gap: 6px; padding-bottom: 0; }

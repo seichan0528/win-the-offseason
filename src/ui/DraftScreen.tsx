@@ -3,7 +3,7 @@ import { type Violation } from '../sim/constraints';
 import {
   advanceDraft, checkSigning, pendingAction, submitBid, submitPick, type DraftState,
 } from '../sim/draftFlow';
-import { calcOverall, calcPotentialOverall, rankFromOverall } from '../sim/player';
+import { calcOverall, rankFromOverall } from '../sim/player';
 import { scoutingReport } from '../sim/scouting';
 import type { GameState, Player } from '../sim/types';
 import { ORIGIN_LABEL, formatMoney, playerLabel, roleLabel, teamName, vetClass } from './format';
@@ -12,7 +12,6 @@ import { useScrollTop } from './useScrollTop';
 import { NeedBadge, NeedsCard, fitsNeed, needScore, useNeedKeys, useNeedSeverity } from './NeedsCard';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { playSe } from './sound';
-import { DEBUG_SHOW_DRAFT_ABILITIES } from './debugFlags';
 import { RankBadge } from './RankBadge';
 
 /** スカウト評（特徴・長所短所・コメント）。真の能力値は出さない */
@@ -36,19 +35,6 @@ const VIOLATION_TEXT: Record<Violation['code'], (v: Violation) => string> = {
 const reasonText = (vs: Violation[]): string => vs.map((v) => VIOLATION_TEXT[v.code](v)).join(' ／ ');
 
 type Sort = 'overall' | 'need';
-
-/** 一時的な確認用（debugFlags.ts の DEBUG_SHOW_DRAFT_ABILITIES）：スカウト寸評の確認のため、全能力値・潜在・ランクを出す */
-const ABILITY_JP: Record<string, string> = { contact: 'ミート', power: 'パワー', speed: '走力', defense: '守備', arm: '肩', velocity: '球速', control: '制球', breaking: '変化球', stamina: 'スタミナ' };
-function DraftAbilities({ p }: { p: Player }) {
-  const cur = p.abilities as unknown as Record<string, number>;
-  const pot = p.potential as unknown as Record<string, number>;
-  return (
-    <div className="small debug-abil">
-      <div><span className="tag">確認用</span>総合 {Math.round(calcOverall(p))}（{rankFromOverall(calcOverall(p))}）／ 潜在総合 {Math.round(calcPotentialOverall(p))}（{rankFromOverall(calcPotentialOverall(p))}）{p.draftTier ? ` ／ 階層 ${p.draftTier}` : ''}</div>
-      {Object.keys(cur).map((k) => <div key={k}>{ABILITY_JP[k] ?? k}：{cur[k]} ／ 潜在 {pot[k]}</div>)}
-    </div>
-  );
-}
 
 export interface Flash { title: string; lines: string[]; tone?: 'win' | 'lose' | 'dev' }
 
@@ -93,7 +79,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   const me = d.game.playerTeamId;
   const pend = pendingAction(d);
   const cand = useMemo(() => new Map(d.candidates.map((c) => [c.id, c] as const)), [d.candidates]);
-  const pp = usePlayerPopup(d.game, DEBUG_SHOW_DRAFT_ABILITIES ? (p) => <DraftAbilities p={p} /> : undefined, (id) => cand.get(id));
+  const pp = usePlayerPopup(d.game, undefined, (id) => cand.get(id));
   const squad = pend.kind === 'pick' ? pend.phase : 'regular';
   const nameOf = (id: string) => { const c = cand.get(id); return c ? playerLabel(c) : id; };
   const teamOf = (id: string) => teamName(d.game.teams, id);

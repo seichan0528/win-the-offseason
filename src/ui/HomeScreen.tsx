@@ -158,7 +158,7 @@ export function HomeScreen({ game, awakenings = [], onAwakeningsClose, onPlay, o
       <div className="sticky-bar col">
         {blocked && <div className="over small" role="alert">{ready.blockers[0]?.message}</div>}
         <div className="row">
-        <button type="button" className="btn" onClick={onQuit}>タイトルへ</button>
+        {game.lastSeasonStats.year === 0 && <button type="button" className="btn" onClick={onQuit}>タイトルへ</button>}
         <button type="button" className="btn primary" disabled={blocked} onClick={game.phase === 'ready' ? onPlay : onStep}>
           {game.phase === 'ready' ? `${game.year}年目のシーズン開始` : STEP_BUTTON[game.phase]}
         </button>
