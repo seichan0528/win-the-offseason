@@ -167,7 +167,7 @@ function App() {
     <main className={`app${barOn ? ' has-bar' : ''}${skipped ? ' skip-anim' : ''}`} style={{ ['--team' as string]: run && screen.name !== 'title' && screen.name !== 'select' ? teamAccent(run.game.playerTeamId) : '#f5c542' } as React.CSSProperties}>
       {run && (screen.name === 'home' || screen.name === 'step') && <StageBar label={barLabel} current={PHASE_STAGE[run.game.phase]} initial={initialYear && run.game.phase !== 'ready'} />}
       {animating && !skipped && <div className="anim-catcher" aria-hidden="true" onPointerDown={skipAnim} onClick={skipAnim} />}
-      <SoundToggle />
+      {screen.name === 'title' && <SoundToggle />}
       {screen.name === 'title' && <TitleScreen onStart={() => { startBgm(); setScreen({ name: 'select', seed: newSeed() }); }} onSecret={() => setScreen({ name: 'preview' })} />}
       {screen.name === 'preview' && <PreviewEnding onClose={() => setScreen({ name: 'title' })} />}
       {screen.name === 'select' && (
