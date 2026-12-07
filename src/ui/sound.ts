@@ -135,6 +135,9 @@ const SE_SYNTH: Record<SeName, (d: AudioNode, t: number) => number> = {
   },
 };
 
+/** 別の効果音と同じ音源を使うもの（ドラフトで獲得したときは FA 獲得と同じ音） */
+const SE_FILE: Partial<Record<SeName, string>> = { draft: 'sign' };
+
 /** いま鳴っている効果音（止められるように覚えておく） */
 const playing = new Map<SeName, { gain: GainNode; stop: () => void }>();
 const stopGen = new Map<SeName, number>();
@@ -161,7 +164,7 @@ export function playSe(name: SeName): void {
     const c = ctx, sg = seGain, bg = bgmGain;
     const gen = stopGen.get(name) ?? 0;
     void (async () => {
-      const buf = await loadBuffer(`./audio/se-${name}.mp3`);
+      const buf = await loadBuffer(`./audio/se-${SE_FILE[name] ?? name}.mp3`);
       if (muted || (stopGen.get(name) ?? 0) !== gen) return;
       const t = c.currentTime + 0.02;
       const g = c.createGain(); g.connect(sg);
