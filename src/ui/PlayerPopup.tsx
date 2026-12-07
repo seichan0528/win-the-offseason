@@ -22,6 +22,17 @@ function findAnyPlayer(state: GameState, id: string): Player | undefined {
  * 使い方：const pp = usePlayerPopup(state); 行の要素に {...pp.bind(id)} を付け、画面に {pp.node} を置く。
  * 通常のタップ（クリック）は従来どおり。長押しが成立したあとのクリックだけ打ち消す。
  */
+/** キャリアハイの行：画面幅に合わせて文字を縮め、必ず1行に収める（最小 9px） */
+const fitOneLine = (el: HTMLDivElement | null): void => {
+  if (!el) return;
+  el.style.fontSize = '';
+  let size = parseFloat(getComputedStyle(el).fontSize) || 14;
+  while (el.scrollWidth > el.clientWidth + 0.5 && size > 9) {
+    size -= 0.5;
+    el.style.fontSize = `${size}px`;
+  }
+};
+
 export function usePlayerPopup(state: GameState, extra?: (p: Player) => ReactNode, lookup?: (id: string) => Player | undefined) {
   const [id, setId] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -104,7 +115,7 @@ function PlayerPopup({ state, p, extra, onClose }: { state: GameState; p: Player
         {playerLines(state, p.id).map((l, i) => (
           <div key={i} className="small">{l.label ? <span className="tag">{l.label}</span> : <span className="tag">前年</span>}{l.text}</div>
         ))}
-        <div className="small po-ch">
+        <div className="small po-ch" ref={fitOneLine}>
           <span className="tag">{ch ? ch.label : 'キャリアハイ'}</span>
           {ch ? <>{ch.text}<span className="when">（{ch.when}）</span></> : p.proYears === 1 ? '新人（プロ1年目）' : '記録なし'}
         </div>

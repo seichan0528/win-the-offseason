@@ -352,7 +352,7 @@ input[type=text], .field input:not([type=radio]), select { background: #0b1330; 
 .meta1 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .8rem; }
 .sal-up { color: #9be15d; }
 .sal-down { color: var(--danger); }
-.po-ch { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+.po-ch { white-space: nowrap; overflow: hidden; line-height: 1.5; }
 .po-ch .tag { white-space: nowrap; }
 .po-ch .when { font-size: .8em; margin-left: 2px; }
 
