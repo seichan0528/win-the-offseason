@@ -441,3 +441,6 @@ h2.dev-title { color: #7ee2a0; border-left-color: #2fbf7a; }
 .name-row { container-type: inline-size; flex-wrap: nowrap; }
 .name-row .tag { white-space: nowrap; flex: none; font-size: .65rem; padding: 0 5px; line-height: 1.5; }
 .name-row .meta-inline { flex: 1 1 0; min-width: 0; font-size: clamp(.58rem, 3.4cqw, .8rem); }
+
+.fit-box { display: flex; flex-direction: column; gap: 12px; }
+.scene-scroll:has(.fit-box) { padding-bottom: 84px; }

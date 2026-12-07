@@ -119,6 +119,12 @@ const HR_GOOD = 20;
 const HR_NEAR_REGULAR_AB = 400;
 const HR_POOR = 5;
 
+/** 一軍の1シーズンの成績が「好成績」（statSummary の色分けの「良」と同じ基準）か。打者：打率.280以上 か 20本以上（打数150以上）／投手：防御率2.50以下 */
+export function isGoodLine(line: { kind: string } & Record<string, unknown>): boolean {
+  if (line.kind === 'batter') return (line.avg as number) >= 0.28 || ((line.ab as number) >= HR_MIN_AB && (line.hr as number) >= HR_GOOD);
+  return (line.era as number) <= 2.5;
+}
+
 /** 戦力外などで目立たせる成績の要約。打者：打率（大）＋試合・本塁打・打点／投手：防御率（大）＋勝敗・S・H・投球回。好成績は good、不振は bad */
 export function statSummary(state: GameState, id: string): StatSummary {
   const st = getLastSeasonStats(state, id);

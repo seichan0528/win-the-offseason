@@ -5,7 +5,7 @@ import type { GameState } from '../sim/types';
 import type { YearResult } from '../sim/year';
 import { TeamLogo } from './TeamLogo';
 import { gmRank } from './gmRank';
-import { renderResultCard, renderResultCardLandscape } from './shareImage';
+import { prepareResultImages } from './shareCache';
 import type { SeasonReach } from '../sim/types';
 import { findPlayer, fmtAvg, playerLabel } from './format';
 
@@ -94,12 +94,13 @@ export function EndingScreen({ before, result, onAgain }: Props) {
     let on = true;
     let url: string | null = null;
     setTall(null); setFailed(false); setFlipped(false);
-    renderResultCard(before, result)
+    prepareResultImages(before, result).tall
       .then((blob) => {
         if (!on) return;
         url = URL.createObjectURL(blob);
         setTall({ blob, url });
-        window.setTimeout(() => { if (on) setFlipped(true); }, 250);
+        // 生成済みでもめくりの動きが出るよう、描画1〜2コマ後にめくり始める（待ちは置かない）
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (on) setFlipped(true); }));
       })
       .catch(() => { if (on) setFailed(true); });
     return () => { on = false; if (url) URL.revokeObjectURL(url); };
@@ -130,7 +131,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
 
   const saveImage = async () => {
     try {
-      const blob = tall?.blob ?? (await renderResultCard(before, result));
+      const blob = tall?.blob ?? (await prepareResultImages(before, result).tall);
       download(blob, 'ofu-de-kate.png');
       setMsg('画像を保存しました。保存されない場合は、画像を長押ししてください。');
     } catch {
@@ -142,7 +143,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   const [wide, setWide] = useState<Blob | null>(null);
   useEffect(() => {
     let on = true;
-    renderResultCardLandscape(before, result).then((b) => { if (on) setWide(b); }).catch(() => undefined);
+    prepareResultImages(before, result).wide.then((b) => { if (on) setWide(b); }).catch(() => undefined);
     return () => { on = false; };
   }, [before, result]);
 
@@ -151,7 +152,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
     const text = buildShareText(before, result);
     let blob = wide;
     try {
-      if (!blob) blob = await renderResultCardLandscape(before, result);
+      if (!blob) blob = await prepareResultImages(before, result).wide;
     } catch {
       blob = null;
     }

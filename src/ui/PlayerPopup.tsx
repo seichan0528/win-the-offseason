@@ -3,6 +3,7 @@ import { calcOverall, rankFromOverall } from '../sim/player';
 import type { GameState, Player } from '../sim/types';
 import { careerHighLine, formatMoney, playerLabel, playerLines, roleLabel } from './format';
 import { RankBadge } from './RankBadge';
+import { poolAsking } from '../sim/contracts';
 
 const LONG_PRESS_MS = 500;
 const MOVE_TOLERANCE = 10;
@@ -69,6 +70,18 @@ export function usePlayerPopup(state: GameState, extra?: (p: Player) => ReactNod
   return { bind, node };
 }
 
+/** 契約の行：球団所属は「年俸・残り年数」。自由契約プール・FA 市場の選手は契約が無いので、状態に合った表示にする */
+function contractLine(state: GameState, p: Player): string {
+  if (state.teams.some((t) => t.players.some((x) => x.id === p.id))) return `年俸 ${formatMoney(p.contract.salary)}・残り${p.contract.yearsLeft}年`;
+  const fa = state.fa?.entries.find((e) => e.player.id === p.id);
+  if (fa) return `FA宣言中（希望 ${formatMoney(fa.ask.salary)}・${fa.ask.years}年）`;
+  if (state.freeAgentPool.some((e) => e.player.id === p.id)) {
+    const a = poolAsking(p);
+    return `自由契約（目安額 ${formatMoney(a.salary)}・${a.years}年）`;
+  }
+  return 'ドラフト候補（未契約）';
+}
+
 function PlayerPopup({ state, p, extra, onClose }: { state: GameState; p: Player; extra?: ReactNode; onClose: () => void }) {
   const ch = careerHighLine(state, p.id);
   // 表示中は背後の一覧をスクロールさせない
@@ -86,7 +99,7 @@ function PlayerPopup({ state, p, extra, onClose }: { state: GameState; p: Player
           <strong>{playerLabel(p)}</strong>
         </div>
         <div className="small muted">{p.age}歳・{p.proYears}年目・{roleLabel(p)}・{p.squad === 'regular' ? '支配下' : '育成'}</div>
-        <div className="small">年俸 {formatMoney(p.contract.salary)}・残り{p.contract.yearsLeft}年</div>
+        <div className="small">{contractLine(state, p)}</div>
         {extra}
         {playerLines(state, p.id).map((l, i) => (
           <div key={i} className="small">{l.label ? <span className="tag">{l.label}</span> : <span className="tag">前年</span>}{l.text}</div>

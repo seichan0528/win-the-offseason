@@ -8,6 +8,7 @@ import { playYear, type YearResult } from '../sim/year';
 import { clearSave, readSave, writeSave } from './saveGame';
 import { PHASE_STAGE, StageBar } from './StageBar';
 import { PreviewEnding } from './PreviewEnding';
+import { preloadShareFont, preloadShareForTeam } from './shareImage';
 import { useScrollTop } from './useScrollTop';
 import { teamAccent } from './TeamLogo';
 import { ContractScreen } from './ContractScreen';
@@ -51,6 +52,8 @@ export interface Run {
 
 /** 画面切り替えのアニメーションの全体の長さ（ms）。ui.css の .screen > * の時間＋段差と合わせる */
 const ANIM_TOTAL_MS = 950;
+
+preloadShareFont();
 
 function App() {
   // 起動時：確認用プレビュー、なければ直前のセーブから再開（リロードしても続きから）、なければタイトル
@@ -169,6 +172,7 @@ function App() {
           seed={screen.seed}
           onBack={() => setScreen({ name: 'title' })}
           onSelect={(teamId) => {
+            preloadShareForTeam(teamId);
             setRun({ game: startGame(generateLeague(screen.seed), teamId), retired: [], expired: [], draft: null, note: null });
             setScreen({ name: 'step' });
           }}

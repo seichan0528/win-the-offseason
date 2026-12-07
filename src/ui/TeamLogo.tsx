@@ -30,14 +30,20 @@ export function teamIndex(teamId: string): number {
 export const teamStyle = (teamId: string): TeamStyle => TEAM_STYLES[teamIndex(teamId)] as TeamStyle;
 export const teamInitial = (teamId: string): string => (TEAM_DEFS[teamIndex(teamId)]?.nickname ?? '？').charAt(0);
 
-/** 画像を読み込む（失敗したら null） */
+const imageCache = new Map<string, Promise<HTMLImageElement | null>>();
+/** 画像を読み込む（失敗したら null）。同じ画像は1回だけ読み込み、結果を使い回す（先読みにも使う） */
 export function loadImage(src: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
+  let p = imageCache.get(src);
+  if (!p) {
+    p = new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
+    imageCache.set(src, p);
+  }
+  return p;
 }
 
 /** 球団ロゴ画像の場所（公開フォルダ public/logos。相対パス） */

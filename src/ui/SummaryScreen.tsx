@@ -3,6 +3,7 @@ import { analyzeSeason } from '../sim/analysis';
 import type { GameState, SeasonResult } from '../sim/types';
 import type { YearResult } from '../sim/year';
 import { OwnTitles, PostseasonSummary } from './PostseasonSummary';
+import { useFitZoom } from './useFitZoom';
 
 const DEPT_SHORT: Record<string, string> = { batting: '打撃', power: '長打', rotation: '先発', bullpen: '救援', defense: '守備', strength: '総合戦力' };
 
@@ -11,9 +12,12 @@ export function SummaryScreen({ game, season, post, onNext, onFront }: { game: G
   const a = useMemo(() => analyzeSeason(game, { season }), [game, season]);
   const me = game.teams.find((t) => t.id === game.playerTeamId)!;
   const intro = game.lastSeasonStats.year === 0;
+  // 画面の高さに収まるよう縮める（上のバー・下の固定ボタンぶんを除く。多すぎるときだけスクロール）
+  const fitRef = useFitZoom<HTMLDivElement>(132, 0.62, post?.result);
 
   return (
     <section className="screen">
+      <div ref={fitRef} className="fit-box">
       <header>
         <div className="muted small">{intro ? 'ゲーム開始' : 'シーズンのまとめ'}</div>
         <h2>{me.name}</h2>
@@ -51,6 +55,7 @@ export function SummaryScreen({ game, season, post, onNext, onFront }: { game: G
         </div>
       )}
 
+      </div>
       <div className="sticky-bar">
         {onFront && <button type="button" className="btn" onClick={onFront}>フロントへ</button>}
         <button type="button" className="btn primary" onClick={onNext}>{post ? 'オーナー評価へ' : 'ドラフトへ'}</button>

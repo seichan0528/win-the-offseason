@@ -213,7 +213,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
       </header>
       <BudgetInfo game={d.game} />
       <NeedsCard state={d.game} />
-      <p className="muted small draft-help">候補を選んで指名しよう。即戦力は来季すぐ戦力に、素材型は数年後の主力候補。育成指名は年俸が安く、支配下の枠外です。</p>
+      <p className="notice">候補を選んで指名しよう。即戦力は来季すぐ戦力に、素材型は数年後の主力候補。育成指名は年俸が安く、支配下の枠外です。</p>
 
       <label className="sort">
         並べ替え

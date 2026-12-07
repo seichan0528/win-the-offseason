@@ -11,6 +11,10 @@ import { LEAGUE_NAMES } from '../data/names';
 import type { YearResult } from '../sim/year';
 import type { GameState, LeagueId, StandingRow } from '../sim/types';
 import { SummaryScreen } from './SummaryScreen';
+import { useFitZoom } from './useFitZoom';
+import { OWNER } from '../data/balance';
+import { prepareResultImages } from './shareCache';
+import { preloadShareFinal } from './shareImage';
 import { fmtPct, formatMoney, teamName } from './format';
 
 const LEAGUES: LeagueId[] = ['east', 'west'];
@@ -25,6 +29,11 @@ interface Props {
 export function YearFlow({ before, result, onDone }: Props) {
   const ended = result.state.owner.status !== 'playing';
   const stages: Stage[] = ['season', 'summary', 'owner'];
+  // 最終年・ゲーム終了が決まるときは、結果画像の素材の先読みと生成を、結果画面を開く前から裏で始める
+  useEffect(() => {
+    if (ended || before.year >= OWNER.maxYears) preloadShareFinal();
+    if (ended) prepareResultImages(before, result);
+  }, [ended, before, result]);
   const [idx, setIdx] = useState(0);
   useScrollTop(idx);
   const stage = stages[idx] as Stage;
@@ -67,8 +76,10 @@ function SeasonStage({ before, result, onNext }: { before: GameState; result: Ye
     return () => clearTimeout(t);
   }, [m, done]);
   const rows = months[m] ?? result.season.final;
+  // 12球団の順位表が、スクロールなしで1画面に収まるよう縮める（上のステータスバー・下の固定ボタンぶんを除く）
+  const fitRef = useFitZoom<HTMLDivElement>(132);
   const content = (
-    <>
+    <div ref={fitRef} className="fit-box">
       <div className="row between">
         <h2>{before.year}年目 ペナントレース</h2>
         <span className="muted">{done ? '最終順位' : `${m + 4}月時点`}</span>
@@ -79,7 +90,7 @@ function SeasonStage({ before, result, onNext }: { before: GameState; result: Ye
           <Table rows={rows.filter((r) => r.league === lg)} myId={before.playerTeamId} teams={before.teams} />
         </div>
       ))}
-    </>
+    </div>
   );
   const action = done ? onNext : () => setM(months.length - 1);
   const label = done ? 'シーズンのまとめへ' : 'スキップ';

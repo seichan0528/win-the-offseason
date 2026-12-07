@@ -9,9 +9,10 @@ import { performanceScore, poolAsking, poolAskingDevelopment, signFromPool } fro
 import { finishFaPhase } from '../sim/offseasonFlow';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
+import { recentFirstTeamLines } from '../sim/career';
 import type { Rank, PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { POSITION_LABEL, RANK_ORDER, formatMoney, playerLabel, roleLabel, playerLines, statSummary, teamName, vetClass } from './format';
+import { POSITION_LABEL, RANK_ORDER, formatMoney, playerLabel, roleLabel, playerLines, isGoodLine, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { SceneBackground, preloadImage } from './SceneBackground';
 
@@ -159,11 +160,8 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
 
   const poolRows: PoolEntry[] = [...gs.freeAgentPool].sort((a, b) => b.score - a.score || (a.player.id < b.player.id ? -1 : 1));
   // 前年に良い成績（一軍・既存の色分けで「良」）を残した選手が自由契約にいるか → タブに★
-  const isGoodPool = (e: PoolEntry): boolean => {
-    if (!getLastSeasonStats(gs, e.player.id).first) return false;
-    const ss = statSummary(gs, e.player.id);
-    return !ss.none && (ss.tone === 'good' || ss.parts.some((x) => x.tone === 'good'));
-  };
+  // 基準：直近3年のうちいずれかで、一軍の成績が好成績（二軍は対象外）
+  const isGoodPool = (e: PoolEntry): boolean => recentFirstTeamLines(gs, e.player.id).some((r) => isGoodLine(r.line as unknown as Parameters<typeof isGoodLine>[0]));
   const poolHasStar = poolRows.some(isGoodPool);
   const poolSel = poolRows.find((e) => e.player.id === poolId) ?? null;
   if (poolSel) {

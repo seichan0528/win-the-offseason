@@ -441,7 +441,15 @@ async function loadSerif(sample: string): Promise<boolean> {
 }
 
 /** 部品の薄い半透明のにじみ（白っぽい靄になる）を削る。失敗したら元の画像のまま */
-function cutGlow(im: HTMLImageElement): CanvasImageSource {
+const glowCache = new Map<string, CanvasImageSource>();
+function cutGlow(im: HTMLImageElement, key: string): CanvasImageSource {
+  const hit = glowCache.get(key);
+  if (hit) return hit;
+  const out = cutGlowRaw(im);
+  glowCache.set(key, out);
+  return out;
+}
+function cutGlowRaw(im: HTMLImageElement): CanvasImageSource {
   const { lo, hi } = SHARE_PARTS_GLOW_CUT;
   if (hi <= 0 || typeof document === 'undefined') return im;
   try {
@@ -466,21 +474,24 @@ function cutGlow(im: HTMLImageElement): CanvasImageSource {
 }
 
 async function loadImages(L: ShareLayout, d: ShareData): Promise<ShareImages> {
-  let bg: HTMLImageElement | null = null;
-  let bgThemed = false;
-  if (L.useBackgroundImage) {
-    const themed = await loadImage(L.themeBackgrounds[d.theme]);
-    if (themed) { bg = themed; bgThemed = true; }
-    else bg = await loadImage(L.defaultBackground);
-  }
-  const [logo, emblem] = await Promise.all([L.logo.show ? loadTeamLogo(d.teamId) : Promise.resolve(null), L.emblem.show ? loadRankImage(d.grade) : Promise.resolve(null)]);
   const names = SHARE_PARTS_ENABLED ? partNames(L, d) : {};
   const keys = Object.keys(names) as PartKey[];
-  const loaded = await Promise.all(keys.map((k) => loadImage(`${SHARE_PARTS_DIR}${names[k]}.webp`)));
-  const parts: Partial<Record<PartKey, CanvasImageSource | null>> = {};
-  keys.forEach((k, i) => { const im = loaded[i]; parts[k] = im ? (k === 'title' ? im : cutGlow(im)) : null; });
+  // 背景・ロゴ・部品・フォントは、すべて同時に読み込む（同じ画像は loadImage が使い回す）
+  const bgP = (async () => {
+    if (!L.useBackgroundImage) return { bg: null as HTMLImageElement | null, bgThemed: false };
+    const themed = await loadImage(L.themeBackgrounds[d.theme]);
+    if (themed) return { bg: themed, bgThemed: true };
+    return { bg: await loadImage(L.defaultBackground), bgThemed: false };
+  })();
+  const logoP = L.logo.show ? loadTeamLogo(d.teamId) : Promise.resolve(null);
+  const partsP = Promise.all(keys.map((k) => loadImage(`${SHARE_PARTS_DIR}${names[k]}.webp`)));
   const sample = [d.teamName, d.leagueName, d.gm.title, d.headline.text, '＃オフで勝て！シーズン結果GMランク年間の歩み日本一位勝敗主なタイトル取得者主力選手の成績年目王本打点防御率盗塁MVP首位最多優秀', ...d.boxes.map((b) => b.main + b.sub), ...d.panel.titles.map((t) => t.label + t.name + t.stat), ...d.panel.players.map((p) => p.name + p.stat)].join('');
-  const serif = await loadSerif(sample);
+  const serifP = loadSerif(sample);
+  const [{ bg, bgThemed }, logo, loaded, serif] = await Promise.all([bgP, logoP, partsP, serifP]);
+  const parts: Partial<Record<PartKey, CanvasImageSource | null>> = {};
+  keys.forEach((k, i) => { const im = loaded[i]; parts[k] = im ? (k === 'title' ? im : cutGlow(im, names[k] as string)) : null; });
+  // 紋章画像は、称号の一体部品（title）が使えないときだけ読み込む
+  const emblem = L.emblem.show && !parts.title ? await loadRankImage(d.grade) : null;
   return { bg, bgThemed, logo, emblem, serif, parts };
 }
 
@@ -502,4 +513,22 @@ export function renderResultCard(_before: GameState, result: YearResult): Promis
 /** 横（1200×675。X 投稿用）の結果カード */
 export function renderResultCardLandscape(_before: GameState, result: YearResult): Promise<Blob> {
   return renderCard(result, SHARE_LAYOUT_LANDSCAPE);
+}
+
+// ---- 先読み（結果画面が出るまでの時間を減らす） ----
+/** 明朝体を起動時に読み込む（描画直前に待たない）。よく使う文字を見本にする */
+export function preloadShareFont(): void {
+  void loadSerif('オフで勝て！シーズン結果GMランク年間の歩み日本一位勝敗年目球団リーグ東西0123456789');
+}
+const THEMES = ['gold', 'silver', 'dark'] as const;
+const partUrl = (n: string): string => `${SHARE_PARTS_DIR}${n}.webp`;
+/** 選んだ球団が決まったとき：球団名・リーグ名・下線の部品を先読みする */
+export function preloadShareForTeam(teamId: string): void {
+  void loadImage(partUrl(`teamname-${teamIndex(teamId) + 1}`));
+  for (const t of THEMES) { void loadImage(partUrl(`underline-${t}`)); for (const lg of ['east', 'west']) void loadImage(partUrl(`league-${lg}-${t}`)); }
+}
+/** 最終年に入ったとき：3テーマの背景（縦横）と、バッジ・ハッシュタグ・結果札の部品を先読みする */
+export function preloadShareFinal(): void {
+  for (const L of [SHARE_LAYOUT, SHARE_LAYOUT_LANDSCAPE]) for (const t of THEMES) void loadImage(L.themeBackgrounds[t]);
+  for (const t of THEMES) for (const n of ['badge', 'hashtag', 'result']) void loadImage(partUrl(`${n}-${t}`));
 }
