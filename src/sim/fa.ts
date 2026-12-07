@@ -7,7 +7,7 @@
  * 枠・予算は constraints.ts（validateTransaction）で検証する。
  */
 import { CONTRACTS, FA, ROSTER_COMPOSITION, ROSTER_LIMIT, SALARY, STARTING } from '../data/balance';
-import { limitStatsForPool } from './career';
+import { limitPoolPlayers } from './career';
 import { teamBudget, validateTransaction, type Violation } from './constraints';
 import { isRecentDraftee, isRookieProtected, keepScore, moveManyToPool, performanceScore, type StatsLike } from './contracts';
 import { calcOverall, marketSalary } from './player';
@@ -485,6 +485,9 @@ export function resolveFaMarket(state: GameState, opts: { autoPlayerTeam?: boole
   }
   // 売れ残ってプールに入るランクB以上の選手は、前年の出場なし or 極端に少ない（理由つき）にする
   const unsignedPlayers = unsignedEntries.filter((e) => unsigned.includes(e.player.id)).map((e) => e.player);
-  const lastSeasonStats = limitStatsForPool(cur.lastSeasonStats, unsignedPlayers, m.year);
-  return { state: { ...cur, fa: null, freeAgentPool: pool, lastSeasonStats, rng: { s: rng.s } }, signings, stayedAfterDeclaring: stayed, unsigned };
+  const limited = limitPoolPlayers(cur.lastSeasonStats, unsignedPlayers, m.year);
+  const lastSeasonStats = limited.stats;
+  const adjusted = new Map(limited.players.map((q) => [q.id, q]));
+  const finalPool = pool.map((e) => (adjusted.has(e.player.id) && unsigned.includes(e.player.id) ? { ...e, player: adjusted.get(e.player.id) as Player } : e));
+  return { state: { ...cur, fa: null, freeAgentPool: finalPool, lastSeasonStats, rng: { s: rng.s } }, signings, stayedAfterDeclaring: stayed, unsigned };
 }

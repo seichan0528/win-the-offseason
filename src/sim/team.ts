@@ -17,7 +17,7 @@ import { initialOwnerState } from './owner';
 import { calcOverall, generatePlayer } from './player';
 import { chance, createRng, nextFloat, nextInt, nextNormal, pickWeighted, shuffle, type RngState } from './rng';
 import { summarizeRoster } from './constraints';
-import { applySeasonCareerHighs, generateStartingCareerHighs, limitStatsForPool, withStartingCareerHigh } from './career';
+import { applySeasonCareerHighs, generateStartingCareerHighs, limitPoolPlayers, withStartingCareerHigh } from './career';
 import { keepScore } from './contracts';
 import { selectFirstTeam, simulateSeason, teamStrength } from './season';
 import type { BatterPosition, GameState, PreHistoryEntry, LeagueId, PitcherRole, Player, PoolEntry, SeasonResult, Team } from './types';
@@ -481,17 +481,20 @@ export function startGame(league: League, teamId: string): GameState {
   }
   const mineRow = prev.final.find((r) => r.teamId === teamId)!;
   preHistory.push({ year: 0, rank: mineRow.rank, wins: mineRow.wins, losses: mineRow.losses, champion: false, note: '主力の流出を埋める選手が台頭せず、リーグ最下位' });
+  const startStats = { year: 0, batting, pitching, farmBatting: prev.farmBatting, farmPitching: prev.farmPitching, absences: prev.absences };
+  const poolWithCh = startingPool.map((e) => ({ ...e, player: withStartingCareerHigh(rng, e.player) })); // プールの即戦力にもキャリアハイ
+  // 開始時の自由契約プールの即戦力は、前年の出場なし or 極端に少ない（理由つき）。キャリアハイ・直近成績もそれに合わせる
+  const limited = limitPoolPlayers(startStats, poolWithCh.map((e) => e.player), 0);
   return {
     seed: league.seed,
     year: 1,
     // 開始時のプロ在籍選手の過去のベストシーズン（キャリアハイ）。前年の成績がそれを上回っていれば前年（year=0）が更新する
-    teams: applySeasonCareerHighs(generateStartingCareerHighs(rng, teamsWithEx), batting, pitching, 0, prev.farmBatting, prev.farmPitching),
+    teams: applySeasonCareerHighs(generateStartingCareerHighs(rng, teamsWithEx, { batting, pitching, farmBatting: prev.farmBatting, farmPitching: prev.farmPitching }), batting, pitching, 0, prev.farmBatting, prev.farmPitching),
     playerTeamId: teamId,
     rng: { s: league.rng.s },
     nextPlayerId: ids.next,
-    freeAgentPool: startingPool.map((e) => ({ ...e, player: withStartingCareerHigh(rng, e.player) })), // プールの即戦力にもキャリアハイ
-    // 開始時の自由契約プールの即戦力は、前年の出場なし or 極端に少ない（理由つき）
-    lastSeasonStats: limitStatsForPool({ year: 0, batting, pitching, farmBatting: prev.farmBatting, farmPitching: prev.farmPitching, absences: prev.absences }, startingPool.map((e) => e.player), 0),
+    freeAgentPool: poolWithCh.map((e, i) => ({ ...e, player: limited.players[i] as Player })),
+    lastSeasonStats: limited.stats,
     lastSeasonRecords: prev.final,
     preHistory,
     phase: 'summary',

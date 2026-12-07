@@ -57,36 +57,69 @@ const roleOf = (p: Extract<Player, { kind: 'pitcher' }>): 'starter' | 'reliever'
  *   一軍：支配下でプロ2年目以上、総合力が CAREER.minOverall 以上の選手。現在の能力から作った一軍成績（最大 CAREER.maxSeasons 年ぶん）のうち最も良いもの。
  *   二軍：一軍のキャリアハイがない選手（育成・支配下とも）のうちプロ2年目以上（プロ1年目＝新人は除く）。能力から作った二軍成績（一軍用の生成値の縮小）のベスト。
  */
-export function generateStartingCareerHighs(rng: RngState, teams: readonly Team[]): Team[] {
-  return teams.map((t) => ({ ...t, players: t.players.map((p) => withStartingCareerHigh(rng, p)) }));
+/** 開始時の前年（year 0）の実成績。キャリアハイ・直近成績の year 0 にはこれをそのまま使う（UI の前年成績と一致させる） */
+export interface ActualLines {
+  batting: Record<string, BattingLine>;
+  pitching: Record<string, PitchingLine>;
+  farmBatting: Record<string, BattingLine>;
+  farmPitching: Record<string, PitchingLine>;
 }
 
-/** 1人ぶんの開始時のキャリアハイ生成（球団所属の選手にも、開始時の自由契約プールの選手にも使う。rng を消費する） */
-export function withStartingCareerHigh(rng: RngState, p: Player): Player {
+export function generateStartingCareerHighs(rng: RngState, teams: readonly Team[], actual?: ActualLines): Team[] {
+  return teams.map((t) => ({ ...t, players: t.players.map((p) => withStartingCareerHigh(rng, p, actual)) }));
+}
+
+/**
+ * 1人ぶんの開始時のキャリアハイ・直近成績の生成（球団所属の選手にも、開始時の自由契約プールの選手にも使う。rng を消費する）。
+ * year 0（前年）は actual の実成績をそのまま使う（なければその年の記録なし）。それより前（-1, -2…）だけ乱数で作る。
+ */
+export function withStartingCareerHigh(rng: RngState, p: Player, actual?: ActualLines): Player {
   if (p.proYears < 2) return p; // 新人は記録なし
   const seasons = Math.min(p.proYears - 1, CAREER.maxSeasons);
-  const lineOf = (farm: boolean): BattingLine | PitchingLine => {
+  const lineOf = (farm: boolean, k: number): BattingLine | PitchingLine | undefined => {
+    if (k === 0) {
+      const m = p.kind === 'batter' ? (farm ? actual?.farmBatting : actual?.batting) : farm ? actual?.farmPitching : actual?.pitching;
+      return m?.[p.id];
+    }
     const raw = p.kind === 'batter' ? batterLine(rng, p, true) : pitcherLine(rng, p, roleOf(p), 0.5, 71);
     if (!farm) return raw;
     return p.kind === 'batter' ? scaleBatting(raw as BattingLine, STATS.farm.batterRatio) : scalePitching(raw as PitchingLine, STATS.farm.pitcherRatio);
   };
-  const best = (farm: boolean): CareerHigh | null => {
+  const best = (farm: boolean): { ch: CareerHigh | null; lines: { year: number; line: BattingLine | PitchingLine }[] } => {
     let out: CareerHigh | null = null;
     let bestScore = -Infinity;
+    const lines: { year: number; line: BattingLine | PitchingLine }[] = [];
     for (let k = 0; k < seasons; k++) {
-      const line = lineOf(farm);
+      const line = lineOf(farm, k);
+      if (!line) continue;
+      lines.push({ year: 0 - k, line });
       const score = seasonScore(p.kind, line, farm ? 'farm' : 'first');
       if (score > bestScore) {
         bestScore = score;
         out = { year: 0 - k, kind: p.kind, line };
       }
     }
-    return out;
+    return { ch: out, lines };
   };
-  const first = p.squad === 'regular' && calcOverall(p) >= CAREER.minOverall ? best(false) : null;
-  if (first) return { ...p, careerHigh: first };
-  const farm = best(true);
+  if (p.squad === 'regular' && calcOverall(p) >= CAREER.minOverall) {
+    const f = best(false);
+    const recentFirst = f.lines.slice(0, CAREER.recentSeasons);
+    if (f.ch) return { ...p, careerHigh: f.ch, recentFirst } as Player;
+    if (recentFirst.length > 0) p = { ...p, recentFirst } as Player;
+  }
+  const farm = best(true).ch;
   return farm ? { ...p, farmCareerHigh: farm } : p;
+}
+
+/** 直近3年（前年を含む）の一軍成績（新しい順）。UI・自由契約の★判定用。state.lastSeasonStats.year を基準に、窓の外の古いものは除く */
+export function recentFirstTeamLines(
+  state: PlayerLookup & Pick<GameState, 'lastSeasonStats'>,
+  playerId: string,
+): { year: number; line: BattingLine | PitchingLine }[] {
+  const p = findPlayerAnywhere(state, playerId);
+  if (!p?.recentFirst) return [];
+  const from = state.lastSeasonStats.year - CAREER.recentSeasons + 1;
+  return p.recentFirst.filter((r) => r.year >= from);
 }
 
 /**
@@ -111,10 +144,13 @@ export function applySeasonCareerHighs(
   return teams.map((t) => ({
     ...t,
     players: t.players.map((p): Player => {
-      const first = better(p, p.kind === 'batter' ? batting[p.id] : pitching[p.id], p.careerHigh, 'first');
+      const firstLine = p.kind === 'batter' ? batting[p.id] : pitching[p.id];
+      const first = better(p, firstLine, p.careerHigh, 'first');
       const farm = better(p, p.kind === 'batter' ? farmBatting[p.id] : farmPitching[p.id], p.farmCareerHigh, 'farm');
-      if (!first && !farm) return p;
-      return { ...p, ...(first ? { careerHigh: first } : {}), ...(farm ? { farmCareerHigh: farm } : {}) } as Player;
+      // 直近の一軍成績：今季の一軍成績を先頭に（同じ年は置き換え）、最大 CAREER.recentSeasons 件
+      const recent = firstLine ? [{ year, line: firstLine }, ...(p.recentFirst ?? []).filter((r) => r.year !== year)].slice(0, CAREER.recentSeasons) : undefined;
+      if (!first && !farm && !recent) return p;
+      return { ...p, ...(first ? { careerHigh: first } : {}), ...(farm ? { farmCareerHigh: farm } : {}), ...(recent ? { recentFirst: recent } : {}) } as Player;
     }),
   }));
 }
@@ -149,14 +185,15 @@ const LIMITED_LABELS = ['のけがで長期離脱', 'の故障で離脱', 'を�
  * 理由（故障の部位つき）を absences に記録する。いい選手が普通に出場していて自由契約、は不自然なため。選手ごとに決定的。
  * 入力は変更しない。対象外（総合力が ABSENCE.poolLimitedOverall 未満）の選手は何もしない。
  */
-export function limitStatsForPool(stats: SeasonStats, players: readonly Player[], year: number): SeasonStats {
+export function limitPoolPlayers(stats: SeasonStats, players: readonly Player[], year: number): { stats: SeasonStats; players: Player[] } {
   const targets = players.filter((p) => calcOverall(p) >= ABSENCE.poolLimitedOverall);
-  if (targets.length === 0) return stats;
+  if (targets.length === 0) return { stats, players: [...players] };
   const batting = { ...stats.batting };
   const pitching = { ...stats.pitching };
   const farmBatting = { ...stats.farmBatting };
   const farmPitching = { ...stats.farmPitching };
   const absences = { ...(stats.absences ?? {}) };
+  const adjusted = new Map<string, Player>();
   for (const p of targets) {
     const rng = createRng(`pool|${p.id}|${year}`);
     const part = INJURY_PARTS[nextInt(rng, 0, INJURY_PARTS.length - 1)] as string;
@@ -173,6 +210,39 @@ export function limitStatsForPool(stats: SeasonStats, players: readonly Player[]
       else pitching[p.id] = scalePitching(firstPit ?? pitcherLine(rng, p, p.pitcherRole === 'closer' ? 'closer' : p.pitcherRole === 'starter' ? 'starter' : 'reliever', 0.5, 71), ABSENCE.poolFewRatio);
     }
     absences[p.id] = { kind: 'injury', part, label, ...(few ? { limited: true } : {}) };
+    adjusted.set(p.id, reconcileLimited(p, stats.year, p.kind === 'batter' ? batting[p.id] : pitching[p.id]));
   }
-  return { ...stats, batting, pitching, farmBatting, farmPitching, absences };
+  return { stats: { ...stats, batting, pitching, farmBatting, farmPitching, absences }, players: players.map((p) => adjusted.get(p.id) ?? p) };
+}
+
+/** limitStatsForPool と同じ処理で、成績だけ返す（選手のキャリアハイ・直近成績は更新しない。limitPoolPlayers を使うこと） */
+export function limitStatsForPool(stats: SeasonStats, players: readonly Player[], year: number): SeasonStats {
+  return limitPoolPlayers(stats, players, year).stats;
+}
+
+/**
+ * 前年成績を書き換えた（出場なし or 極端に少ない）選手のキャリアハイ・直近成績を、書き換え後の前年成績と矛盾しないように直す。
+ * 前年（statsYear）のキャリアハイ・直近成績は、より前の直近成績のベストに戻す（なければ記録なし）。書き換え後の前年成績（newLine）がそれを上回れば、それがキャリアハイ。
+ * 二軍のキャリアハイが前年のものなら消す（二軍成績は消えるため）。
+ */
+function reconcileLimited(p: Player, statsYear: number, newLine: BattingLine | PitchingLine | undefined): Player {
+  const older = (p.recentFirst ?? []).filter((r) => r.year < statsYear);
+  let ch: CareerHigh | undefined = p.careerHigh;
+  if (ch && ch.year >= statsYear) {
+    ch = undefined;
+    let bs = -Infinity;
+    for (const r of older) {
+      const sc = seasonScore(p.kind, r.line);
+      if (sc > bs) {
+        bs = sc;
+        ch = { year: r.year, kind: p.kind, line: r.line };
+      }
+    }
+  }
+  if (newLine && seasonScore(p.kind, newLine) > (ch ? seasonScore(ch.kind, ch.line) : -Infinity)) ch = { year: statsYear, kind: p.kind, line: newLine };
+  const recent = [...(newLine ? [{ year: statsYear, line: newLine }] : []), ...older].slice(0, CAREER.recentSeasons);
+  const farm = p.farmCareerHigh && p.farmCareerHigh.year >= statsYear ? undefined : p.farmCareerHigh;
+  const { careerHigh: _c, farmCareerHigh: _f, recentFirst: _r, ...rest } = p;
+  void _c; void _f; void _r;
+  return { ...rest, ...(ch ? { careerHigh: ch } : {}), ...(farm ? { farmCareerHigh: farm } : {}), ...(recent.length > 0 ? { recentFirst: recent } : {}) } as Player;
 }

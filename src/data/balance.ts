@@ -612,6 +612,8 @@ export const CAREER = {
   /** 二軍のベストシーズンの対象とする最低の打数・投球回（一軍とは別。二軍成績は一軍用の生成値を縮小しているので少なめ） */
   farmMinAb: 100,
   farmMinIp: 30,
+  /** 直近の一軍成績（recentFirst）を保持するシーズン数 */
+  recentSeasons: 3,
 } as const;
 
 /** 契約更改・戦力外・自由契約プール（AI球団の判断。仮置き） */

@@ -90,6 +90,8 @@ interface PlayerBase {
   proYears: number;
   /** キャリアハイ（過去のシーズンの一軍成績のベスト。career.ts）。未設定は記録なし */
   careerHigh?: CareerHigh;
+  /** 直近の一軍成績（最大3件、新しい順。一軍で成績が残ったシーズンのみ）。career.ts の recentFirstTeamLines で直近3年に絞って読む。自由契約の★判定などに使う */
+  recentFirst?: { year: number; line: BattingLine | PitchingLine }[];
   /** 二軍のキャリアハイ（二軍成績のベストシーズン。一軍のキャリアハイがない選手の代わりに表示する）。career.ts */
   farmCareerHigh?: CareerHigh;
   /** ドラフト候補の真の階層（SS/S/A/B/C）。スカウト未実装のため UI ではぼかして表示する。候補以外は undefined */

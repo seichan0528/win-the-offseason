@@ -174,6 +174,8 @@ describe('キャリアハイ', () => {
         if (!hasLast) expect(c).toBeNull();
         continue;
       }
+      // プロ2年目は過去が前年（実成績）だけ。前年に一軍の規定（打数・投球回）を満たさなければ一軍のキャリアハイはなく、二軍や記録なしになりうる
+      if (p.proYears === 2 && (c === null || (c.level === 'farm' && p.squad === 'regular' && calcOverall(p) >= CAREER.minOverall))) continue;
       expect(c).not.toBeNull();
       expect(c!.kind).toBe(p.kind);
       expect(c!.year).toBeLessThanOrEqual(0);
