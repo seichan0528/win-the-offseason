@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { TEAM_DEFS } from '../data/names';
 
 /**
@@ -48,21 +48,47 @@ export function loadTeamLogo(teamId: string): Promise<HTMLImageElement | null> {
   return loadImage(logoUrl(teamId));
 }
 
-/** 球団ロゴ。size は px（正方形）。読み込み中・失敗時は球団カラーの円と頭文字だけ */
+type LogoStatus = 'loading' | 'ok' | 'fail';
+const logoStatus = new Map<string, LogoStatus>();
+const logoWaiters = new Map<string, Set<(s: LogoStatus) => void>>();
+const setLogoStatus = (id: string, st: LogoStatus) => { logoStatus.set(id, st); logoWaiters.get(id)?.forEach((f) => f(st)); };
+
+/** アプリの起動時に、12球団のロゴをすべて先読みする（読み込み中に代替表示が出ないように） */
+export function preloadTeamLogos(): void {
+  if (typeof Image === 'undefined') return;
+  for (let n = 1; n <= TEAM_DEFS.length; n++) {
+    const id = `team-${n}`;
+    if (logoStatus.has(id)) continue;
+    logoStatus.set(id, 'loading');
+    const img = new Image();
+    img.src = logoUrl(id);
+    img.decode().then(() => setLogoStatus(id, 'ok'), () => setLogoStatus(id, img.complete && img.naturalWidth > 0 ? 'ok' : 'fail'));
+  }
+}
+preloadTeamLogos();
+
+/** 球団ロゴ。size は px（正方形）。読み込み完了前は同じ大きさの透明な場所だけ確保し、読み込みに失敗したときだけ円＋頭文字を出す */
 export function TeamLogo({ teamId, size = 48, title }: { teamId: string; size?: number; title?: string }) {
-  const [ok, setOk] = useState(false);
+  const [status, setStatus] = useState<LogoStatus>(() => logoStatus.get(teamId) ?? 'loading');
+  useEffect(() => {
+    setStatus(logoStatus.get(teamId) ?? 'loading');
+    const set = logoWaiters.get(teamId) ?? new Set();
+    logoWaiters.set(teamId, set);
+    set.add(setStatus);
+    return () => { set.delete(setStatus); };
+  }, [teamId]);
   const s = teamStyle(teamId);
   const label = title ?? `${TEAM_DEFS[teamIndex(teamId)]?.nickname ?? ''}のロゴ`;
-  return (
-    <>
-      <img className="team-logo" src={logoUrl(teamId)} width={size} height={size} alt={label} style={ok ? undefined : { display: 'none' }} onLoad={() => setOk(true)} onError={() => setOk(false)} />
-      {!ok && (
-        <span className="team-logo team-logo-fallback" role="img" aria-label={label} style={{ width: size, height: size, fontSize: size * 0.5, background: s.main, color: s.sub, borderColor: s.sub }}>
-          {teamInitial(teamId)}
-        </span>
-      )}
-    </>
-  );
+  if (status === 'fail') {
+    return (
+      <span className="team-logo team-logo-fallback" role="img" aria-label={label} style={{ width: size, height: size, fontSize: size * 0.5, background: s.main, color: s.sub, borderColor: s.sub }}>
+        {teamInitial(teamId)}
+      </span>
+    );
+  }
+  // 'loading' のあいだは img を出さず、同じ大きさの透明な場所だけ（読み込みが終わったら img を出す）
+  if (status === 'loading') return <span className="team-logo" aria-hidden="true" style={{ display: 'inline-block', width: size, height: size }} />;
+  return <img className="team-logo" src={logoUrl(teamId)} width={size} height={size} alt={label} />;
 }
 
 /** 画面のアクセント用の球団色（暗い色は明るい補助色に替えて、暗い背景でも見えるようにする） */

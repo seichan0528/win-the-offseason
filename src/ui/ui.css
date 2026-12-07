@@ -437,3 +437,7 @@ h2.dev-title { color: #7ee2a0; border-left-color: #2fbf7a; }
 .team-select .team-logo-box .team-logo-fallback { width: min(44px, 80%) !important; height: auto !important; aspect-ratio: 1; font-size: 1.2rem !important; }
 .card.team-sq .team-city { font-size: clamp(.6rem, 1.5dvh, .75rem); line-height: 1.2; }
 .card.team-sq .team-nick { font-size: clamp(.72rem, 1.9dvh, .95rem); line-height: 1.2; }
+/* 戦力外：名前・契約満了のタグ・付帯情報を必ず1行に収める（付帯情報は行の幅に応じて文字を縮め、入らない時だけ末尾を省略） */
+.name-row { container-type: inline-size; flex-wrap: nowrap; }
+.name-row .tag { white-space: nowrap; flex: none; font-size: .65rem; padding: 0 5px; line-height: 1.5; }
+.name-row .meta-inline { flex: 1 1 0; min-width: 0; font-size: clamp(.58rem, 3.4cqw, .8rem); }
