@@ -186,7 +186,7 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
     c.restore();
   }
   // 紙吹雪（金・銀青）
-  const confetti = d.theme === 'gold' ? 38 : d.theme === 'silver' ? 5 : 0;
+  const confetti = d.theme === 'gold' ? 38 : 0;
   c.save();
   for (let i = 0; i < confetti; i++) {
     const x = rnd() * W;
