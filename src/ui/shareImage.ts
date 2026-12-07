@@ -312,21 +312,26 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
   if (J.show && d.boxes.length > 0) {
     // 箱の大きさは5年のときと同じ。遊んだ年数が5年未満なら、枠の幅も年数に合わせて縮めて中央に置く
     const n = d.boxes.length;
-    const boxW = Math.min((J.w - J.pad * 2 - J.gap * (OWNER.maxYears - 1)) / OWNER.maxYears, 230);
+    const boxW = Math.min((J.w - J.pad * 2 - J.gap * (n - 1)) / n, J.boxMaxW);
     const total = boxW * n + J.gap * (n - 1);
     const fw = Math.min(J.w, total + J.pad * 2);
     const fx = J.x + (J.w - fw) / 2;
     c.save(); c.fillStyle = P.panelFill; chamfer(c, fx, J.y, fw, J.h, 14); c.fill(); c.lineWidth = 3; c.strokeStyle = P.panelStroke; c.stroke(); c.restore();
     const hw = Math.min(J.headerW, fw - 24);
-    plate(fx + 12, J.y - J.headerSize * 0.8, hw, J.headerSize * 1.7, '#0c0f18', P.plateStroke, 8, 2);
-    text(`${OWNER.maxYears}年間の歩み`, fx + 12 + hw / 2, J.y + J.headerSize * 0.4, J.headerSize, { align: 'center', color: P.accent, maxWidth: hw - 10 });
+    // 札は枠の上辺の中央に重ねる
+    plate(fx + (fw - hw) / 2, J.y - J.headerSize * 0.85, hw, J.headerSize * 1.7, '#0c0f18', P.plateStroke, 10, 2);
+    text(`${OWNER.maxYears}年間の歩み`, fx + fw / 2, J.y + J.headerSize * 0.36, J.headerSize, { align: 'center', color: P.accent, maxWidth: hw - 10 });
     const x0 = fx + J.pad;
-    const by = J.y + J.headerSize * 1.2 + 10;
+    const by = J.y + J.headerSize * 1.2 + 8;
     const bh = J.h - (by - J.y) - J.pad;
     d.boxes.forEach((b, i) => {
       const bx = x0 + i * (boxW + J.gap);
       const fill: [string, string] = b.champion ? P.champ : b.last && P.lastBox ? P.lastBox : P.box;
-      plate(bx, by, boxW, bh, vgrad(c, by, by + bh, fill[0], fill[1]), b.champion ? '#fff3b0' : P.boxStroke, 8, 2);
+      if (b.champion) {
+        // 日本一の箱は、外側に金の光を出す
+        c.save(); c.shadowColor = '#ffd54a'; c.shadowBlur = 24; c.globalAlpha = 0.8; chamfer(c, bx, by, boxW, bh, 8); c.fillStyle = fill[1]; c.fill(); c.restore();
+      }
+      plate(bx, by, boxW, bh, vgrad(c, by, by + bh, fill[0], fill[1]), b.champion ? '#fff3b0' : P.boxStroke, 8, b.champion ? 3 : 2);
       // 年の帯（少し暗い）と区切り線
       const yh = J.yearSize + 12;
       c.save(); chamfer(c, bx, by, boxW, bh, 8); c.clip();
@@ -341,7 +346,8 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
       c.restore();
       const ink = b.champion ? P.champText : P.text;
       text(`${b.year}年目`, bx + boxW / 2, by + J.yearSize + 4, J.yearSize, { align: 'center', color: b.champion ? P.champText : P.sub, maxWidth: boxW - 10 });
-      text(b.main, bx + boxW / 2, by + yh + J.mainSize + 2, J.mainSize, { align: 'center', color: ink, maxWidth: boxW - 12 });
+      const mainPx = b.champion ? J.mainSize * 1.1 : J.mainSize;
+      text(b.main, bx + boxW / 2, by + yh + (bh - yh - J.subSize - 14) / 2 + mainPx * 0.36, mainPx, { align: 'center', color: ink, maxWidth: boxW - 12 });
       text(b.sub, bx + boxW / 2, by + bh - 10, J.subSize, { align: 'center', color: b.champion ? P.champText : P.sub, bold: false, maxWidth: boxW - 8 });
       if (i < n - 1) { c.fillStyle = P.accent; c.beginPath(); c.moveTo(bx + boxW, by + bh / 2 - 10); c.lineTo(bx + boxW + J.gap, by + bh / 2); c.lineTo(bx + boxW, by + bh / 2 + 10); c.closePath(); c.fill(); }
     });

@@ -79,7 +79,7 @@ export interface ShareLayout {
   /** 大見出し（「1年目で日本一！」など）。x は中心、y は文字の下端。laurelDx は月桂樹の飾りの位置（中心からの距離） */
   headline: { show: boolean; x: number; y: number; size: number; maxWidth: number; laurelDx: number };
   /** 「5年間の歩み」。x, y, w, h は枠の左上と大きさ。pad は枠の内側の余白、gap は箱の間隔 */
-  journey: Rect & { headerSize: number; headerW: number; pad: number; gap: number; yearSize: number; mainSize: number; subSize: number };
+  journey: Rect & { headerSize: number; headerW: number; pad: number; gap: number; yearSize: number; mainSize: number; subSize: number; boxMaxW: number };
   /**
    * 下段の枠（タイトル取得者／主力選手の成績）。x, y, w, h は枠の左上と大きさ。
    * タイトルは2列で最大6件。主力選手は3人（縦は3行、横は3列）。rowH は1行の高さ。
@@ -118,19 +118,19 @@ export const SHARE_LAYOUT: ShareLayout = {
   badge: { show: true, x: 540, y: 112, w: 300, h: 40, size: 24 },
   emblem: { show: true, x: 540, y: 300, size: 370 },
   rankPlate: { show: true, x: 540, y: 528, w: 640, h: 88, labelSize: 22, titleSize: 54 },
-  logo: { show: true, x: 215, y: 570, size: 160 },
+  logo: { show: true, x: 205, y: 580, size: 170 },
   teamName: { show: true, x: 700, y: 645, align: 'center', size: 56, bold: true, spacing: 0, maxWidth: 520 },
   leagueName: { show: true, x: 700, y: 690, align: 'center', size: 28, bold: false, spacing: 1 },
   headline: { show: true, x: 540, y: 810, size: 92, maxWidth: 780, laurelDx: 440 },
-  journey: { show: true, x: 100, y: 918, w: 880, h: 170, headerSize: 22, headerW: 210, pad: 18, gap: 16, yearSize: 20, mainSize: 38, subSize: 19 },
-  panel: { show: true, x: 225, y: 1124, w: 630, h: 170, headerSize: 22, headerW: 290, pad: 18, rowH: 46, labelSize: 20, size: 22 },
+  journey: { show: true, x: 40, y: 960, w: 1000, h: 225, headerSize: 30, headerW: 300, pad: 18, gap: 18, yearSize: 28, mainSize: 50, subSize: 24, boxMaxW: 300 },
+  panel: { show: false, x: 225, y: 1124, w: 630, h: 170, headerSize: 22, headerW: 290, pad: 18, rowH: 46, labelSize: 20, size: 22 },
   stamp: { show: true, x: 940, y: 1215, size: 150, bgX: 950, bgY: 1150 },
   parts: {
-    badge: { x: 540, y: 80, w: 500, h: 160 }, hashtag: null, result: null,
-    title: { x: 540, y: 365, w: 780, h: 450 },
-    teamName: { x: 700, y: 612, w: 440, h: 66 }, underline: { x: 700, y: 646, w: 420, h: 28 }, league: { x: 700, y: 694, w: 230, h: 58 },
-    headline: { x: 540, y: 804, w: 900, h: 300 },
-    stamp: { x: 968, y: 1142, w: 135, h: 94, angle: 0.16 },
+    badge: { x: 540, y: 70, w: 470, h: 150 }, hashtag: null, result: null,
+    title: { x: 540, y: 362, w: 780, h: 470 },
+    teamName: { x: 700, y: 632, w: 440, h: 66 }, underline: { x: 700, y: 668, w: 420, h: 28 }, league: { x: 700, y: 712, w: 230, h: 58 },
+    headline: { x: 540, y: 822, w: 900, h: 300 },
+    stamp: { x: 968, y: 1205, w: 135, h: 94, angle: 0.16 },
   },
 };
 
@@ -154,18 +154,18 @@ export const SHARE_LAYOUT_LANDSCAPE: ShareLayout = {
   badge: { show: true, x: 730, y: 50, w: 260, h: 38, size: 22 },
   emblem: { show: true, x: 200, y: 265, size: 330 },
   rankPlate: { show: true, x: 200, y: 500, w: 370, h: 86, labelSize: 18, titleSize: 36 },
-  logo: { show: true, x: 440, y: 78, size: 120 },
+  logo: { show: true, x: 440, y: 88, size: 130 },
   teamName: { show: true, x: 760, y: 135, align: 'center', size: 48, bold: true, spacing: 0, maxWidth: 470 },
   leagueName: { show: true, x: 760, y: 172, align: 'center', size: 24, bold: false, spacing: 1 },
   headline: { show: true, x: 730, y: 262, size: 84, maxWidth: 660, laurelDx: 340 },
-  journey: { show: true, x: 445, y: 325, w: 590, h: 135, headerSize: 18, headerW: 190, pad: 14, gap: 10, yearSize: 16, mainSize: 28, subSize: 16 },
-  panel: { show: true, x: 115, y: 495, w: 920, h: 135, headerSize: 20, headerW: 260, pad: 14, rowH: 36, labelSize: 17, size: 22 },
+  journey: { show: true, x: 50, y: 405, w: 980, h: 215, headerSize: 22, headerW: 220, pad: 14, gap: 14, yearSize: 20, mainSize: 48, subSize: 20, boxMaxW: 290 },
+  panel: { show: false, x: 115, y: 495, w: 920, h: 135, headerSize: 20, headerW: 260, pad: 14, rowH: 36, labelSize: 17, size: 22 },
   stamp: { show: true, x: 1090, y: 600, size: 120, bgX: 1120, bgY: 490 },
   parts: {
     badge: null, hashtag: { x: 190, y: 45, w: 300, h: 90 }, result: { x: 740, y: 40, w: 270, h: 96 },
     title: { x: 225, y: 280, w: 410, h: 280 },
-    teamName: { x: 800, y: 106, w: 380, h: 48 }, underline: { x: 800, y: 130, w: 340, h: 25 }, league: { x: 800, y: 164, w: 190, h: 48 },
-    headline: { x: 740, y: 254, w: 640, h: 230 },
+    teamName: { x: 800, y: 118, w: 380, h: 52 }, underline: { x: 800, y: 145, w: 340, h: 25 }, league: { x: 800, y: 180, w: 200, h: 50 },
+    headline: { x: 740, y: 285, w: 700, h: 260 },
     stamp: { x: 1118, y: 495, w: 105, h: 73, angle: 0.16 },
   },
 };
