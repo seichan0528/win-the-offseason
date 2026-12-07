@@ -11,6 +11,7 @@ import { BudgetInfo } from './BudgetInfo';
 import { useScrollTop } from './useScrollTop';
 import { NeedBadge, NeedsCard, fitsNeed, needScore, useNeedKeys, useNeedSeverity } from './NeedsCard';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
+import { playSe } from './sound';
 import { DEBUG_SHOW_DRAFT_ABILITIES } from './debugFlags';
 import { RankBadge } from './RankBadge';
 
@@ -131,6 +132,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
       if (lot) lines.push(`${lot.bidders.length}球団が競合 → 抽選`);
       if (mine) {
         head = `【1位】${nameOf(target)}を指名！`;
+        playSe('draft');
         tone = 'win';
       } else {
         head = '抽選に外れ…';
@@ -151,6 +153,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
     // 自分の指名だけ短い演出を出す（他球団の指名情報は出さない）
     const mine = nd.picks.slice(d.picks.length).find((k) => k.teamId === me);
     const list: Flash[] = [];
+    if (mine) playSe('draft');
     if (mine) list.push({ title: `【${mine.squad === 'development' ? '育成' : ''}${mine.round}位】${nameOf(mine.playerId)}を指名！`, lines: [], tone: 'win' });
     if (toDevelopment(d, nd)) list.push(devBanner);
     if (list.length > 0) showFlashes(list);

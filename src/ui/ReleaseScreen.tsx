@@ -8,6 +8,7 @@ import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import type { GameState } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
+import { playSe } from './sound';
 import { formatMoney, playerLabel, roleLabel, statSummary, vetClass } from './format';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
@@ -106,6 +107,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
     setGs(st);
     setSelected(new Set(picked.filter((e) => !done.includes(e.player.id)).map((e) => e.player.id)));
     setBulkErr(failed);
+    if (done.length > 0) playSe('release');
     if (done.length > 0) setFlash({ title: `${done.length}人に戦力外通告`, lines: [penalty > 0 ? `違約金 ${formatMoney(penalty)}` : '違約金なし'], tone: 'lose' });
   };
 

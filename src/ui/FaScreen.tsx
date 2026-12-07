@@ -11,6 +11,7 @@ import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
 import { recentFirstTeamLines } from '../sim/career';
 import type { Rank, PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from '../sim/types';
+import { playSe } from './sound';
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { POSITION_LABEL, RANK_ORDER, formatMoney, playerLabel, roleLabel, playerLines, isGoodLine, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
@@ -150,6 +151,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
     });
     const won = list.filter((o) => o.result === 'won').length;
     const stayed = list.filter((o) => o.result === 'stayed').length;
+    if (won > 0) playSe('sign');
     setOutcomes({ list, next: r.state, pool: poolSigned });
     setFlash({
       title: list.length === 0 ? '交渉終了' : won > 0 ? `${won}人を獲得！` : '獲得ならず…',
@@ -175,6 +177,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
       if (r.ok) {
         setGs(r.state);
         setPoolSigned([...poolSigned, { name: playerLabel(p), rank: rankFromOverall(calcOverall(p)), salary, years: pform.years }]);
+        playSe('sign');
         setFlash({ title: "契約成立", lines: [playerLabel(p)], tone: "win" });
         setPoolId(null);
         setPmsg(null);

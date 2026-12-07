@@ -444,3 +444,6 @@ h2.dev-title { color: #7ee2a0; border-left-color: #2fbf7a; }
 
 .fit-box { display: flex; flex-direction: column; gap: 12px; }
 .scene-scroll:has(.fit-box) { padding-bottom: 84px; }
+/* 消音ボタン：右上（ステータスバーの下） */
+.sound-toggle { position: fixed; top: 34px; right: 8px; z-index: 60; width: 40px; height: 40px; border-radius: 20px; border: 1px solid rgba(255,255,255,.25); background: rgba(8,14,34,.6); color: #e8eaee; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; opacity: .85; }
+.sound-toggle[aria-pressed="true"] { color: #8a93a8; }

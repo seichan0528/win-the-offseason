@@ -5,6 +5,7 @@ import type { GameState } from '../sim/types';
 import type { YearResult } from '../sim/year';
 import { TeamLogo } from './TeamLogo';
 import { gmRank } from './gmRank';
+import { playSe } from './sound';
 import { prepareResultImages } from './shareCache';
 import type { SeasonReach } from '../sim/types';
 import { findPlayer, fmtAvg, playerLabel } from './format';
@@ -100,7 +101,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
         url = URL.createObjectURL(blob);
         setTall({ blob, url });
         // 生成済みでもめくりの動きが出るよう、描画1〜2コマ後にめくり始める（待ちは置かない）
-        requestAnimationFrame(() => requestAnimationFrame(() => { if (on) setFlipped(true); }));
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (on) { setFlipped(true); playSe(['E', 'F', 'G'].includes(gmRank(st.owner).grade) ? 'result-bad' : 'result-good'); } }));
       })
       .catch(() => { if (on) setFailed(true); });
     return () => { on = false; if (url) URL.revokeObjectURL(url); };

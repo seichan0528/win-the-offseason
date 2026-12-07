@@ -1,4 +1,5 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
+import { playSe } from './sound';
 import { analyzeSeason } from '../sim/analysis';
 import type { GameState, SeasonResult } from '../sim/types';
 import type { YearResult } from '../sim/year';
@@ -12,6 +13,8 @@ export function SummaryScreen({ game, season, post, onNext, onFront }: { game: G
   const a = useMemo(() => analyzeSeason(game, { season }), [game, season]);
   const me = game.teams.find((t) => t.id === game.playerTeamId)!;
   const intro = game.lastSeasonStats.year === 0;
+  // シーズンのまとめを開いたとき（開始時の導入画面では鳴らさない）
+  useEffect(() => { if (post) playSe('summary'); }, [post]);
   // 画面の高さに収まるよう縮める（上のバー・下の固定ボタンぶんを除く。多すぎるときだけスクロール）
   const fitRef = useFitZoom<HTMLDivElement>(132, 0.62, post?.result);
 

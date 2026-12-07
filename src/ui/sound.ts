@@ -1,0 +1,211 @@
+/**
+ * BGM と効果音（Web Audio API）。
+ * 音源ファイル public/audio/bgm.mp3、public/audio/se-{draft,release,sign,summary,result-good,result-bad}.mp3 があればそれを使い、
+ * 無いときは Web Audio で合成した音を使う（差し替え方法は docs/sound.md）。
+ * ブラウザの自動再生制限のため、最初の操作（タイトルの「はじめる」）で unlockAudio()・startBgm() を呼ぶ。
+ */
+export type SeName = 'draft' | 'release' | 'sign' | 'summary' | 'result-good' | 'result-bad';
+
+const BGM_VOL = 0.13;
+const BGM_DUCK_VOL = 0.05;
+const SE_VOL = 0.4;
+const STORE_KEY = 'ofu-sound-muted';
+
+let ctx: AudioContext | null = null;
+let bgmGain: GainNode | null = null;
+let seGain: GainNode | null = null;
+let muted = readMuted();
+let bgmStarted = false;
+let userPaused = false;
+const listeners = new Set<() => void>();
+
+function readMuted(): boolean {
+  try { return typeof localStorage !== 'undefined' && localStorage.getItem(STORE_KEY) === '1'; } catch { return false; }
+}
+
+export const isMuted = (): boolean => muted;
+export function subscribeMuted(f: () => void): () => void { listeners.add(f); return () => { listeners.delete(f); }; }
+
+export function setMuted(m: boolean): void {
+  muted = m;
+  try { localStorage.setItem(STORE_KEY, m ? '1' : '0'); } catch { /* 保存できなくても動く */ }
+  if (ctx && bgmGain && seGain) {
+    const t = ctx.currentTime;
+    bgmGain.gain.cancelScheduledValues(t); bgmGain.gain.setTargetAtTime(m ? 0 : BGM_VOL, t, 0.05);
+    seGain.gain.setTargetAtTime(m ? 0 : SE_VOL, t, 0.02);
+  }
+  listeners.forEach((f) => f());
+}
+
+/** 最初の操作で呼ぶ。AudioContext を作って再開する（失敗しても例外は出さない） */
+export function unlockAudio(): void {
+  try {
+    if (!ctx) {
+      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      bgmGain = ctx.createGain(); bgmGain.gain.value = muted ? 0 : BGM_VOL; bgmGain.connect(ctx.destination);
+      seGain = ctx.createGain(); seGain.gain.value = muted ? 0 : SE_VOL; seGain.connect(ctx.destination);
+    }
+    if (ctx.state === 'suspended' && !document.hidden) void ctx.resume();
+  } catch { /* 音が出なくてもゲームは続ける */ }
+}
+
+// ---- 音源（mp3）の読み込み。無ければ null ----
+const buffers = new Map<string, Promise<AudioBuffer | null>>();
+function loadBuffer(url: string): Promise<AudioBuffer | null> {
+  let p = buffers.get(url);
+  if (!p) {
+    p = (async () => {
+      try {
+        if (!ctx) return null;
+        const r = await fetch(url);
+        const type = r.headers.get('content-type') ?? '';
+        if (!r.ok || type.includes('text/html')) return null;
+        return await ctx.decodeAudioData(await r.arrayBuffer());
+      } catch { return null; }
+    })();
+    buffers.set(url, p);
+  }
+  return p;
+}
+
+// ---- 合成の部品 ----
+const mtof = (m: number): number => 440 * Math.pow(2, (m - 69) / 12);
+
+function tone(dest: AudioNode, o: { f: number; t: number; dur: number; type?: OscillatorType; vol?: number; to?: number; attack?: number; lp?: number }): void {
+  if (!ctx) return;
+  const osc = ctx.createOscillator();
+  const g = ctx.createGain();
+  osc.type = o.type ?? 'sine';
+  osc.frequency.setValueAtTime(o.f, o.t);
+  if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, o.t + o.dur);
+  const a = o.attack ?? 0.01;
+  g.gain.setValueAtTime(0.0001, o.t);
+  g.gain.linearRampToValueAtTime(o.vol ?? 0.3, o.t + a);
+  g.gain.exponentialRampToValueAtTime(0.0001, o.t + o.dur);
+  let node: AudioNode = osc;
+  if (o.lp) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = o.lp; osc.connect(f); node = f; }
+  node.connect(g); g.connect(dest);
+  osc.start(o.t); osc.stop(o.t + o.dur + 0.05);
+}
+
+function noise(dest: AudioNode, t: number, dur: number, vol: number, lp: number): void {
+  if (!ctx) return;
+  const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len); // 効果音の質感だけの乱数（ゲームの乱数とは無関係）
+  const src = ctx.createBufferSource(); src.buffer = buf;
+  const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp;
+  const g = ctx.createGain(); g.gain.value = vol;
+  src.connect(f); f.connect(g); g.connect(dest);
+  src.start(t);
+}
+
+const SE_SYNTH: Record<SeName, (d: AudioNode, t: number) => number> = {
+  // 明るいチャイム
+  draft: (d, t) => { [84, 88, 91, 96].forEach((m, i) => tone(d, { f: mtof(m), t: t + i * 0.08, dur: 0.7, vol: 0.28 })); return 0.9; },
+  // 低めの短い「ドン」
+  release: (d, t) => { tone(d, { f: 130, to: 42, t, dur: 0.32, vol: 0.7 }); noise(d, t, 0.12, 0.25, 500); return 0.4; },
+  // コイン風＋短いファンファーレ
+  sign: (d, t) => {
+    tone(d, { f: mtof(83), t, dur: 0.08, type: 'square', vol: 0.12 }); tone(d, { f: mtof(88), t: t + 0.07, dur: 0.4, type: 'square', vol: 0.12 });
+    [72, 76, 79, 84].forEach((m, i) => tone(d, { f: mtof(m), t: t + 0.2 + i * 0.09, dur: i === 3 ? 0.45 : 0.14, type: 'triangle', vol: 0.3 }));
+    return 0.9;
+  },
+  // 太鼓風のアクセント＋短い上昇音
+  summary: (d, t) => { tone(d, { f: 110, to: 55, t, dur: 0.3, vol: 0.6 }); noise(d, t, 0.08, 0.2, 900); tone(d, { f: 300, to: 900, t: t + 0.12, dur: 0.4, type: 'sawtooth', vol: 0.1, lp: 1800 }); return 0.6; },
+  // 華やかなファンファーレ
+  'result-good': (d, t) => {
+    const n: [number, number, number][] = [[72, 0, 0.14], [72, 0.15, 0.14], [72, 0.3, 0.14], [76, 0.45, 0.3], [79, 0.75, 0.3], [84, 1.05, 0.9]];
+    n.forEach(([m, dt, dur]) => { tone(d, { f: mtof(m), t: t + dt, dur, type: 'triangle', vol: 0.3 }); tone(d, { f: mtof(m + 12), t: t + dt, dur, type: 'square', vol: 0.07, lp: 2500 }); });
+    return 2;
+  },
+  // 残念な下降音
+  'result-bad': (d, t) => {
+    [64, 63, 62].forEach((m, i) => tone(d, { f: mtof(m), t: t + i * 0.32, dur: 0.4, type: 'sawtooth', vol: 0.14, lp: 900 }));
+    tone(d, { f: mtof(61), to: mtof(55), t: t + 0.96, dur: 1.1, type: 'sawtooth', vol: 0.16, lp: 700 });
+    return 2.1;
+  },
+};
+
+/** 効果音を鳴らす。BGM は効果音の間だけ少し下げる。消音中・未解除なら何もしない */
+export function playSe(name: SeName): void {
+  try {
+    if (!ctx || !seGain || !bgmGain || muted) return;
+    const c = ctx, sg = seGain, bg = bgmGain;
+    void (async () => {
+      const buf = await loadBuffer(`./audio/se-${name}.mp3`);
+      if (muted) return;
+      const t = c.currentTime + 0.02;
+      let len: number;
+      if (buf) {
+        const s = c.createBufferSource(); s.buffer = buf; s.connect(sg); s.start(t); len = buf.duration;
+      } else {
+        len = SE_SYNTH[name](sg, t);
+      }
+      bg.gain.cancelScheduledValues(c.currentTime);
+      bg.gain.setTargetAtTime(BGM_DUCK_VOL, c.currentTime, 0.05);
+      bg.gain.setTargetAtTime(BGM_VOL, c.currentTime + len, 0.4);
+    })();
+  } catch { /* 音が出なくてもゲームは続ける */ }
+}
+
+// ---- BGM ----
+// 代替BGM：4和音のパッド＋軽いアルペジオ。BPM 80・4拍・8小節（24秒）のループ
+const BPM = 80;
+const BAR = (60 / BPM) * 4;
+const LOOP_BARS = 8;
+const CHORDS: number[][] = [[57, 60, 64, 67], [53, 57, 60, 64], [48, 55, 60, 64], [55, 59, 62, 65]]; // Am7 Fmaj7 C(add) G(sus寄り)
+let synthTimer: number | undefined;
+let nextLoopAt = 0;
+
+function scheduleSynthLoop(t0: number): void {
+  if (!ctx || !bgmGain) return;
+  const filt = ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 1100; filt.connect(bgmGain);
+  for (let bar = 0; bar < LOOP_BARS; bar++) {
+    const chord = CHORDS[bar % 4] as number[];
+    const t = t0 + bar * BAR;
+    chord.forEach((m) => tone(filt, { f: mtof(m - 12), t, dur: BAR * 1.05, type: 'sine', vol: 0.14, attack: 0.9 }));
+    for (let i = 0; i < 8; i++) {
+      const m = (chord[[0, 1, 2, 3, 2, 1, 3, 2][i] as number] as number) + 12;
+      tone(filt, { f: mtof(m), t: t + i * (BAR / 8), dur: 0.5, type: 'triangle', vol: 0.05, lp: 1500 });
+    }
+  }
+}
+
+function startSynthBgm(): void {
+  if (!ctx) return;
+  nextLoopAt = ctx.currentTime + 0.1;
+  const tick = () => {
+    if (!ctx) return;
+    if (ctx.currentTime > nextLoopAt - 3) { scheduleSynthLoop(nextLoopAt); nextLoopAt += BAR * LOOP_BARS; }
+  };
+  tick();
+  synthTimer = window.setInterval(tick, 1000);
+}
+
+/** BGM を始める（unlockAudio のあとに呼ぶ。2回目以降は何もしない） */
+export function startBgm(): void {
+  try {
+    unlockAudio();
+    if (!ctx || !bgmGain || bgmStarted) return;
+    bgmStarted = true;
+    const c = ctx, bg = bgmGain;
+    void loadBuffer('./audio/bgm.mp3').then((buf) => {
+      if (buf) { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(bg); s.start(); }
+      else startSynthBgm();
+    });
+  } catch { /* 音が出なくてもゲームは続ける */ }
+}
+
+// タブが見えなくなったら BGM（と音全体）を一時停止し、戻ったら再開する
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!ctx) return;
+    if (document.hidden) { userPaused = true; void ctx.suspend(); }
+    else if (userPaused) { userPaused = false; void ctx.resume(); }
+  });
+}
+void synthTimer;
