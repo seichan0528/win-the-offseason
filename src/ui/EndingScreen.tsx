@@ -4,7 +4,6 @@ import { LEAGUE_NAMES } from '../data/names';
 import type { GameState } from '../sim/types';
 import type { YearResult } from '../sim/year';
 import { TeamLogo } from './TeamLogo';
-import { RankEmblem, preloadRankImages } from './RankEmblem';
 import { gmRank } from './gmRank';
 import { renderResultCard, renderResultCardLandscape } from './shareImage';
 import type { SeasonReach } from '../sim/types';
@@ -59,8 +58,6 @@ function SeasonStats({ result }: { result: YearResult }) {
   );
 }
 
-preloadRankImages();
-
 interface Props { before: GameState; result: YearResult; onAgain: () => void }
 
 export function buildShareText(before: GameState, result: YearResult): string {
@@ -87,43 +84,29 @@ MVP：${mvpName}
 export function EndingScreen({ before, result, onAgain }: Props) {
   const st = result.state;
   const me = st.teams.find((t) => t.id === st.playerTeamId)!;
-  const status = st.owner.status;
-  const ev = result.evaluation;
   const gm = gmRank(st.owner);
-  const title = status === 'cleared' ? `${ev.year}年目で日本一！` : status === 'fired' ? `${ev.year}年目に解任` : `${OWNER.maxYears}年で日本一に届かず`;
 
-  const [imgUrl, setImgUrl] = useState<string | null>(null);
-  const [imgMsg, setImgMsg] = useState<string | null>(null);
-  useEffect(() => () => { if (imgUrl) URL.revokeObjectURL(imgUrl); }, [imgUrl]);
-  const saveImage = async () => {
-    try {
-      const blob = await renderResultCard(before, result);
-      const url = URL.createObjectURL(blob);
-      setImgUrl(url);
-      // ダウンロードを試す。制限された環境では下に表示した画像を長押しで保存する
-      try {
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = 'ofu-de-kate.png';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        setImgMsg('画像を保存しました。保存されない場合は、下の画像を長押ししてください。');
-      } catch {
-        setImgMsg('下の画像を長押しして保存してください。');
-      }
-    } catch {
-      setImgMsg('画像を作成できませんでした。');
-    }
-  };
-
-  // 横画像（X 投稿用）は、押したときに待たずに共有できるよう、画面を開いたときに先に作っておく
-  const [wide, setWide] = useState<Blob | null>(null);
+  // 縦のシェア画像（画面の主役）。作り終わるまでは裏面を見せ、できたらめくる
+  const [tall, setTall] = useState<{ blob: Blob; url: string } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [flipped, setFlipped] = useState(false);
   useEffect(() => {
     let on = true;
-    renderResultCardLandscape(before, result).then((b) => { if (on) setWide(b); }).catch(() => undefined);
-    return () => { on = false; };
+    let url: string | null = null;
+    setTall(null); setFailed(false); setFlipped(false);
+    renderResultCard(before, result)
+      .then((blob) => {
+        if (!on) return;
+        url = URL.createObjectURL(blob);
+        setTall({ blob, url });
+        window.setTimeout(() => { if (on) setFlipped(true); }, 250);
+      })
+      .catch(() => { if (on) setFailed(true); });
+    return () => { on = false; if (url) URL.revokeObjectURL(url); };
   }, [before, result]);
+
+  const [msg, setMsg] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
 
   const download = (blob: Blob, name: string) => {
     const url = URL.createObjectURL(blob);
@@ -135,6 +118,24 @@ export function EndingScreen({ before, result, onAgain }: Props) {
     a.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 10000);
   };
+
+  const saveImage = async () => {
+    try {
+      const blob = tall?.blob ?? (await renderResultCard(before, result));
+      download(blob, 'ofu-de-kate.png');
+      setMsg('画像を保存しました。保存されない場合は、画像を長押ししてください。');
+    } catch {
+      setMsg('画像を作成できませんでした。');
+    }
+  };
+
+  // 横画像（X 投稿用）は、押したときに待たずに共有できるよう、画面を開いたときに先に作っておく
+  const [wide, setWide] = useState<Blob | null>(null);
+  useEffect(() => {
+    let on = true;
+    renderResultCardLandscape(before, result).then((b) => { if (on) setWide(b); }).catch(() => undefined);
+    return () => { on = false; };
+  }, [before, result]);
 
   /** Xで共有：横画像とツイート文を一緒に（共有シートが使えれば）。使えなければ、画像を保存して投稿画面を開く */
   const share = async () => {
@@ -154,54 +155,66 @@ export function EndingScreen({ before, result, onAgain }: Props) {
         }
       } catch (e) {
         if (e instanceof DOMException && e.name === 'AbortError') return; // ユーザーがキャンセルしたとき
-        // それ以外の失敗は、下の保存＋投稿画面にもどる
       }
       try {
         download(blob, 'ofu-de-kate-x.png');
-        setImgMsg('画像を保存しました。投稿画面で画像を添付してください。');
+        setMsg('画像を保存しました。投稿画面で画像を添付してください。');
       } catch {
-        setImgMsg('画像を保存できませんでした。「結果を画像で保存」から保存してください。');
+        setMsg('画像を保存できませんでした。「画像を保存」から保存してください。');
       }
     }
     window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
   };
 
   return (
-    <section className="screen tall">
-      <div className="gm-rank" style={{ borderColor: gm.color }}>
-        <RankEmblem grade={gm.grade} size={220} color={gm.color} />
-        <div className="gm-title">{gm.title}</div>
-        <div className="muted small">{gm.desc}</div>
-      </div>
-      <div className={`banner${status === 'cleared' ? ' win' : ' lose'}`}>{title}</div>
-      <div className="muted row"><TeamLogo teamId={me.id} size={36} />{me.name} ／ {LEAGUE_NAMES[me.league]}</div>
-      <div className="card">
-        <strong>年表</strong>
-        <div className="tbl-scroll">
-          <table className="stat-table timeline">
-            <thead><tr><th>年目</th><th>順位</th><th>勝-敗-分</th><th className="l">到達</th><th>目標</th></tr></thead>
-            <tbody>
-              {st.owner.history.map((h) => (
-                <tr key={h.year}>
-                  <td>{h.year}</td><td>{h.rank}位</td>
-                  <td>{h.wins}-{h.losses}{h.ties > 0 ? `-${h.ties}` : ""}</td>
-                  <td className="l nm">{REACH_SHORT[h.reached]}</td>
-                  <td>{h.achieved ? "達成" : "未達"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <section className="screen tall end-screen">
+      <div className={`flip-wrap${flipped ? ' flipped' : ''}${tall ? '' : ' waiting'}${failed ? ' failed' : ''}`}>
+        <div className="flip-inner">
+          <div className="flip-face flip-back" aria-hidden={flipped}>
+            <div className="flip-back-in">
+              <div className="flip-back-sub">球団フロント経営シミュレーション</div>
+              <div className="flip-back-title">オフで勝て！</div>
+              <div className="flip-back-note" role="status">{failed ? '画像を作れませんでした' : '結果を作っています…'}</div>
+            </div>
+          </div>
+          <div className="flip-face flip-front">
+            {tall && <img src={tall.url} alt={`結果カード：${gm.grade} ${gm.title}（長押しで保存）`} className="flip-img" />}
+          </div>
         </div>
       </div>
-      {status === 'cleared' && <SeasonStats result={result} />}
-      <div className="card">
-        <button type="button" className="btn" onClick={saveImage}>画像を保存</button>
-        {imgMsg && <div className="small" role="status">{imgMsg}</div>}
-        {imgUrl && <a href={imgUrl} target="_blank" rel="noopener"><img src={imgUrl} alt="結果カード（長押しで保存）" className="result-img" /></a>}
+      <div className="end-actions">
+        <button type="button" className="btn primary" onClick={share}>Xで共有</button>
+        <button type="button" className="btn" onClick={saveImage} disabled={failed}>画像を保存</button>
+        <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '閉じる' : '詳細'}</button>
       </div>
+      {msg && <div className="small muted" role="status">{msg}</div>}
+      {open && (
+        <div className="end-detail">
+          <div className="muted row"><TeamLogo teamId={me.id} size={36} />{me.name} ／ {LEAGUE_NAMES[me.league]}</div>
+          <div className="muted small">GMランク：{gm.grade} {gm.title}（{gm.desc}）</div>
+          <div className="card">
+            <strong>年表</strong>
+            <div className="tbl-scroll">
+              <table className="stat-table timeline">
+                <thead><tr><th>年目</th><th>順位</th><th>勝-敗-分</th><th className="l">到達</th><th>目標</th></tr></thead>
+                <tbody>
+                  {st.owner.history.map((h) => (
+                    <tr key={h.year}>
+                      <td>{h.year}</td><td>{h.rank}位</td>
+                      <td>{h.wins}-{h.losses}{h.ties > 0 ? `-${h.ties}` : ''}</td>
+                      <td className="l nm">{REACH_SHORT[h.reached]}</td>
+                      <td>{h.achieved ? '達成' : '未達'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          {st.owner.status === 'cleared' && <SeasonStats result={result} />}
+        </div>
+      )}
       <div className="sticky-bar">
-        <button className="btn" onClick={onAgain}>もう一度</button>
-        <button className="btn primary" onClick={share}>Xで共有</button>
+        <button className="btn grow" onClick={onAgain}>もう一度</button>
       </div>
     </section>
   );
