@@ -51,7 +51,14 @@ export function unlockAudio(): void {
       seGain = ctx.createGain(); seGain.gain.value = muted ? 0 : SE_VOL; seGain.connect(ctx.destination);
     }
     if (ctx.state === 'suspended' && !document.hidden) void ctx.resume();
+    preloadSe();
   } catch { /* 音が出なくてもゲームは続ける */ }
+}
+
+/** 効果音の音源を先に読み込んでデコードしておく（初回だけ音が遅れるのを防ぐ。2回目以降の呼び出しはキャッシュ済みで何もしない） */
+const SE_PRELOAD = ['sign', 'release', 'summary', 'result', 'result-wait', 'fail'];
+function preloadSe(): void {
+  for (const n of SE_PRELOAD) void loadBuffer(`./audio/se-${n}.mp3`);
 }
 
 // ---- 音源（mp3）の読み込み。無ければ null ----
