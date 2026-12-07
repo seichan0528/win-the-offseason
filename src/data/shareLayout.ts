@@ -126,8 +126,8 @@ export const SHARE_LAYOUT: ShareLayout = {
   panel: { show: false, x: 225, y: 1124, w: 630, h: 170, headerSize: 22, headerW: 290, pad: 18, rowH: 46, labelSize: 20, size: 22 },
   stamp: { show: true, x: 940, y: 1215, size: 150, bgX: 950, bgY: 1150 },
   parts: {
-    badge: { x: 540, y: 70, w: 470, h: 150 }, hashtag: null, result: null,
-    title: { x: 540, y: 362, w: 780, h: 470 },
+    badge: null, hashtag: { x: 540, y: 44, w: 440, h: 86 }, result: { x: 540, y: 110, w: 360, h: 52 },
+    title: { x: 540, y: 372, w: 760, h: 450 },
     teamName: { x: 700, y: 632, w: 440, h: 66 }, underline: { x: 700, y: 668, w: 420, h: 28 }, league: { x: 700, y: 712, w: 230, h: 58 },
     headline: { x: 540, y: 828, w: 900, h: 300 },
     stamp: { x: 972, y: 1212, w: 200, h: 139, angle: 0.16 },
