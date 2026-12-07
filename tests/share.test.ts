@@ -33,17 +33,17 @@ describe('シェア画像', () => {
     expect(shareHeadline({ status: 'cleared', history: [y(1, 6), y(2, 6), y(3, 1, 'champion')] }).text).toBe('3年目で日本一！');
     expect(shareHeadline({ status: 'timeUp', history: [y(1, 6), y(2, 5), y(3, 5), y(4, 4), y(5, 1, 'japanSeries')] }).text).toBe('あと一歩で日本一');
     expect(shareHeadline({ status: 'timeUp', history: [y(1, 6), y(2, 5), y(3, 5), y(4, 4), y(5, 3, 'csFinal')] }).text).toBe('5年目Aクラス入り');
-    expect(shareHeadline({ status: 'timeUp', history: [y(1, 6), y(2, 3), y(3, 5), y(4, 5), y(5, 4)] }).text).toBe('振り出しに戻る');
+    expect(shareHeadline({ status: 'timeUp', history: [y(1, 6), y(2, 3), y(3, 5), y(4, 5), y(5, 4)] }).text).toBe('束の間のAクラス');
     expect(shareHeadline({ status: 'timeUp', history: [y(1, 6), y(2, 6), y(3, 6), y(4, 6), y(5, 6)] }).text).toBe('万年最下位');
     expect(shareHeadline({ status: 'timeUp', history: [y(1, 6), y(2, 5), y(3, 5), y(4, 4), y(5, 4)] }).text).toBe('万年Bクラス');
-    expect(shareHeadline({ status: 'fired', history: [y(1, 6), y(2, 6)] }).text).toBe('万年最下位');
-    expect(shareHeadline({ status: 'fired', history: [y(1, 5), y(2, 4)] }).text).toBe('解任');
+    expect(shareHeadline({ status: 'fired', history: [y(1, 6), y(2, 6)] }).text).toBe('再建、打ち切り');
+    expect(shareHeadline({ status: 'fired', history: [y(1, 5), y(2, 4)] }).text).toBe('再建、打ち切り');
   });
   it('歩みの箱：日本一の年は「日本一」、5年未満ならその年までの箱だけ', () => {
     const boxes = journeyBoxes([{ ...y(1, 6), wins: 40, losses: 100 }, { ...y(2, 1, 'champion'), wins: 91, losses: 51 }]);
     expect(boxes.map((b) => b.main)).toEqual(['6位', '日本一']);
     expect(boxes[1]!.champion && boxes[1]!.last).toBe(true);
-    expect(boxes[1]!.sub).toBe('(91勝 51敗)');
+    expect(boxes[1]!.sub).toBe('（91勝 51敗）');
   });
   it('全ランク × 縦横で、描画関数が例外なく最後まで動く', () => {
     const sim = simulatePreview('share-seed', 'team-8');

@@ -4,12 +4,12 @@
  * 描画の本体 drawShareCard は同期の純粋な描画関数（テストでは何もしない偽の context でも動く）。
  */
 import { OWNER } from '../data/balance';
-import { SHARE_FONT, SHARE_LAYOUT, SHARE_LAYOUT_LANDSCAPE, type ShareLayout } from '../data/shareLayout';
+import { SHARE_FONT, SHARE_LAYOUT, SHARE_LAYOUT_LANDSCAPE, SHARE_PARTS_DIR, SHARE_PARTS_ENABLED, SHARE_PARTS_GLOW_CUT, type PartBox, type ShareLayout } from '../data/shareLayout';
 import type { YearResult } from '../sim/year';
 import type { GameState } from '../sim/types';
 import { loadRankImage } from './RankEmblem';
 import { buildShareData, type ShareData, type ShareTheme } from './shareData';
-import { loadImage, loadTeamLogo, teamInitial, teamStyle } from './TeamLogo';
+import { loadImage, loadTeamLogo, teamIndex, teamInitial, teamStyle } from './TeamLogo';
 
 export { titleLines } from './shareData';
 
@@ -38,6 +38,26 @@ export interface ShareImages {
   bgThemed: boolean;
   logo: CanvasImageSource | null;
   emblem: CanvasImageSource | null;
+  /** 部品画像（無い・読み込み失敗は未指定か null。その要素だけ Canvas 描画にフォールバック） */
+  parts?: Partial<Record<PartKey, CanvasImageSource | null>>;
+}
+
+export type PartKey = 'badge' | 'hashtag' | 'result' | 'title' | 'teamName' | 'underline' | 'league' | 'headline' | 'stamp';
+
+/** 部品の画像ファイル名（拡張子なし）。テーマ・ランク・球団・リーグで決まる */
+export function partNames(L: ShareLayout, d: ShareData): Partial<Record<PartKey, string>> {
+  const t = d.theme;
+  const out: Partial<Record<PartKey, string>> = {};
+  if (L.parts.badge) out.badge = `badge-${t}`;
+  if (L.parts.hashtag) out.hashtag = `hashtag-${t}`;
+  if (L.parts.result) out.result = `result-${t}`;
+  if (L.parts.title) out.title = `title-${d.grade}`;
+  if (L.parts.teamName) out.teamName = `teamname-${teamIndex(d.teamId) + 1}`;
+  if (L.parts.underline) out.underline = `underline-${t}`;
+  if (L.parts.league) out.league = `league-${d.league}-${t}`;
+  if (L.parts.stamp && d.grade === 'G') out.stamp = 'stamp-fired';
+  if (L.parts.headline && d.headline.part) out.headline = `headline-${d.headline.part}`;
+  return out;
 }
 
 type Ctx = CanvasRenderingContext2D;
@@ -121,6 +141,17 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
     c.fillText(s, x, y);
     (c as unknown as { letterSpacing: string }).letterSpacing = '0px';
   };
+  const P_ = img.parts ?? {};
+  /** 部品を枠に contain で収めて描く。描けたら true */
+  const part = (key: PartKey, box: PartBox | null): boolean => {
+    const im = P_[key];
+    if (!box || !im) return false;
+    const iw = (im as { width?: number }).width || 1;
+    const ih = (im as { height?: number }).height || 1;
+    const k = Math.min(box.w / iw, box.h / ih);
+    c.drawImage(im, box.x - (iw * k) / 2, box.y - (ih * k) / 2, iw * k, ih * k);
+    return true;
+  };
   const plate = (x: number, y: number, w: number, h: number, fill: string | CanvasGradient, stroke: string, k = 12, lw = 3) => {
     chamfer(c, x, y, w, h, k); c.fillStyle = fill; c.fill(); c.lineWidth = lw; c.strokeStyle = stroke; c.stroke();
   };
@@ -167,15 +198,20 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
   c.restore();
 
   // ---- 上部：ハッシュタグと「シーズン結果」 ----
-  if (L.hashtag.show) text('＃オフで勝て！', L.hashtag.x, L.hashtag.y, L.hashtag.size, { italic: true, gothic: true, color: vgrad(c, L.hashtag.y - L.hashtag.size, L.hashtag.y, '#fff3b0', P.accent), align: L.hashtag.align, spacing: L.hashtag.spacing, shadow: true, maxWidth: L.hashtag.maxWidth });
-  if (L.badge.show) {
+  const badgeDone = part('badge', L.parts.badge);
+  const hashDone = badgeDone || part('hashtag', L.parts.hashtag);
+  const resultDone = badgeDone || part('result', L.parts.result);
+  if (L.hashtag.show && !hashDone) text('＃オフで勝て！', L.hashtag.x, L.hashtag.y, L.hashtag.size, { italic: true, gothic: true, color: vgrad(c, L.hashtag.y - L.hashtag.size, L.hashtag.y, '#fff3b0', P.accent), align: L.hashtag.align, spacing: L.hashtag.spacing, shadow: true, maxWidth: L.hashtag.maxWidth });
+  if (L.badge.show && !resultDone) {
     const b = L.badge;
     plate(b.x - b.w / 2, b.y - b.h / 2, b.w, b.h, vgrad(c, b.y - b.h / 2, b.y + b.h / 2, '#11151f', '#05070c'), P.plateStroke, 10, 2);
     text('シーズン結果', b.x, b.y + b.size * 0.36, b.size, { align: 'center', color: P.accent, spacing: 3 });
   }
 
+  // 紋章＋小札＋称号の帯が一体の部品
+  const titleDone = part('title', L.parts.title);
   // ---- 紋章（SSS は後ろに虹色〜紫の放射光） ----
-  if (L.emblem.show) {
+  if (L.emblem.show && !titleDone) {
     const e = L.emblem;
     if (d.grade === 'SSS' || d.grade === 'SS') {
       // 紋章の後ろの爆発的な光：半径 size×1.3、加算合成、放射状の光の筋 20 本
@@ -212,7 +248,7 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
   }
 
   // ---- GMランクの小札＋称号の帯 ----
-  if (L.rankPlate.show) {
+  if (L.rankPlate.show && !titleDone) {
     const r = L.rankPlate;
     const x = r.x - r.w / 2;
     const y = r.y - r.h / 2;
@@ -235,8 +271,11 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
       text(teamInitial(d.teamId), L.logo.x + r, L.logo.y + r * 1.3, r, { align: 'center', color: ts.sub });
     }
   }
-  if (L.teamName.show) text(d.teamName, L.teamName.x, L.teamName.y, L.teamName.size, { align: L.teamName.align, spacing: L.teamName.spacing, maxWidth: L.teamName.maxWidth, shadow: true });
-  if (L.leagueName.show) {
+  const teamDone = part('teamName', L.parts.teamName);
+  if (teamDone) part('underline', L.parts.underline);
+  const leagueDone = part('league', L.parts.league);
+  if (L.teamName.show && !teamDone) text(d.teamName, L.teamName.x, L.teamName.y, L.teamName.size, { align: L.teamName.align, spacing: L.teamName.spacing, maxWidth: L.teamName.maxWidth, shadow: true });
+  if (L.leagueName.show && !leagueDone) {
     const e = L.leagueName;
     c.font = font(e.size, e.bold, false, serif);
     const tw = Math.min(c.measureText(d.leagueName).width, 200);
@@ -245,7 +284,8 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
   }
 
   // ---- 大見出し ----
-  if (L.headline.show) {
+  const headDone = part('headline', L.parts.headline);
+  if (L.headline.show && !headDone) {
     const h = L.headline;
     const tone = d.headline.tone;
     if (tone === 'red') brush(c, h.x - h.maxWidth / 2 - 30, h.y - h.size * 0.95, h.maxWidth + 60, h.size * 1.15, rnd);
@@ -287,11 +327,23 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
       const bx = x0 + i * (boxW + J.gap);
       const fill: [string, string] = b.champion ? P.champ : b.last && P.lastBox ? P.lastBox : P.box;
       plate(bx, by, boxW, bh, vgrad(c, by, by + bh, fill[0], fill[1]), b.champion ? '#fff3b0' : P.boxStroke, 8, 2);
+      // 年の帯（少し暗い）と区切り線
+      const yh = J.yearSize + 12;
+      c.save(); chamfer(c, bx, by, boxW, bh, 8); c.clip();
+      c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(bx, by, boxW, yh);
+      c.fillStyle = 'rgba(255,255,255,.25)'; c.fillRect(bx, by + yh, boxW, 1);
+      // 日本一・最終年（赤）の箱は、上から15%に白い光を入れて板に見せる
+      if (b.champion || (b.last && P.lastBox)) {
+        const gl = c.createLinearGradient(0, by, 0, by + bh * 0.15);
+        gl.addColorStop(0, 'rgba(255,255,255,.35)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = gl; c.fillRect(bx, by, boxW, bh * 0.15);
+      }
+      c.restore();
       const ink = b.champion ? P.champText : P.text;
-      text(`${b.year}年目`, bx + boxW / 2, by + J.yearSize + 6, J.yearSize, { align: 'center', color: b.champion ? P.champText : P.sub, maxWidth: boxW - 10 });
-      text(b.main, bx + boxW / 2, by + J.yearSize + 6 + J.mainSize + 4, J.mainSize, { align: 'center', color: ink, maxWidth: boxW - 12 });
-      text(b.sub, bx + boxW / 2, by + bh - 10, J.subSize, { align: 'center', color: b.champion ? P.champText : P.sub, bold: false, gothic: true, maxWidth: boxW - 8 });
-      if (i < n - 1) { c.fillStyle = P.accent; c.beginPath(); c.moveTo(bx + boxW + 3, by + bh / 2 - 8); c.lineTo(bx + boxW + J.gap - 3, by + bh / 2); c.lineTo(bx + boxW + 3, by + bh / 2 + 8); c.closePath(); c.fill(); }
+      text(`${b.year}年目`, bx + boxW / 2, by + J.yearSize + 4, J.yearSize, { align: 'center', color: b.champion ? P.champText : P.sub, maxWidth: boxW - 10 });
+      text(b.main, bx + boxW / 2, by + yh + J.mainSize + 2, J.mainSize, { align: 'center', color: ink, maxWidth: boxW - 12 });
+      text(b.sub, bx + boxW / 2, by + bh - 10, J.subSize, { align: 'center', color: b.champion ? P.champText : P.sub, bold: false, maxWidth: boxW - 8 });
+      if (i < n - 1) { c.fillStyle = P.accent; c.beginPath(); c.moveTo(bx + boxW, by + bh / 2 - 10); c.lineTo(bx + boxW + J.gap, by + bh / 2); c.lineTo(bx + boxW, by + bh / 2 + 10); c.closePath(); c.fill(); }
     });
   }
 
@@ -341,7 +393,14 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
   }
 
   // ---- G ランクだけ：クリップボードと「解任」のスタンプ ----
-  if (d.grade === 'G' && L.stamp.show) {
+  // 「解任」の判子の部品：クリップボードの紙の上に、少し傾けて置く（読み込めたときは、Canvas の小さなスタンプは出さない）
+  let stampDone = false;
+  if (d.grade === 'G' && L.parts.stamp && P_.stamp) {
+    c.save(); c.translate(L.parts.stamp.x, L.parts.stamp.y); c.rotate(L.parts.stamp.angle);
+    stampDone = part('stamp', { x: 0, y: 0, w: L.parts.stamp.w, h: L.parts.stamp.h });
+    c.restore();
+  }
+  if (d.grade === 'G' && L.stamp.show && !stampDone) {
     const s = L.stamp;
     if (img.bgThemed) {
       // 専用背景のクリップボードの上にスタンプだけを押す
@@ -372,6 +431,31 @@ async function loadSerif(sample: string): Promise<boolean> {
   }
 }
 
+/** 部品の薄い半透明のにじみ（白っぽい靄になる）を削る。失敗したら元の画像のまま */
+function cutGlow(im: HTMLImageElement): CanvasImageSource {
+  const { lo, hi } = SHARE_PARTS_GLOW_CUT;
+  if (hi <= 0 || typeof document === 'undefined') return im;
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+    const cx = cv.getContext('2d')!;
+    cx.drawImage(im, 0, 0);
+    const data = cx.getImageData(0, 0, cv.width, cv.height);
+    const px = data.data;
+    for (let i = 3; i < px.length; i += 4) {
+      const a = px[i]!;
+      if (a >= hi) continue;
+      if (a <= lo) { px[i] = 0; continue; }
+      const t = (a - lo) / (hi - lo);
+      px[i] = Math.round(a * t * t * (3 - 2 * t));
+    }
+    cx.putImageData(data, 0, 0);
+    return cv;
+  } catch {
+    return im;
+  }
+}
+
 async function loadImages(L: ShareLayout, d: ShareData): Promise<ShareImages> {
   let bg: HTMLImageElement | null = null;
   let bgThemed = false;
@@ -381,9 +465,14 @@ async function loadImages(L: ShareLayout, d: ShareData): Promise<ShareImages> {
     else bg = await loadImage(L.defaultBackground);
   }
   const [logo, emblem] = await Promise.all([L.logo.show ? loadTeamLogo(d.teamId) : Promise.resolve(null), L.emblem.show ? loadRankImage(d.grade) : Promise.resolve(null)]);
+  const names = SHARE_PARTS_ENABLED ? partNames(L, d) : {};
+  const keys = Object.keys(names) as PartKey[];
+  const loaded = await Promise.all(keys.map((k) => loadImage(`${SHARE_PARTS_DIR}${names[k]}.webp`)));
+  const parts: Partial<Record<PartKey, CanvasImageSource | null>> = {};
+  keys.forEach((k, i) => { const im = loaded[i]; parts[k] = im ? (k === 'title' ? im : cutGlow(im)) : null; });
   const sample = [d.teamName, d.leagueName, d.gm.title, d.headline.text, '＃オフで勝て！シーズン結果GMランク年間の歩み日本一位勝敗主なタイトル取得者主力選手の成績年目王本打点防御率盗塁MVP首位最多優秀', ...d.boxes.map((b) => b.main + b.sub), ...d.panel.titles.map((t) => t.label + t.name + t.stat), ...d.panel.players.map((p) => p.name + p.stat)].join('');
   const serif = await loadSerif(sample);
-  return { bg, bgThemed, logo, emblem, serif };
+  return { bg, bgThemed, logo, emblem, serif, parts };
 }
 
 async function renderCard(result: YearResult, L: ShareLayout): Promise<Blob> {

@@ -13,12 +13,13 @@ export function themeOf(grade: GmGrade): ShareTheme {
   return ['SSS', 'SS', 'S', 'A', 'B'].includes(grade) ? 'gold' : ['C', 'D'].includes(grade) ? 'silver' : 'dark';
 }
 
-export interface Headline { text: string; tone: 'gold' | 'silver' | 'red' }
+/** part は見出し画像の部品名（public/share/parts/headline-{part}.webp）。部品が無い見出し（解任）は null */
+export interface Headline { text: string; tone: 'gold' | 'silver' | 'red'; part: string | null }
 
 /**
  * 大見出し：
- *   SSS〜B「N年目で日本一！」／C「あと一歩で日本一」／D「N年目Aクラス入り」／E「振り出しに戻る」／
- *   F：全年最下位なら「万年最下位」、それ以外は「万年Bクラス」／G：「解任」（全年最下位なら「万年最下位」）
+ *   SSS〜B「N年目で日本一！」／C「あと一歩で日本一」／D「N年目Aクラス入り」／E「束の間のAクラス」／
+ *   F：全年最下位なら「万年最下位」、それ以外は「万年Bクラス」／G：「再建、打ち切り」（全年最下位でも同じ）
  */
 export function shareHeadline(owner: GmInput): Headline {
   const key = gmRankKey(owner);
@@ -27,12 +28,12 @@ export function shareHeadline(owner: GmInput): Headline {
   const allLast = h.length > 0 && h.every((e) => e.rank >= LEAGUE_TEAMS);
   switch (key) {
     case 'win1': case 'win2': case 'win3': case 'win4': case 'win5':
-      return { text: `${last?.year ?? Number(key.slice(3))}年目で日本一！`, tone: 'gold' };
-    case 'jsLost': return { text: 'あと一歩で日本一', tone: 'silver' };
-    case 'aClassCs': return { text: `${last?.year ?? OWNER.maxYears}年目Aクラス入り`, tone: 'silver' };
-    case 'flash': return { text: '振り出しに戻る', tone: 'red' };
-    case 'neverA': return { text: allLast ? '万年最下位' : '万年Bクラス', tone: 'red' };
-    case 'fired': return { text: allLast ? '万年最下位' : '解任', tone: 'red' };
+      return { text: `${last?.year ?? Number(key.slice(3))}年目で日本一！`, tone: 'gold', part: key };
+    case 'jsLost': return { text: 'あと一歩で日本一', tone: 'silver', part: 'jslost' };
+    case 'aClassCs': return { text: `${last?.year ?? OWNER.maxYears}年目Aクラス入り`, tone: 'silver', part: 'aclass' };
+    case 'flash': return { text: '束の間のAクラス', tone: 'red', part: 'flash' };
+    case 'neverA': return { text: allLast ? '万年最下位' : '万年Bクラス', tone: 'red', part: allLast ? 'last' : 'neverb' };
+    case 'fired': return { text: '再建、打ち切り', tone: 'red', part: 'fired' };
   }
 }
 
@@ -45,7 +46,7 @@ export function journeyBoxes(h: readonly { year: number; rank: number; reached: 
   return h.map((e, i) => ({
     year: e.year,
     main: e.reached === REACH_CHAMP ? '日本一' : `${e.rank}位`,
-    sub: `(${e.wins}勝 ${e.losses}敗${e.ties && e.ties > 0 ? ` ${e.ties}分` : ''})`,
+    sub: `（${e.wins}勝 ${e.losses}敗${e.ties && e.ties > 0 ? ` ${e.ties}分` : ''}）`,
     champion: e.reached === REACH_CHAMP,
     last: i === h.length - 1,
   }));
@@ -112,6 +113,7 @@ export interface ShareData {
   teamId: string;
   teamName: string;
   leagueName: string;
+  league: 'east' | 'west';
   headline: Headline;
   boxes: JourneyBox[];
   /** 下段：良いテーマはタイトル獲得者（なければ主力）、悪いテーマは主力 */
@@ -132,6 +134,7 @@ export function buildShareData(result: YearResult): ShareData {
     teamId: me.id,
     teamName: me.name,
     leagueName: LEAGUE_NAMES[me.league],
+    league: me.league,
     headline: shareHeadline(st.owner),
     boxes: journeyBoxes(st.owner.history),
     panel: titles.length > 0 ? { kind: 'titles', titles: titles.slice(0, 6), players } : { kind: 'players', titles: [], players },

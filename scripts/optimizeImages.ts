@@ -7,7 +7,7 @@
  *   design/logos-original/team-N.png → public/logos/team-N.webp（256×256、背景透過）
  */
 import sharp from 'sharp';
-import { existsSync, mkdirSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = process.cwd();
@@ -36,6 +36,35 @@ if (existsSync(logoDir)) {
   for (const f of readdirSync(logoDir)) {
     const m = /^(team-\d+)\.png$/.exec(f);
     if (m) jobs.push({ src: `design/logos-original/${f}`, out: `public/logos/${m[1]}.webp`, width: 256, height: 256 });
+  }
+}
+
+
+// ---- シェア画像の部品（design/share/parts-map.json の対応表どおり） ----
+// 透過部品は透明な余白を切り取り（trim）、長辺を最大幅に縮めて WebP に。背景は cover で JPEG に。
+const mapPath = join(root, 'design/share/parts-map.json');
+if (existsSync(mapPath)) {
+  const map = JSON.parse(readFileSync(mapPath, 'utf-8')) as Record<string, Record<string, string>>;
+  const maxW: Record<string, number> = { headlines: 1400, titles: 1200, teams: 900, decor: 1200 };
+  mkdirSync(join(root, 'public/share/parts'), { recursive: true });
+  for (const [group, entries] of Object.entries(map)) {
+    if (group.startsWith('_')) continue;
+    for (const [srcName, outName] of Object.entries(entries)) {
+      const src = join(root, 'design/share/parts-src', srcName);
+      if (!existsSync(src)) { console.log(`スキップ（部品なし）: ${srcName}`); continue; }
+      if (group === 'backgrounds') {
+        const portrait = outName.endsWith('portrait');
+        const out = join(root, 'public/share', `${outName}.jpg`);
+        await sharp(src).resize(portrait ? 1080 : 1200, portrait ? 1350 : 675, { fit: 'cover' }).jpeg({ quality: 88 }).toFile(out);
+        console.log(`public/share/${outName}.jpg  ${(statSync(out).size / 1024).toFixed(0)}KB`);
+      } else {
+        const out = join(root, 'public/share/parts', `${outName}.webp`);
+        const trimmed = await sharp(src).trim({ threshold: 1 }).toBuffer();
+        await sharp(trimmed).resize({ width: maxW[group] ?? 1200, withoutEnlargement: true }).webp({ quality: 86, alphaQuality: 95 }).toFile(out);
+        const m = await sharp(out).metadata();
+        console.log(`public/share/parts/${outName}.webp  ${m.width}x${m.height}  ${(statSync(out).size / 1024).toFixed(0)}KB`);
+      }
+    }
   }
 }
 

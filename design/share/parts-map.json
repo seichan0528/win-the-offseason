@@ -1,0 +1,71 @@
+{
+  "_comment": "シェア画像の部品（ユーザーが ChatGPT で作成）。左：design/share/parts-src/ の元ファイル名、右：public/share/parts/ に出力する名前（拡張子なし）。npm run images で透明な余白を切り取り WebP に変換する。",
+  "headlines": {
+    "1年目で日本一！.png": "headline-win1",
+    "2年目で日本一！.png": "headline-win2",
+    "3年目で日本一！.png": "headline-win3",
+    "4年目で日本一！.png": "headline-win4",
+    "5年目で日本一！.png": "headline-win5",
+    "あと一歩で日本一.png": "headline-jslost",
+    "5年目Aクラス入り.png": "headline-aclass",
+    "束の間のAクラス.png": "headline-flash",
+    "万年Bクラス.png": "headline-neverb",
+    "万年最下位.png": "headline-last",
+    "解任.png": "stamp-fired",
+    "再建、打ち切り.png": "headline-fired"
+  },
+  "titles": {
+    "奇跡の再建請負人.png": "title-SSS",
+    "電撃再建の立役者.png": "title-SS",
+    "再建の名手.png": "title-S",
+    "堅実なる再建者.png": "title-A",
+    "土壇場の再建屋.png": "title-B",
+    "頂まであと一歩.png": "title-C",
+    "再建途上の挑戦者.png": "title-D",
+    "振り出しに戻った再建.png": "title-E",
+    "再建の夢半ば.png": "title-F",
+    "志半ばの解任.png": "title-G"
+  },
+  "teams": {
+    "水道橋ビガーズ.png": "teamname-1",
+    "西宮チーターズ.png": "teamname-2",
+    "名古屋ワイバーンズ.png": "teamname-3",
+    "安芸サーモンズ.png": "teamname-4",
+    "外苑バードズ.png": "teamname-5",
+    "横浜シースターズ.png": "teamname-6",
+    "博多ファルコンズ.png": "teamname-7",
+    "所沢ジャガーズ.png": "teamname-8",
+    "幕張セイラ―ズ.png": "teamname-9",
+    "仙台トンビーズ.png": "teamname-10",
+    "浪速バイソンズ.png": "teamname-11",
+    "北広島フォックス.png": "teamname-12"
+  },
+  "decor": {
+    "東リーグSSS~B.png": "league-east-gold",
+    "東リーグCD.png": "league-east-silver",
+    "東リーグEFG.png": "league-east-dark",
+    "西リーグSSS~B.png": "league-west-gold",
+    "西リーグCD.png": "league-west-silver",
+    "西リーグEFG.png": "league-west-dark",
+    "アンダーラインSSS~B.png": "underline-gold",
+    "アンダーラインCD.png": "underline-silver",
+    "アンダーラインEFG.png": "underline-dark",
+    "オフで勝て！SSS~B.png": "hashtag-gold",
+    "オフで勝て！CD.png": "hashtag-silver",
+    "オフで勝て！EFG.png": "hashtag-dark",
+    "シーズン結果SSS~B.png": "result-gold",
+    "シーズン結果CD.png": "result-silver",
+    "シーズン結果EFG.png": "result-dark",
+    "#オフで勝て！シーズン結果バッジSSS~B縦.png": "badge-gold",
+    "#オフで勝て！シーズン結果バッジC~D縦.png": "badge-silver",
+    "#オフで勝て！シーズン結果バッジE~G縦.png": "badge-dark"
+  },
+  "backgrounds": {
+    "SSS~B背景_縦.png": "share-bg-gold-portrait",
+    "SSS~B背景_横.png": "share-bg-gold-landscape",
+    "CD背景_縦.png": "share-bg-silver-portrait",
+    "CD背景_横.png": "share-bg-silver-landscape",
+    "EFG背景_縦.png": "share-bg-dark-portrait",
+    "EFG背景_横.png": "share-bg-dark-landscape"
+  }
+}
