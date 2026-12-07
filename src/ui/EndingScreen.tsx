@@ -8,7 +8,7 @@ import { gmRank } from './gmRank';
 import { playSe, stopSe } from './sound';
 import { prepareResultImages } from './shareCache';
 import type { SeasonReach } from '../sim/types';
-import { findPlayer, fmtAvg, playerLabel } from './format';
+import { fmtAvg, playerLabel } from './format';
 
 const REACH_SHORT: Record<SeasonReach, string> = { missedPostseason: '圏外', csFirst: 'CS1次', csFinal: 'CS決勝', japanSeries: '日本S', champion: '日本一' };
 
@@ -61,25 +61,27 @@ function SeasonStats({ result }: { result: YearResult }) {
 
 interface Props { before: GameState; result: YearResult; onAgain: () => void }
 
-export function buildShareText(before: GameState, result: YearResult): string {
+/** 投稿文に入れるゲームの URL（独自のサイトで公開したらここを差し替える） */
+export const SHARE_URL = 'https://claude.ai/artifact/C6YYf72Muav5uNkjdeAfZf';
+
+export function buildShareText(_before: GameState, result: YearResult): string {
   const st = result.state;
   const me = st.teams.find((t) => t.id === st.playerTeamId)!;
   const ev = result.evaluation;
-  const mvpId = result.season.awards[me.league].mvp;
-  const mvp = findPlayer(before.teams, mvpId);
-  const mvpName = mvp ? playerLabel(mvp) : 'なし';
   const head =
     st.owner.status === 'cleared'
       ? `最下位球団を${ev.year}年目で日本一に！`
       : st.owner.status === 'fired'
-        ? `${ev.year}年目で解任… 最終順位${ev.rank}位`
+        ? `${ev.year}年目で解任…`
         : `${OWNER.maxYears}年で日本一に届かず…`;
   const gm = gmRank(st.owner);
-  return `${head}
-GMランク：${gm.grade} ${gm.title}
-球団：${me.name}
-MVP：${mvpName}
-#オフで勝て`;
+  return [
+    `【オフで勝て！】${head}`,
+    `GMランク：${gm.grade} ${gm.title}`,
+    `球団：${me.name}`,
+    '#オフで勝て #采配をしない野球ゲーム',
+    SHARE_URL,
+  ].join('\n');
 }
 
 export function EndingScreen({ before, result, onAgain }: Props) {

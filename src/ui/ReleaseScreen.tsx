@@ -52,7 +52,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
     () =>
       roster
         .filter((e) => e.player.proYears > 2)
-        .filter((e) => (tab === 'expired' ? e.player.contract.yearsLeft === 0 : e.player.kind === tab))
+        .filter((e) => (tab === 'expired' ? e.player.contract.yearsLeft === 0 : e.player.kind === tab && e.player.contract.yearsLeft > 0))
         .sort((a, b) => calcOverall(a.player) - calcOverall(b.player) || (a.player.id < b.player.id ? -1 : 1)),
     [roster, tab],
   );
@@ -131,7 +131,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
       <div className="tabs-wrap"><div className="tabs" role="tablist">
         {([['expired', '契約満了'], ['pitcher', '投手'], ['batter', '野手']] as const).map(([key, label]) => {
           // そのタブに属する選手のうち選択中の人数（別のタブを開いていても、各タブの枠の中に出す）
-          const n = picked.filter((e) => (key === 'expired' ? e.player.contract.yearsLeft === 0 : e.player.kind === key)).length;
+          const n = picked.filter((e) => (key === 'expired' ? e.player.contract.yearsLeft === 0 : e.player.kind === key && e.player.contract.yearsLeft > 0)).length;
           return (
             <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>
               {label}{n > 0 && <span className="tab-picked">選択中{n}人</span>}

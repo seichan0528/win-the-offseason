@@ -83,7 +83,7 @@ export function HomeScreen({ game, awakenings = [], onAwakeningsClose, onPlay, o
   ];
 
   return (
-    <section className="screen list-screen">
+    <section className="screen">
       {pp.node}
       {awLines.length > 0 && onAwakeningsClose && (
         <FlashOverlay flash={{ title: mineAw.length ? '覚醒！' : '他球団で覚醒', lines: awLines, tone: mineAw.length ? 'win' : undefined }} onClose={onAwakeningsClose} />
