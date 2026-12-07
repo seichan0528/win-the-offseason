@@ -211,11 +211,11 @@ export function EndingScreen({ before, result, onAgain }: Props) {
             <strong>年表</strong>
             <div className="tbl-scroll">
               <table className="stat-table timeline">
-                <thead><tr><th>年目</th><th>順位</th><th>勝-敗-分</th><th className="l">到達</th><th>目標</th></tr></thead>
+                <thead><tr><th>年</th><th>順位</th><th>勝-敗-分</th><th className="l">到達</th><th>目標</th></tr></thead>
                 <tbody>
                   {st.owner.history.map((h) => (
                     <tr key={h.year}>
-                      <td>{h.year}</td><td>{h.rank}位</td>
+                      <td className="nm">{h.year}年目</td><td>{h.rank}位</td>
                       <td>{h.wins}-{h.losses}{h.ties > 0 ? `-${h.ties}` : ''}</td>
                       <td className="l nm">{REACH_SHORT[h.reached]}</td>
                       <td>{h.achieved ? '達成' : '未達'}</td>
