@@ -317,10 +317,13 @@ export function drawShareCard(c: Ctx, L: ShareLayout, d: ShareData, img: ShareIm
     const fw = Math.min(J.w, total + J.pad * 2);
     const fx = J.x + (J.w - fw) / 2;
     c.save(); c.fillStyle = P.panelFill; chamfer(c, fx, J.y, fw, J.h, 14); c.fill(); c.lineWidth = 3; c.strokeStyle = P.panelStroke; c.stroke(); c.restore();
-    const hw = Math.min(J.headerW, fw - 24);
+    // 札の文言：日本一で終わった（SSS〜B）は「日本一までの歩み」、解任（G）は遊んだ年数、それ以外は「5年間の歩み」
+    const label = d.theme === 'gold' ? '日本一までの歩み' : `${d.grade === 'G' ? n : OWNER.maxYears}年間の歩み`;
+    c.font = font(J.headerSize, true, false, serif);
+    const hw = Math.min(Math.max(c.measureText(label).width + J.headerSize * 2.4, 120), fw - 24);
     // 札は枠の上辺の中央に重ねる
     plate(fx + (fw - hw) / 2, J.y - J.headerSize * 0.85, hw, J.headerSize * 1.7, '#0c0f18', P.plateStroke, 10, 2);
-    text(`${OWNER.maxYears}年間の歩み`, fx + fw / 2, J.y + J.headerSize * 0.36, J.headerSize, { align: 'center', color: P.accent, maxWidth: hw - 10 });
+    text(label, fx + fw / 2, J.y + J.headerSize * 0.36, J.headerSize, { align: 'center', color: P.accent, maxWidth: hw - 10 });
     const x0 = fx + J.pad;
     const by = J.y + J.headerSize * 1.2 + 8;
     const bh = J.h - (by - J.y) - J.pad;

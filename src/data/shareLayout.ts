@@ -129,8 +129,8 @@ export const SHARE_LAYOUT: ShareLayout = {
     badge: { x: 540, y: 70, w: 470, h: 150 }, hashtag: null, result: null,
     title: { x: 540, y: 362, w: 780, h: 470 },
     teamName: { x: 700, y: 632, w: 440, h: 66 }, underline: { x: 700, y: 668, w: 420, h: 28 }, league: { x: 700, y: 712, w: 230, h: 58 },
-    headline: { x: 540, y: 822, w: 900, h: 300 },
-    stamp: { x: 968, y: 1205, w: 135, h: 94, angle: 0.16 },
+    headline: { x: 540, y: 828, w: 900, h: 300 },
+    stamp: { x: 972, y: 1212, w: 200, h: 139, angle: 0.16 },
   },
 };
 
@@ -158,14 +158,14 @@ export const SHARE_LAYOUT_LANDSCAPE: ShareLayout = {
   teamName: { show: true, x: 760, y: 135, align: 'center', size: 48, bold: true, spacing: 0, maxWidth: 470 },
   leagueName: { show: true, x: 760, y: 172, align: 'center', size: 24, bold: false, spacing: 1 },
   headline: { show: true, x: 730, y: 262, size: 84, maxWidth: 660, laurelDx: 340 },
-  journey: { show: true, x: 50, y: 405, w: 980, h: 215, headerSize: 22, headerW: 220, pad: 14, gap: 14, yearSize: 20, mainSize: 48, subSize: 20, boxMaxW: 290 },
+  journey: { show: true, x: 150, y: 405, w: 900, h: 215, headerSize: 22, headerW: 220, pad: 14, gap: 14, yearSize: 20, mainSize: 48, subSize: 20, boxMaxW: 290 },
   panel: { show: false, x: 115, y: 495, w: 920, h: 135, headerSize: 20, headerW: 260, pad: 14, rowH: 36, labelSize: 17, size: 22 },
   stamp: { show: true, x: 1090, y: 600, size: 120, bgX: 1120, bgY: 490 },
   parts: {
     badge: null, hashtag: { x: 190, y: 45, w: 300, h: 90 }, result: { x: 740, y: 40, w: 270, h: 96 },
-    title: { x: 225, y: 280, w: 410, h: 280 },
+    title: { x: 245, y: 270, w: 470, h: 300 },
     teamName: { x: 800, y: 118, w: 380, h: 52 }, underline: { x: 800, y: 145, w: 340, h: 25 }, league: { x: 800, y: 180, w: 200, h: 50 },
-    headline: { x: 740, y: 285, w: 700, h: 260 },
-    stamp: { x: 1118, y: 495, w: 105, h: 73, angle: 0.16 },
+    headline: { x: 820, y: 285, w: 650, h: 260 },
+    stamp: { x: 1115, y: 490, w: 155, h: 108, angle: 0.16 },
   },
 };
