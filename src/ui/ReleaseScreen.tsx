@@ -129,10 +129,16 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
       </div>
       <p className="notice">選手をタップして選び、下のボタンで「戦力外」か「育成契約」にします。切らなくても進めます。契約満了の選手は、あとでFA・契約更改で扱います。今年・前年のドラフト指名選手は戦力外にできません。</p>
       <div className="tabs-wrap"><div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'expired'} className={tab === 'expired' ? 'active' : ''} onClick={() => setTab('expired')}>契約満了</button>
-        <button role="tab" aria-selected={tab === 'pitcher'} className={tab === 'pitcher' ? 'active' : ''} onClick={() => setTab('pitcher')}>投手</button>
-        <button role="tab" aria-selected={tab === 'batter'} className={tab === 'batter' ? 'active' : ''} onClick={() => setTab('batter')}>野手</button>
-      </div>{picked.length > 0 && <div className="tab-count small" role="status">選択中{picked.length}人</div>}</div>
+        {([['expired', '契約満了'], ['pitcher', '投手'], ['batter', '野手']] as const).map(([key, label]) => {
+          // そのタブに属する選手のうち選択中の人数（別のタブを開いていても、各タブの枠の中に出す）
+          const n = picked.filter((e) => (key === 'expired' ? e.player.contract.yearsLeft === 0 : e.player.kind === key)).length;
+          return (
+            <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>
+              {label}{n > 0 && <span className="tab-picked">選択中{n}人</span>}
+            </button>
+          );
+        })}
+      </div></div>
       <LongPressHint />
       <ul className="list">
         {rows.length === 0 && <li className="card muted">該当する選手はいません</li>}

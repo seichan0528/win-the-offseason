@@ -407,7 +407,8 @@ h2.dev-title { color: #7ee2a0; border-left-color: #2fbf7a; }
 .name-row { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .name-row strong { flex: none; }
 .meta-inline { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.tab-count { text-align: right; margin-top: 4px; color: var(--accent); font-weight: 700; }
+.tab-picked { display: block; font-size: .68rem; font-weight: 700; line-height: 1.1; margin-top: 2px; color: #ff6b6b; }
+.tabs button.active .tab-picked { color: #7a0d0d; }
 .tab-star { color: #ffd54a; margin-right: 2px; }
 .draft-help { margin: 0; line-height: 1.5; }
 .end-actions .btn { padding: 0 4px; font-size: .9rem; white-space: nowrap; }
