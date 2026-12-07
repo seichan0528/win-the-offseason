@@ -8,7 +8,7 @@ import type { ExpiredContract, Retirement } from '../sim/offseason';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import type { GameState } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { formatMoney, playerLabel, statSummary, vetClass } from './format';
+import { formatMoney, playerLabel, roleLabel, statSummary, vetClass } from './format';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
@@ -119,18 +119,18 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
       </header>
       <div className={`card compact-card${overLimit ? ' danger' : ''}`} role={overLimit ? 'alert' : 'status'}>
         <div className="row between">
-          <span>残り予算 <strong className={teamBudget(team) - cur.payroll < 5000 ? 'over' : ''}>{formatMoney(teamBudget(team) - cur.payroll)}</strong></span>
+          <span>残り予算 <strong className={teamBudget(team) - cur.payroll < 0 ? 'over' : ''}>{formatMoney(teamBudget(team) - cur.payroll)}</strong></span>
           {pen.newTotal > 0 && <span className="small">違約金 <strong className="over">{formatMoney(pen.newTotal)}</strong></span>}
         </div>
         <div className="small">支配下 <strong className={overLimit ? 'over' : ''}>{cur.regularCount}</strong>/{ROSTER_LIMIT}人 ／ 育成 {cur.developmentCount}人 ／ 引退 {myRetired.length}人</div>
         {overLimit && <div className="over small">{overMsg}</div>}
       </div>
       <p className="notice">選手をタップして選び、下のボタンで「戦力外」か「育成契約」にします。切らなくても進めます。契約満了の選手は、あとでFA・契約更改で扱います。今年・前年のドラフト指名選手は戦力外にできません。</p>
-      <div className="tabs" role="tablist">
+      <div className="tabs-wrap"><div className="tabs" role="tablist">
         <button role="tab" aria-selected={tab === 'expired'} className={tab === 'expired' ? 'active' : ''} onClick={() => setTab('expired')}>契約満了</button>
         <button role="tab" aria-selected={tab === 'pitcher'} className={tab === 'pitcher' ? 'active' : ''} onClick={() => setTab('pitcher')}>投手</button>
         <button role="tab" aria-selected={tab === 'batter'} className={tab === 'batter' ? 'active' : ''} onClick={() => setTab('batter')}>野手</button>
-      </div>
+      </div>{picked.length > 0 && <div className="tab-count small" role="status">選択中{picked.length}人</div>}</div>
       <LongPressHint />
       <ul className="list">
         {rows.length === 0 && <li className="card muted">該当する選手はいません</li>}
@@ -138,8 +138,11 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
           <li key={p.id} {...pp.bind(p.id)} role="checkbox" aria-checked={selected.has(p.id)} tabIndex={0} onClick={() => toggle(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(p.id); } }} className={`lp card player${vetClass(p)}${selected.has(p.id) ? " selected" : ""}`}>
             <RankBadge rank={rankFromOverall(calcOverall(p))} />
             <div className="grow">
-              <strong>{playerLabel(p)}</strong>
-              {(expiredSet.has(p.id) || p.contract.yearsLeft === 0) && <span className="tag">契約満了</span>}
+              <div className="name-row">
+                <strong>{playerLabel(p)}</strong>
+                {(expiredSet.has(p.id) || p.contract.yearsLeft === 0) && <span className="tag">契約満了</span>}
+                <span className="muted small meta-inline">{roleLabel(p)}・{p.proYears}年目・{formatMoney(p.contract.salary)}</span>
+              </div>
               {(() => {
                 const ss = statSummary(gs, p.id);
                 return (

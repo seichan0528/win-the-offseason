@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ROSTER_LIMIT } from '../data/balance';
 import { type Violation } from '../sim/constraints';
 import {
   advanceDraft, checkSigning, pendingAction, submitBid, submitPick, type DraftState,
@@ -49,7 +48,6 @@ export function FlashOverlay({ flash, onClose }: { flash: Flash; onClose: () => 
       <div className={`banner flash${flash.tone ? ` ${flash.tone}` : ''}`}>
         <div>{flash.title}</div>
         {flash.lines.map((l, i) => <div key={i} className="small flash-line">{l}</div>)}
-        <div className="small flash-hint">タップでスキップ</div>
       </div>
     </div>
   );
@@ -95,7 +93,6 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   const total = cols.pitchers.length + cols.batters.length;
 
   const violations = (id: string): Violation[] => (pend.kind === 'done' ? [] : checkSigning(d, me, id, squad));
-  const myRegular = d.game.teams.find((t) => t.id === me)!.players.filter((p) => p.squad === 'regular').length;
   const selVio = sel && d.remaining.includes(sel) ? violations(sel) : [];
   const selOk = !!sel && d.remaining.includes(sel) && selVio.length === 0;
 
@@ -201,7 +198,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
       </header>
       <BudgetInfo game={d.game} />
       <NeedsCard state={d.game} />
-      <div className={`small${myRegular > ROSTER_LIMIT ? ' over' : ' muted'}`}>支配下 {myRegular}人<br />（{ROSTER_LIMIT}人を超えた分は、ドラフト後の戦力外で調整が必要です）</div>
+      <p className="muted small draft-help">候補を選んで指名しよう。即戦力は来季すぐ戦力に、素材型は数年後の主力候補。育成指名は年俸が安く、支配下の枠外です。</p>
 
       <label className="sort">
         並べ替え

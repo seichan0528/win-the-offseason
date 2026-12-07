@@ -11,7 +11,7 @@ import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
 import type { Rank, PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { POSITION_LABEL, RANK_ORDER, formatMoney, playerLabel, roleLabel, playerLines, teamName, vetClass } from './format';
+import { POSITION_LABEL, RANK_ORDER, formatMoney, playerLabel, roleLabel, playerLines, statSummary, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { SceneBackground, preloadImage } from './SceneBackground';
 
@@ -158,6 +158,12 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
   };
 
   const poolRows: PoolEntry[] = [...gs.freeAgentPool].sort((a, b) => b.score - a.score || (a.player.id < b.player.id ? -1 : 1));
+  // 前年に良い成績（一軍・既存の色分けで「良」）を残した選手が自由契約にいるか → タブに★
+  const poolHasStar = poolRows.some((e) => {
+    if (!getLastSeasonStats(gs, e.player.id).first) return false;
+    const ss = statSummary(gs, e.player.id);
+    return !ss.none && (ss.tone === 'good' || ss.parts.some((x) => x.tone === 'good'));
+  });
   const poolSel = poolRows.find((e) => e.player.id === poolId) ?? null;
   if (poolSel) {
     const p = poolSel.player;
@@ -308,7 +314,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
       <p className="notice">今のチーム状況では、高い条件が必要です。気になる選手を選んで条件を出しましょう。</p>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={view === "fa"} className={view === "fa" ? "active" : ""} onClick={() => setView("fa")}>FA選手（{rows.length}）</button>
-        <button role="tab" aria-selected={view === "pool"} className={view === "pool" ? "active" : ""} onClick={() => setView("pool")}>自由契約（{poolRows.length}）</button>
+        <button role="tab" aria-selected={view === "pool"} className={view === "pool" ? "active" : ""} onClick={() => setView("pool")}>{poolHasStar && <span className="tab-star" aria-label="好成績の選手がいます">★</span>}自由契約（{poolRows.length}）</button>
       </div>
       {view === "pool" && (
         <>

@@ -107,6 +107,15 @@ export function EndingScreen({ before, result, onAgain }: Props) {
 
   const [msg, setMsg] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  // 詳細を開いている間は、後ろの画面をスクロールさせない。Esc でも閉じる
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
+  }, [open]);
 
   const download = (blob: Blob, name: string) => {
     const url = URL.createObjectURL(blob);
@@ -185,11 +194,15 @@ export function EndingScreen({ before, result, onAgain }: Props) {
       <div className="end-actions">
         <button type="button" className="btn primary" onClick={share}>Xで共有</button>
         <button type="button" className="btn" onClick={saveImage} disabled={failed}>画像を保存</button>
-        <button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? '閉じる' : '詳細'}</button>
+        <button type="button" className="btn" aria-haspopup="dialog" onClick={() => setOpen(true)}>詳細</button>
       </div>
       {msg && <div className="small muted" role="status">{msg}</div>}
       {open && (
-        <div className="end-detail">
+        <div className="overlay" role="dialog" aria-label="詳細" onClick={() => setOpen(false)}>
+          <div className="detail-modal" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="popup-close btn" aria-label="閉じる" onClick={() => setOpen(false)}>×</button>
+            <div className="detail-body">
+              <strong className="detail-title">詳細</strong>
           <div className="muted row"><TeamLogo teamId={me.id} size={36} />{me.name} ／ {LEAGUE_NAMES[me.league]}</div>
           <div className="muted small">GMランク：{gm.grade} {gm.title}（{gm.desc}）</div>
           <div className="card">
@@ -211,6 +224,8 @@ export function EndingScreen({ before, result, onAgain }: Props) {
             </div>
           </div>
           {st.owner.status === 'cleared' && <SeasonStats result={result} />}
+            </div>
+          </div>
         </div>
       )}
       <div className="sticky-bar">

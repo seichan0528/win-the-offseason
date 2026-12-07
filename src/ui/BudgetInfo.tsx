@@ -4,9 +4,6 @@ import { offseasonPenalties } from '../sim/contracts';
 import type { GameState } from '../sim/types';
 import { formatMoney } from './format';
 
-/** 残り予算がこの額（万円）を下回ったら赤で警告する */
-const LOW_BUDGET = 5000;
-
 /**
  * 予算の共通表示（FA・契約更改・戦力外・ドラフトなど）：
  *   年俸総額 ／ 使える予算（予算 − 違約金）→ 残り（一番大きく。マイナスや少ないときは赤）
@@ -19,7 +16,7 @@ export function BudgetInfo({ game, extra, pending, pendingLabel = '提示後の�
   const pen = offseasonPenalties(game);
   const remain = budget - sum.payroll;
   const after = pending === undefined ? null : remain - pending;
-  const bad = (v: number) => v < 0 || v < LOW_BUDGET;
+  const bad = (v: number) => v < 0;
   return (
     <div className="card budget-card">
       <div className="row between budget-remain">
@@ -32,7 +29,7 @@ export function BudgetInfo({ game, extra, pending, pendingLabel = '提示後の�
           <strong className={bad(after) ? 'over' : ''}>{formatMoney(after)}</strong>
         </div>
       )}
-      <div className="row between small"><span>支配下</span><strong>{sum.regularCount}/{ROSTER_LIMIT}人 ／ 育成 {sum.developmentCount}人</strong></div>
+      <div className="row between small"><span>支配下</span><strong><span className={sum.regularCount > ROSTER_LIMIT ? 'over' : ''}>{sum.regularCount}</span>/{ROSTER_LIMIT}人 ／ 育成 {sum.developmentCount}人</strong></div>
       {pen.newTotal > 0 && <div className="row between small"><span>今オフの違約金（合計）</span><strong className="over">{formatMoney(pen.newTotal)}</strong></div>}
       {extra}
     </div>
