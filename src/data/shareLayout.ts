@@ -130,7 +130,7 @@ export const SHARE_LAYOUT: ShareLayout = {
     title: { x: 540, y: 372, w: 760, h: 450 },
     teamName: { x: 700, y: 632, w: 440, h: 66 }, underline: { x: 700, y: 668, w: 420, h: 28 }, league: { x: 700, y: 712, w: 230, h: 58 },
     headline: { x: 540, y: 828, w: 900, h: 300 },
-    stamp: { x: 972, y: 1212, w: 200, h: 139, angle: 0.16 },
+    stamp: { x: 972, y: 1150, w: 200, h: 139, angle: 0.16 },
   },
 };
 
