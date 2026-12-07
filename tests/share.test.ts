@@ -52,7 +52,7 @@ describe('シェア画像', () => {
       expect(data.gm.grade).toBe(GM_RANKS[k].grade);
       const fake = {} as unknown as CanvasImageSource;
       for (const L of [SHARE_LAYOUT, SHARE_LAYOUT_LANDSCAPE]) {
-        expect(() => drawShareCard(fakeCtx(), L, data, { bg: fake, bgThemed: false, logo: fake, emblem: fake })).not.toThrow();
+        expect(() => drawShareCard(fakeCtx(), L, data, { bg: fake, bgThemed: false, logo: fake, emblem: fake, serif: true })).not.toThrow();
         expect(() => drawShareCard(fakeCtx(), L, data, { bg: null, bgThemed: false, logo: null, emblem: null })).not.toThrow();
       }
     }

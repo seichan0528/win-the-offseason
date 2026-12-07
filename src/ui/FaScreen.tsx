@@ -125,8 +125,8 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
         {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
         <div className="fa-head"><h2>FA交渉の結果</h2></div>
         <div className="fa-card">{rowsUi}</div>
-        <div className="fa-btn-cover" />
-        <button type="button" className="fa-btn" onClick={() => onFinish(outcomes.next)}>契約更改へ</button>
+        <div className="fa-btn-cover fa-btn-fixed" />
+        <button type="button" className="fa-btn fa-btn-fixed" onClick={() => onFinish(outcomes.next)}>契約更改へ</button>
       </SceneBackground>
     );
   }

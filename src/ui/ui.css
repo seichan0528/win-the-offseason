@@ -229,13 +229,17 @@ input[type=text], .field input:not([type=radio]), select { background: #0b1330; 
 /* 両脇（PC・横長）は、同じ画像をぼかして引き伸ばした背景で埋める */
 .title-blur { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(28px) brightness(.55); }
 /* 画像の中央カラム（幅は最大480px）。cover 表示：u = 画像1ピクセルあたりの長さ */
-.title-col { position: relative; height: 100%; width: min(100vw, 480px); margin: 0 auto; overflow: hidden; background: #02040a;
-  --u: max(calc(min(100vw, 480px) / 851), calc(100vh / 1847)); }
-/* 切り取りは主に上部の空・下部の暗い部分で起きるよう、余った高さの40%を上側から切る */
+/* 幅：スマホは画面幅いっぱい、PC・タブレットは高さに合わせて広がる。
+   縮尺 u は cover を上限に、セーフエリア（x60〜790, y190〜1580）が必ず収まる最大値 */
+.title-col { --H: 100vh; position: relative; height: 100%; width: min(100vw, max(480px, calc(var(--H) * 851 / 1580))); margin: 0 auto; overflow: hidden;
+  --W: min(100vw, max(480px, calc(var(--H) * 851 / 1580)));
+  --u: min(max(calc(var(--W) / 851), calc(var(--H) / 1847)), calc(var(--W) / 730), calc(var(--H) / 1390)); }
+@supports (height: 100dvh) { .title-col { --H: 100dvh; } }
+/* セーフエリアを縦中央に置き、画像が画面を覆う場合は上下の余白が出ない範囲に収める（はみ出しは上の空・下の暗部から切る） */
 .title-photo { position: absolute; width: calc(851 * var(--u)); height: calc(1847 * var(--u)); left: calc(50% - 425.5 * var(--u));
-  top: calc((100% - 1847 * var(--u)) * 0.4); background-size: 100% 100%; background-repeat: no-repeat; }
+  top: clamp(calc(var(--H) - 1847 * var(--u)), calc((var(--H) - 1390 * var(--u)) / 2 - 190 * var(--u)), 0px); background-size: 100% 100%; background-repeat: no-repeat; }
 .title-hit { position: absolute; background: transparent; border: 0; padding: 0; border-radius: 999px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.title-start { transition: background .12s, box-shadow .12s; }
+.title-start { min-height: 44px; transition: background .12s, box-shadow .12s; }
 .title-start:hover { background: rgba(255, 240, 170, .12); }
 .title-start:active { background: rgba(255, 240, 170, .4); box-shadow: 0 0 28px 6px rgba(255, 226, 122, .8); }
 .title-start:focus-visible { outline: 3px solid #ffe27a; outline-offset: 2px; }

@@ -153,8 +153,8 @@ function OwnerStage({ result, onNext, label }: { before: GameState; result: Year
       }
     >
       <div className="scene-scroll"><div className="scene-col">{body}</div></div>
-      <div className="fa-btn-cover" />
-      <button type="button" className="fa-btn" onClick={onNext}>{label}</button>
+      <div className="fa-btn-cover fa-btn-fixed" />
+      <button type="button" className="fa-btn fa-btn-fixed" onClick={onNext}>{label}</button>
     </SceneBackground>
   );
 }
