@@ -11,7 +11,7 @@ import { limitStatsForPool } from './career';
 import { teamBudget, validateTransaction, type Violation } from './constraints';
 import { isRecentDraftee, isRookieProtected, keepScore, moveManyToPool, performanceScore, type StatsLike } from './contracts';
 import { calcOverall, marketSalary } from './player';
-import { cloneRng, chance, nextFloat, nextInt, nextNormal, shuffle, type RngState } from './rng';
+import { cloneRng, createRng, chance, nextFloat, nextInt, nextNormal, shuffle, type RngState } from './rng';
 import { teamStrength } from './season';
 import type { FaAsk, FaEntry, FaMarket, FaOffer, FaPromise, FaSigning, GameState, Player, Team } from './types';
 
@@ -269,6 +269,32 @@ export function faUtility(entry: FaEntry, offer: FaOffer, strength: Record<strin
   return salaryTerm + yearsTerm + teamTerm + promiseTerm + incumbent;
 }
 
+/**
+ * 残留交渉の残留確率（0〜FA.retention.max）。自球団のFA宣言選手に、希望（ask）に対して salary・years を提示したときの確率。
+ * 希望額ちょうどで 30%、1.5倍で 70%、上限 95%。希望の80%未満は 0。希望年数に満たないと減。性格 loyal（チーム愛）は +10%。純粋関数。
+ */
+export function retentionProbability(player: Pick<Player, 'personality'>, ask: FaAsk, offer: { salary: number; years: number }): number {
+  const c = FA.retention;
+  const r = offer.salary / ask.salary;
+  if (r < c.minRatio) return 0;
+  const slopeHigh = (c.atHigh - c.atAsk) / (c.highRatio - 1);
+  let p = r < 1 ? ((r - c.minRatio) / (1 - c.minRatio)) * c.atAsk : c.atAsk + (r - 1) * slopeHigh;
+  p -= Math.max(0, ask.years - offer.years) * c.shortYearPenalty;
+  if (player.personality === 'loyal') p += c.loyalBonus;
+  return clamp(p, 0, c.max);
+}
+
+/** 残留判定の乱数値（0〜1）。ゲームシード・年・選手で固定 */
+export function retentionRoll(state: GameState, playerId: string): number {
+  return nextFloat(createRng(`${state.seed}:retain:${state.fa?.year ?? state.year}:${playerId}`));
+}
+
+/** 現在の提示で残留が決まるか（UI の見込み表示は retentionProbability、確定判定はこれ）。提示が自球団のものでなければ false */
+export function retentionSucceeds(state: GameState, entry: FaEntry, offer: FaOffer): boolean {
+  if (offer.teamId !== state.playerTeamId || entry.fromTeamId !== state.playerTeamId) return false;
+  return retentionRoll(state, entry.player.id) < retentionProbability(entry.player, entry.ask, offer);
+}
+
 /** 脈あり度の目安（真の効用値やノイズは見せない） */
 export type FaInterest = 'high' | 'medium' | 'low';
 
@@ -398,6 +424,17 @@ export function resolveFaMarket(state: GameState, opts: { autoPlayerTeam?: boole
   const pool = [...state.freeAgentPool];
   const entries = [...m.entries].sort((a, b) => b.score - a.score || (a.player.id < b.player.id ? -1 : 1));
   for (const e of entries) {
+    // 残留交渉：自球団の宣言選手へのプレイヤーの提示（手動の提示のみ。AI・おまかせの自動提示は従来の効用判定）。成立すれば他球団の入札より先に契約
+    const mine = m.offers.find((o) => o.playerId === e.player.id && o.teamId === state.playerTeamId);
+    if (mine && retentionSucceeds(state, e, mine)) {
+      const team = cur.teams.find((t) => t.id === mine.teamId)!;
+      const signed: Player = { ...e.player, faRights: { serviceDays: 0, acquired: false }, contract: { salary: mine.salary, yearsLeft: mine.years } };
+      if (validateTransaction(team, { add: [signed] }).length === 0) {
+        cur = { ...cur, teams: cur.teams.map((t) => (t.id === team.id ? { ...t, players: [...t.players, signed] } : t)) };
+        signings.push({ teamId: mine.teamId, playerId: e.player.id, salary: mine.salary, years: mine.years, promise: mine.promise, retained: true });
+        continue;
+      }
+    }
     const ranked = offers
       .filter((o) => o.playerId === e.player.id)
       .map((o) => ({ o, u: faUtility(e, o, m.strength) + nextNormal(rng, 0, FA.utility.noiseSd) }))

@@ -3,7 +3,7 @@ import { type Violation } from '../sim/constraints';
 import {
   advanceDraft, checkSigning, pendingAction, submitBid, submitPick, type DraftState,
 } from '../sim/draftFlow';
-import { calcOverall, rankFromOverall } from '../sim/player';
+import { calcOverall, calcPotentialOverall, rankFromOverall } from '../sim/player';
 import { scoutingReport } from '../sim/scouting';
 import type { GameState, Player } from '../sim/types';
 import { ORIGIN_LABEL, formatMoney, playerLabel, roleLabel, teamName, vetClass } from './format';
@@ -11,6 +11,7 @@ import { BudgetInfo } from './BudgetInfo';
 import { useScrollTop } from './useScrollTop';
 import { NeedBadge, NeedsCard, fitsNeed, needScore, useNeedKeys, useNeedSeverity } from './NeedsCard';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
+import { DEBUG_SHOW_DRAFT_ABILITIES } from './debugFlags';
 import { RankBadge } from './RankBadge';
 
 /** スカウト評（特徴・長所短所・コメント）。真の能力値は出さない */
@@ -35,6 +36,19 @@ const reasonText = (vs: Violation[]): string => vs.map((v) => VIOLATION_TEXT[v.c
 
 type Sort = 'overall' | 'need';
 
+/** 一時的な確認用（debugFlags.ts の DEBUG_SHOW_DRAFT_ABILITIES）：スカウト寸評の確認のため、全能力値・潜在・ランクを出す */
+const ABILITY_JP: Record<string, string> = { contact: 'ミート', power: 'パワー', speed: '走力', defense: '守備', arm: '肩', velocity: '球速', control: '制球', breaking: '変化球', stamina: 'スタミナ' };
+function DraftAbilities({ p }: { p: Player }) {
+  const cur = p.abilities as unknown as Record<string, number>;
+  const pot = p.potential as unknown as Record<string, number>;
+  return (
+    <div className="small debug-abil">
+      <div><span className="tag">確認用</span>総合 {Math.round(calcOverall(p))}（{rankFromOverall(calcOverall(p))}）／ 潜在総合 {Math.round(calcPotentialOverall(p))}（{rankFromOverall(calcPotentialOverall(p))}）{p.draftTier ? ` ／ 階層 ${p.draftTier}` : ''}</div>
+      {Object.keys(cur).map((k) => <div key={k}>{ABILITY_JP[k] ?? k}：{cur[k]} ／ 潜在 {pot[k]}</div>)}
+    </div>
+  );
+}
+
 export interface Flash { title: string; lines: string[]; tone?: 'win' | 'lose' | 'dev' }
 
 /** 短い演出。2秒で消え、タップで飛ばせる */
@@ -55,7 +69,6 @@ export function FlashOverlay({ flash, onClose }: { flash: Flash; onClose: () => 
 
 export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: GameState; start: DraftState; onSync: (d: DraftState) => void; onFront: () => void; onFinish: (d: DraftState) => void }) {
   const [d, setD] = useState<DraftState>(start);
-  const pp = usePlayerPopup(d.game);
   const needKeys = useNeedKeys(d.game);
   const needSev = useNeedSeverity(d.game);
   // 指名が確定して次の手番（2位以降・巡目の変わり目・自分の番）に移るたびに、一覧の先頭へ戻す
@@ -79,6 +92,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   const me = d.game.playerTeamId;
   const pend = pendingAction(d);
   const cand = useMemo(() => new Map(d.candidates.map((c) => [c.id, c] as const)), [d.candidates]);
+  const pp = usePlayerPopup(d.game, DEBUG_SHOW_DRAFT_ABILITIES ? (p) => <DraftAbilities p={p} /> : undefined, (id) => cand.get(id));
   const squad = pend.kind === 'pick' ? pend.phase : 'regular';
   const nameOf = (id: string) => { const c = cand.get(id); return c ? playerLabel(c) : id; };
   const teamOf = (id: string) => teamName(d.game.teams, id);
@@ -191,6 +205,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
 
   return (
     <section className="screen tall">
+      {pp.node}
       {flash && <FlashOverlay flash={flash} onClose={closeFlash} />}
       <header>
         <div className="muted small">{game.year}年目 オフ ドラフト会議</div>
@@ -219,8 +234,9 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
             return (
               <button
                 key={p.id}
+                {...pp.bind(p.id)}
                 type="button"
-                className={`card cand-sq${vetClass(p)}${p.id === sel ? " selected" : ""}${ng ? " ng" : ""}`}
+                className={`lp card cand-sq${vetClass(p)}${p.id === sel ? " selected" : ""}${ng ? " ng" : ""}`}
                 aria-pressed={p.id === sel}
                 onClick={() => setSel(p.id)}
               >

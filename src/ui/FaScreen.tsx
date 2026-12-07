@@ -159,11 +159,12 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
 
   const poolRows: PoolEntry[] = [...gs.freeAgentPool].sort((a, b) => b.score - a.score || (a.player.id < b.player.id ? -1 : 1));
   // 前年に良い成績（一軍・既存の色分けで「良」）を残した選手が自由契約にいるか → タブに★
-  const poolHasStar = poolRows.some((e) => {
+  const isGoodPool = (e: PoolEntry): boolean => {
     if (!getLastSeasonStats(gs, e.player.id).first) return false;
     const ss = statSummary(gs, e.player.id);
     return !ss.none && (ss.tone === 'good' || ss.parts.some((x) => x.tone === 'good'));
-  });
+  };
+  const poolHasStar = poolRows.some(isGoodPool);
   const poolSel = poolRows.find((e) => e.player.id === poolId) ?? null;
   if (poolSel) {
     const p = poolSel.player;
@@ -369,7 +370,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
                         <button type="button" className={`card cand${vetClass(e.player)}`} onClick={() => { const former = e.fromTeamId === me; setPform({ salary: former ? poolAskingDevelopment(e.player).salary : ask.salary, years: ask.years, squad: former ? "development" : "regular" }); setPmsg(null); setPoolId(e.player.id); }}>
                           <RankBadge rank={rankFromOverall(calcOverall(e.player))} />
                           <span className="grow">
-                            <strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} /><NeedBadge show={fitsNeed(needKeys, e.player, true)} />
+                            {isGoodPool(e) && <span className="tab-star" aria-label="前年好成績">★</span>}<strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} /><NeedBadge show={fitsNeed(needKeys, e.player, true)} />
                             <span className="muted small meta1">{e.player.age}歳・{e.player.proYears}年目・{roleLabel(e.player)}・{teamName(gs.teams, e.fromTeamId)}</span>
                             {playerLines(gs, e.player.id).map((l, i) => <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>)}
                             <span className="small block">目安額 {formatMoney(ask.salary)}／{ask.years}年</span>
@@ -388,12 +389,12 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
       {view === "fa" && <LongPressHint />}
       <ul className="list" hidden={view !== "fa"}>
         {rows.length === 0 && <li className="card muted">FA宣言した選手はいません</li>}
-        {rows.map((r) => (
+        {[...rows.filter((r) => r.fromTeamId === me), ...rows.filter((r) => r.fromTeamId !== me)].map((r) => (
           <li key={r.player.id} {...pp.bind(r.player.id)}>
-            <button type="button" className={`card cand${vetClass(r.player)}${r.myOffer ? ' selected' : ''}`} onClick={() => open(r)}>
+            <button type="button" className={`card cand${vetClass(r.player)}${r.myOffer ? ' selected' : ''}${r.fromTeamId === me ? ' own-fa' : ''}`} onClick={() => open(r)}>
               <RankBadge rank={rankFromOverall(calcOverall(r.player))} />
               <span className="grow">
-                <strong>{playerLabel(r.player)}</strong><ExpBadge p={r.player} /><NeedBadge show={fitsNeed(needKeys, r.player, true)} />
+                <strong>{playerLabel(r.player)}</strong>{r.fromTeamId === me && <span className="own-fa-note">残留交渉が可能です</span>}<ExpBadge p={r.player} /><NeedBadge show={fitsNeed(needKeys, r.player, true)} />
                 <span className="muted small meta1">{r.player.age}歳・{r.player.proYears}年目・{roleLabel(r.player)}・{teamName(gs.teams, r.fromTeamId)}</span>
                 {playerLines(gs, r.player.id).map((l, i) => (
                   <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>

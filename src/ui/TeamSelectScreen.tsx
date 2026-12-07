@@ -20,17 +20,17 @@ export function TeamSelectScreen({ seed, onBack, onSelect }: Props) {
   const leagues: LeagueId[] = ['east', 'west'];
 
   return (
-    <section className="screen tall">
+    <section className="screen team-select">
       <h2>球団を選ぶ</h2>
       <p className="notice">球団をタップするとゲームが始まります。<br />どの球団を選んでも、最下位からのスタートです。</p>
 
       {leagues.map((lg) => (
-        <div key={lg}>
+        <div key={lg} className="league-block">
           <h3 className="league">{LEAGUE_NAMES[lg]}</h3>
           <div className="team-grid">
             {previews.filter((t) => t.league === lg).sort((a, b) => orderOf(a.id) - orderOf(b.id)).map((t) => (
               <button key={t.id} type="button" className="card team-sq" aria-label={t.name} onClick={() => onSelect(t.id)}>
-                <TeamLogo teamId={t.id} size={44} />
+                <span className="team-logo-box"><TeamLogo teamId={t.id} size={96} /></span>
                 <span className="team-city">{t.city}</span>
                 <span className="team-nick">{t.nickname}</span>
               </button>

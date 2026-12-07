@@ -49,11 +49,28 @@ export interface Run {
   note: string | null;
 }
 
+/** 画面切り替えのアニメーションの全体の長さ（ms）。ui.css の .screen > * の時間＋段差と合わせる */
+const ANIM_TOTAL_MS = 950;
+
 function App() {
   // 起動時：確認用プレビュー、なければ直前のセーブから再開（リロードしても続きから）、なければタイトル
   const [boot] = useState(() => (new URLSearchParams(window.location.search).get('preview') === 'ending' ? null : readSave()));
   const [screen, setScreen] = useState<Screen>(() => (new URLSearchParams(window.location.search).get('preview') === 'ending' ? { name: 'preview' } : boot ? { name: boot.screen } : { name: 'title' }));
   const [run, setRun] = useState<Run | null>(boot?.run ?? null);
+
+  // 画面切り替えのアニメーション中だけ、透明な全面レイヤーでタップを受けて、即座に最後の状態にする（下のボタンは押されない）
+  const transKey = `${screen.name}:${run && screen.name === 'step' ? run.game.phase : ''}`;
+  const [animating, setAnimating] = useState(false);
+  const [skipped, setSkipped] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    setSkipped(false);
+    if (screen.name === 'title' || screen.name === 'preview') { setAnimating(false); return; }
+    setAnimating(true);
+    const t = window.setTimeout(() => setAnimating(false), ANIM_TOTAL_MS);
+    return () => window.clearTimeout(t);
+  }, [transKey]);
+  const skipAnim = (e: React.SyntheticEvent) => { e.preventDefault(); e.stopPropagation(); setSkipped(true); setAnimating(false); };
 
   // 自動セーブ：フロントとオフの各段階で保存する。シーズン経過・評価・結果の途中は、シーズン開始前（フロント）の状態を保存する
   useEffect(() => {
@@ -142,8 +159,9 @@ function App() {
   const initialYear = !!run && run.game.lastSeasonStats.year === 0;
   const barLabel = run ? (run.game.phase === 'ready' ? `${run.game.year}年目` : initialYear ? '開始' : `${run.game.year - 1}年目`) : '';
   return (
-    <main className={`app${barOn ? ' has-bar' : ''}`} style={{ ['--team' as string]: run && screen.name !== 'title' && screen.name !== 'select' ? teamAccent(run.game.playerTeamId) : '#f5c542' } as React.CSSProperties}>
+    <main className={`app${barOn ? ' has-bar' : ''}${skipped ? ' skip-anim' : ''}`} style={{ ['--team' as string]: run && screen.name !== 'title' && screen.name !== 'select' ? teamAccent(run.game.playerTeamId) : '#f5c542' } as React.CSSProperties}>
       {run && (screen.name === 'home' || screen.name === 'step') && <StageBar label={barLabel} current={PHASE_STAGE[run.game.phase]} initial={initialYear && run.game.phase !== 'ready'} />}
+      {animating && !skipped && <div className="anim-catcher" aria-hidden="true" onPointerDown={skipAnim} onClick={skipAnim} />}
       {screen.name === 'title' && <TitleScreen onStart={() => setScreen({ name: 'select', seed: newSeed() })} onSecret={() => setScreen({ name: 'preview' })} />}
       {screen.name === 'preview' && <PreviewEnding onClose={() => setScreen({ name: 'title' })} />}
       {screen.name === 'select' && (

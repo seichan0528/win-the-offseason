@@ -947,6 +947,13 @@ export const FA = {
    * 元球団の枠・予算に収まらない場合は年俸を SALARY.min まで下げて再検証し、それでも収まらなければ自由契約プールへ（例外）。
    */
   stayYears: 1,
+  /**
+   * 残留交渉（自球団のFA宣言選手にプレイヤーが出した提示）。提示額/希望額 r から残留確率を折れ線で求める：
+   * r < minRatio → 0、r=1 → atAsk、r=highRatio → atHigh、以降は同じ傾きで上限 max まで。minRatio〜1 は 0〜atAsk の線形。
+   * 提示年数が希望より短いと 1年あたり shortYearPenalty 減。性格 loyal（チーム愛）は +loyalBonus（minRatio 以上のときだけ）。確率は max を超えない。
+   * 判定の乱数は（ゲームシード・年・選手）で固定（提示を変えても同じ値。金額を上げれば通りやすくなるだけ）。
+   */
+  retention: { minRatio: 0.8, atAsk: 0.3, highRatio: 1.5, atHigh: 0.7, max: 0.95, shortYearPenalty: 0.05, loyalBonus: 0.1 },
   /** 提示できる契約年数の上限 */
   maxYears: 5,
   /** 移籍先の評価（効用）。salary: 提示額/要求額-1 に掛ける。team: チーム戦力のリーグ平均との差（総合力pt）に掛ける */

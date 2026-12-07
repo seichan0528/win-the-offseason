@@ -5,7 +5,7 @@ import {
   convertToDevelopment, releasePlayer, renewPlayer, renewalAcceptRatio, renewalDemand, unresolvedContracts,
 } from '../src/sim/contracts';
 import {
-  declarationProbability, faAsk, faUtility, generateAiOffers, listFaMarket, openFaMarket, resolveFaMarket, submitFaOffer, withdrawFaOffer,
+  declarationProbability, faAsk, faUtility, generateAiOffers, listFaMarket, openFaMarket, resolveFaMarket, retentionProbability, retentionRoll, submitFaOffer, withdrawFaOffer,
 } from '../src/sim/fa';
 import { advanceYear } from '../src/sim/offseason';
 import { runAutoDraft } from '../src/sim/draftFlow';
@@ -311,5 +311,42 @@ describe('playYear への組み込み', () => {
     const opened = openFaMarket(finishReleaseTrim(drafted).state);
     expect(opened.fa).not.toBeNull();
     expect(resolveFaMarket(opened).state.fa).toBeNull();
+  });
+});
+
+describe('残留交渉', () => {
+  const ask = { salary: 10000, years: 2 };
+  const pr = (personality: 'balanced' | 'loyal', salary: number, years = 2) => retentionProbability({ personality }, ask, { salary, years });
+  it('確率：希望額30%、1.5倍70%、上限、80%未満0、チーム愛+10%', () => {
+    expect(pr('balanced', 10000)).toBeCloseTo(0.3);
+    expect(pr('balanced', 15000)).toBeCloseTo(0.7);
+    expect(pr('balanced', 100000)).toBeCloseTo(FA.retention.max);
+    expect(pr('balanced', 7999)).toBe(0);
+    expect(pr('balanced', 9000)).toBeGreaterThan(0);
+    expect(pr('balanced', 9000)).toBeLessThan(0.3);
+    expect(pr('loyal', 10000)).toBeCloseTo(0.4);
+    expect(pr('loyal', 7999)).toBe(0);
+    expect(pr('loyal', 100000)).toBeLessThan(1);
+    expect(pr('balanced', 10000, 1)).toBeLessThan(0.3);
+  });
+  it('自球団の宣言選手：高額提示で確定残留（他球団より先）、判定は決定的で金額を上げれば通りやすい', () => {
+    let opened = openFaMarket(base);
+    for (let i = 0; i < 20 && !opened.fa!.entries.some((x) => x.fromTeamId === opened.playerTeamId); i++) opened = openFaMarket(withFaCandidates(`fa-ret-${i}`));
+    const mineEntries = opened.fa!.entries.filter((x) => x.fromTeamId === opened.playerTeamId);
+    expect(mineEntries.length).toBeGreaterThan(0);
+    const e = mineEntries[0]!;
+    const run = (mult: number) => {
+      const r = submitFaOffer(opened, { teamId: opened.playerTeamId, playerId: e.player.id, salary: Math.round(e.ask.salary * mult), years: e.ask.years, promise: 'none' });
+      if (!r.ok) return null;
+      return resolveFaMarket(r.state).signings.find((s) => s.playerId === e.player.id);
+    };
+    expect(JSON.stringify(run(1.5))).toBe(JSON.stringify(run(1.5)));
+    const roll = retentionRoll(opened, e.player.id);
+    for (const m of [0.9, 1, 1.25, 1.5, 1.75]) {
+      const r = run(m);
+      if (r === null) continue;
+      const p = retentionProbability(e.player, e.ask, { salary: Math.round(e.ask.salary * m), years: e.ask.years });
+      if (roll < p) expect(r?.retained && r.teamId === opened.playerTeamId).toBe(true);
+    }
   });
 });

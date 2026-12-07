@@ -21,7 +21,7 @@ function findAnyPlayer(state: GameState, id: string): Player | undefined {
  * 使い方：const pp = usePlayerPopup(state); 行の要素に {...pp.bind(id)} を付け、画面に {pp.node} を置く。
  * 通常のタップ（クリック）は従来どおり。長押しが成立したあとのクリックだけ打ち消す。
  */
-export function usePlayerPopup(state: GameState, extra?: (p: Player) => ReactNode) {
+export function usePlayerPopup(state: GameState, extra?: (p: Player) => ReactNode, lookup?: (id: string) => Player | undefined) {
   const [id, setId] = useState<string | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const start = useRef<{ x: number; y: number } | null>(null);
@@ -64,7 +64,7 @@ export function usePlayerPopup(state: GameState, extra?: (p: Player) => ReactNod
     className: 'lp',
   });
 
-  const p = id ? findAnyPlayer(state, id) : undefined;
+  const p = id ? (lookup?.(id) ?? findAnyPlayer(state, id)) : undefined;
   const node = p ? <PlayerPopup state={state} p={p} extra={extra?.(p)} onClose={() => setId(null)} /> : null;
   return { bind, node };
 }
