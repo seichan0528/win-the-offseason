@@ -41,15 +41,13 @@
 - 「Aクラスは早く・日本一は遅く」の両立のため短期決戦の経験の仕組みを入れたが、ユーザー判断で一時停止（POSTSEASON_EXP.enabled=false）。日本一を遅らせる手段は「戦力差が勝率に出やすくする（SEASON.strengthScale を上げ、自球団戦力を合わせて調整）」に決定（ユーザー選択）。
 - 未決：育成重視が弱い件。
 
-## 作業中（2026-12-06 夜 時点）
-- 公開版は Version 77 前後。ゲーム名は「オフで勝て！」。
-- 画像：元画像は design/（title, bg/office・stadium, logos-original, rank, share）。`npm run images` で public/ に WebP/JPEG を生成。
-- 画面：1年の流れ ペナント→まとめ→オーナー評価→ドラフト→戦力外→FA→契約。上部にステータスバー。補強ポイント（同一リーグ6球団の順位、4位以下を表示・5位以下赤）。セーブ機能は一時停止（SAVE_ENABLED=false）。
-- 自由契約の交渉：目安額の70%以上は9割合意、50〜70%は線形に低下、50%未満は拒否（選手ごとの固定乱数）。
-- GMランク：SSS〜B=1〜5年目日本一、C=日本シリーズ敗退、D=5年目Aクラス、E=振り出しに戻った再建（途中Aクラス→5年目Bクラス）、F=再建の夢半ば（Aクラスなし）、G=解任。紋章はユーザー画像 public/rank/*.webp。
-- シェア画像：ユーザーの ChatGPT 見本（design/share/mockups/）に合わせて Canvas で描画。テーマ 金(SSS〜B)/銀青(C,D)/暗(E〜G)。暗テーマはユーザー提供背景。
-  - クリエイティブディレクター（.claude/agents/creative-director.md）の審査を公開前に必ず通す。審査結果：scratchpad の cd-review.md（差し戻し → ui-builder が修正中）。
-  - ユーザー決定：歩みの欄は年数に合わせて縮める／明朝体の Web フォントを導入。
-  - 今後、見出し・称号・球団名・箱・札を ChatGPT の画像部品で作って design/share/parts/ に置いてもらう（指示文はユーザーに渡し済み）。
-- 描画確認：scratchpad/wt で vite dev（port 5199）＋ shot.html/src/shot.ts（未コミット）＋ scratchpad/shooter/shoot.mjs（puppeteer-core）で PNG を作る。
-- 未決：FAの取りづらさ、AIの70人調整で違約金により予算をわずかに超える件。
+## 作業中（2026-12-07 夜 時点）
+- 公開版は Version 100 前後（Artifact は MCP の publish_files で更新。slug 59daaf55-fd7e-4130-9e42-d58ba63d22f6、shared_live=public）。
+- シェア画像：ユーザーの ChatGPT 部品（design/share/parts-src → parts-map.json → npm run images → public/share/parts）。新デザインは下段の表なしで「歩み」が主役。札は 日本一＝「日本一までの歩み」／解任＝「N年間の歩み」／他＝「5年間の歩み」。G は「再建、打ち切り」＋クリップボードに「解任」判子。変更時は creative-director の審査を通す。
+- 結果画面：縦画像をカードめくりで表示（先に生成してキャッシュ）、Xで共有・画像を保存・詳細（モーダル：年表とシーズン成績）、一番下に音源クレジット。
+- GMランク：E＝振り出しに戻った再建（見出し「束の間のAクラス」）、F＝再建の夢半ば、G＝志半ばの解任。
+- sim：補強ポイントは4区分（投手・野手・長打力・守備・走力、同一リーグ順位、4位以下）。シーズン前の自動コンバート（convert.ts）。FA 残留交渉（希望額で30%、1.5倍で70%、上限95%、loyal +10%）。キャリアハイと前年成績の整合、直近3年の一軍成績（recentFirst）。ドラフトの原石（素材型D候補の12%、潜在S5/A25/B70、「何かを持っている」S10/A30/B60、「見るたびに上手くなる」は3年目まで成長1.7倍）。自由契約の交渉は目安額70%以上で9割合意。
+- 音：BGM（魔王魂）と効果音（効果音ラボ・音ロジック）。public/audio、元ファイル design/audio-src。サウンド ON/OFF はタイトル画面だけ。音ロジックの規約は未確認（クレジットは結果画面の下に表示済み）。
+- セーブ機能は一時停止中（SAVE_ENABLED=false）。
+- バランス（N=1000、最新）：補強重視22.9%、育成重視15.5%、おまかせ11.2%、ランダム0%。
+- 描画確認：scratchpad/wt で vite dev（port 5199）＋ shot.html/src/shot.ts（未コミット）＋ scratchpad/shooter（puppeteer-core）。
