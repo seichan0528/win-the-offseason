@@ -231,6 +231,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
           </div>
         </div>
       )}
+      <p className="end-credit">音楽：魔王魂 ／ 効果音：効果音ラボ、音ロジック</p>
       <div className="sticky-bar">
         <button className="btn grow" onClick={onAgain}>もう一度</button>
       </div>
