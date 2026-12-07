@@ -445,5 +445,13 @@ h2.dev-title { color: #7ee2a0; border-left-color: #2fbf7a; }
 .fit-box { display: flex; flex-direction: column; gap: 12px; }
 .scene-scroll:has(.fit-box) { padding-bottom: 84px; }
 /* 消音ボタン：右上（ステータスバーの下） */
-.sound-toggle { position: fixed; top: 34px; right: 8px; z-index: 60; width: 40px; height: 40px; border-radius: 20px; border: 1px solid rgba(255,255,255,.25); background: rgba(8,14,34,.6); color: #e8eaee; display: flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; opacity: .85; }
-.sound-toggle[aria-pressed="true"] { color: #8a93a8; }
+/* タイトル画面のサウンド ON/OFF スイッチ */
+.sound-switch { position: fixed; top: max(10px, env(safe-area-inset-top)); right: 10px; z-index: 60; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.22); background: rgba(8,14,34,.62); color: #e8eaee; cursor: pointer; -webkit-tap-highlight-color: transparent; min-height: 44px; }
+.sound-switch-label { font-size: .8rem; font-weight: 700; letter-spacing: .08em; }
+.sound-switch-track { position: relative; width: 62px; height: 28px; border-radius: 14px; background: #3a4258; transition: background .2s; }
+.sound-switch.on .sound-switch-track { background: linear-gradient(180deg, #ffe27a, #f5a623); }
+.sound-switch-knob { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.5); transition: left .2s; }
+.sound-switch.on .sound-switch-knob { left: 37px; }
+.sound-switch-text { position: absolute; top: 0; line-height: 28px; font-size: .72rem; font-weight: 800; letter-spacing: .05em; color: #c9cfdd; right: 9px; }
+.sound-switch.on .sound-switch-text { right: auto; left: 9px; color: #1a1200; }
+@media (prefers-reduced-motion: reduce) { .sound-switch-track, .sound-switch-knob { transition: none; } }
