@@ -8,7 +8,7 @@ import { playYear, type YearResult } from '../sim/year';
 import { clearSave, readSave, writeSave } from './saveGame';
 import { PHASE_STAGE, StageBar } from './StageBar';
 import { PreviewEnding } from './PreviewEnding';
-import { startBgm } from './sound';
+import { startBgm, warmUpAudio } from './sound';
 import { preloadShareFont, preloadShareForTeam } from './shareImage';
 import { useScrollTop } from './useScrollTop';
 import { teamAccent } from './TeamLogo';
@@ -57,6 +57,8 @@ const ANIM_TOTAL_MS = 950;
 preloadShareFont();
 
 function App() {
+  // 起動時に BGM・効果音の音源を読み込んでおく（「はじめる」を押した瞬間に BGM が鳴るように）
+  useEffect(() => { warmUpAudio(); }, []);
   // 起動時：確認用プレビュー、なければ直前のセーブから再開（リロードしても続きから）、なければタイトル
   const [boot] = useState(() => (new URLSearchParams(window.location.search).get('preview') === 'ending' ? null : readSave()));
   const [screen, setScreen] = useState<Screen>(() => (new URLSearchParams(window.location.search).get('preview') === 'ending' ? { name: 'preview' } : boot ? { name: boot.screen } : { name: 'title' }));

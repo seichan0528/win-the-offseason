@@ -41,15 +41,32 @@ export function setMuted(m: boolean): void {
 }
 
 /** 最初の操作で呼ぶ。AudioContext を作って再開する（失敗しても例外は出さない） */
+/**
+ * ページを開いた時点で音の準備だけしておく（AudioContext は停止状態のまま作れる）。
+ * BGM と効果音の音源を先に読み込んでデコードしておくので、「はじめる」を押した瞬間に BGM が鳴る。
+ */
+export function warmUpAudio(): void {
+  try {
+    ensureCtx();
+    if (!ctx) return;
+    void loadBuffer('./audio/bgm.mp3');
+    preloadSe();
+  } catch { /* 音が出なくてもゲームは続ける */ }
+}
+
+function ensureCtx(): void {
+  if (ctx) return;
+  const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AC) return;
+  ctx = new AC();
+  bgmGain = ctx.createGain(); bgmGain.gain.value = muted ? 0 : BGM_VOL; bgmGain.connect(ctx.destination);
+  seGain = ctx.createGain(); seGain.gain.value = muted ? 0 : SE_VOL; seGain.connect(ctx.destination);
+}
+
 export function unlockAudio(): void {
   try {
-    if (!ctx) {
-      const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (!AC) return;
-      ctx = new AC();
-      bgmGain = ctx.createGain(); bgmGain.gain.value = muted ? 0 : BGM_VOL; bgmGain.connect(ctx.destination);
-      seGain = ctx.createGain(); seGain.gain.value = muted ? 0 : SE_VOL; seGain.connect(ctx.destination);
-    }
+    ensureCtx();
+    if (!ctx) return;
     if (ctx.state === 'suspended' && !document.hidden) void ctx.resume();
     preloadSe();
   } catch { /* 音が出なくてもゲームは続ける */ }
