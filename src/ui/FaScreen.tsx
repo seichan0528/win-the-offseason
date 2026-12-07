@@ -151,7 +151,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
     });
     const won = list.filter((o) => o.result === 'won').length;
     const stayed = list.filter((o) => o.result === 'stayed').length;
-    if (won > 0) playSe('sign');
+    if (won > 0) playSe('sign'); else if (list.length > 0) playSe('fail');
     setOutcomes({ list, next: r.state, pool: poolSigned });
     setFlash({
       title: list.length === 0 ? '交渉終了' : won > 0 ? `${won}人を獲得！` : '獲得ならず…',

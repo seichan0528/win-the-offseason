@@ -122,6 +122,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         tone = 'win';
       } else {
         head = '抽選に外れ…';
+        playSe('fail');
         tone = 'lose';
         if (lot) lines.push(`${nameOf(target)} は ${teamOf(lot.winner)} へ`);
         lines.push('もう一度入札します');

@@ -5,7 +5,7 @@ import type { GameState } from '../sim/types';
 import type { YearResult } from '../sim/year';
 import { TeamLogo } from './TeamLogo';
 import { gmRank } from './gmRank';
-import { playSe } from './sound';
+import { playSe, stopSe } from './sound';
 import { prepareResultImages } from './shareCache';
 import type { SeasonReach } from '../sim/types';
 import { findPlayer, fmtAvg, playerLabel } from './format';
@@ -95,16 +95,17 @@ export function EndingScreen({ before, result, onAgain }: Props) {
     let on = true;
     let url: string | null = null;
     setTall(null); setFailed(false); setFlipped(false);
+    playSe('result-wait'); // 画像ができるまでの待ちの音（できたら止めて、結果の音に替わる）
     prepareResultImages(before, result).tall
       .then((blob) => {
         if (!on) return;
         url = URL.createObjectURL(blob);
         setTall({ blob, url });
         // 生成済みでもめくりの動きが出るよう、描画1〜2コマ後にめくり始める（待ちは置かない）
-        requestAnimationFrame(() => requestAnimationFrame(() => { if (on) { setFlipped(true); playSe(['E', 'F', 'G'].includes(gmRank(st.owner).grade) ? 'result-bad' : 'result-good'); } }));
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (on) { setFlipped(true); stopSe('result-wait'); playSe('result'); } }));
       })
-      .catch(() => { if (on) setFailed(true); });
-    return () => { on = false; if (url) URL.revokeObjectURL(url); };
+      .catch(() => { if (on) { setFailed(true); stopSe('result-wait'); } });
+    return () => { on = false; stopSe('result-wait'); if (url) URL.revokeObjectURL(url); };
   }, [before, result]);
 
   const [msg, setMsg] = useState<string | null>(null);

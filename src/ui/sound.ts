@@ -1,12 +1,15 @@
 /**
  * BGM と効果音（Web Audio API）。
- * 音源ファイル public/audio/bgm.mp3、public/audio/se-{draft,release,sign,summary,result-good,result-bad}.mp3 があればそれを使い、
+ * 音源ファイル public/audio/bgm.mp3、public/audio/se-{draft,release,sign,summary,result,result-wait,fail}.mp3 があればそれを使い、
  * 無いときは Web Audio で合成した音を使う（差し替え方法は docs/sound.md）。
  * ブラウザの自動再生制限のため、最初の操作（タイトルの「はじめる」）で unlockAudio()・startBgm() を呼ぶ。
  */
-export type SeName = 'draft' | 'release' | 'sign' | 'summary' | 'result-good' | 'result-bad';
+export type SeName = 'draft' | 'release' | 'sign' | 'summary' | 'result' | 'result-wait' | 'fail';
 
-const BGM_VOL = 0.13;
+/** BGM の音量：合成のループ音のとき／音源ファイル（bgm.mp3）のとき。ファイルは音が大きいので小さめ */
+const BGM_VOL_SYNTH = 0.13;
+const BGM_VOL_FILE = 0.10;
+let BGM_VOL = BGM_VOL_SYNTH;
 const BGM_DUCK_VOL = 0.05;
 const SE_VOL = 0.4;
 const STORE_KEY = 'ofu-sound-muted';
@@ -116,38 +119,65 @@ const SE_SYNTH: Record<SeName, (d: AudioNode, t: number) => number> = {
   },
   // 太鼓風のアクセント＋短い上昇音
   summary: (d, t) => { tone(d, { f: 110, to: 55, t, dur: 0.3, vol: 0.6 }); noise(d, t, 0.08, 0.2, 900); tone(d, { f: 300, to: 900, t: t + 0.12, dur: 0.4, type: 'sawtooth', vol: 0.1, lp: 1800 }); return 0.6; },
-  // 華やかなファンファーレ
-  'result-good': (d, t) => {
+  // 結果画面：華やかなファンファーレ（ランクに関係なく共通）
+  result: (d, t) => {
     const n: [number, number, number][] = [[72, 0, 0.14], [72, 0.15, 0.14], [72, 0.3, 0.14], [76, 0.45, 0.3], [79, 0.75, 0.3], [84, 1.05, 0.9]];
     n.forEach(([m, dt, dur]) => { tone(d, { f: mtof(m), t: t + dt, dur, type: 'triangle', vol: 0.3 }); tone(d, { f: mtof(m + 12), t: t + dt, dur, type: 'square', vol: 0.07, lp: 2500 }); });
     return 2;
   },
-  // 残念な下降音
-  'result-bad': (d, t) => {
-    [64, 63, 62].forEach((m, i) => tone(d, { f: mtof(m), t: t + i * 0.32, dur: 0.4, type: 'sawtooth', vol: 0.14, lp: 900 }));
-    tone(d, { f: mtof(61), to: mtof(55), t: t + 0.96, dur: 1.1, type: 'sawtooth', vol: 0.16, lp: 700 });
-    return 2.1;
+  // 結果画像を待つあいだ：やわらかい脈動
+  'result-wait': (d, t) => { [0, 0.6, 1.2].forEach((dt) => { tone(d, { f: mtof(57), t: t + dt, dur: 0.5, vol: 0.18, attack: 0.15 }); tone(d, { f: mtof(64), t: t + dt + 0.1, dur: 0.45, vol: 0.1, attack: 0.15 }); }); return 1.8; },
+  // 残念な下降音（獲得ゼロ・抽選に外れたとき）
+  fail: (d, t) => {
+    [64, 63, 62].forEach((m, i) => tone(d, { f: mtof(m), t: t + i * 0.28, dur: 0.35, type: 'sawtooth', vol: 0.14, lp: 900 }));
+    tone(d, { f: mtof(61), to: mtof(55), t: t + 0.84, dur: 0.9, type: 'sawtooth', vol: 0.16, lp: 700 });
+    return 1.8;
   },
 };
+
+/** いま鳴っている効果音（止められるように覚えておく） */
+const playing = new Map<SeName, { gain: GainNode; stop: () => void }>();
+const stopGen = new Map<SeName, number>();
+
+/** 効果音を短くフェードアウトして止める（鳴り始める前の呼び出しは、鳴らさないよう取り消す） */
+export function stopSe(name: SeName, fade = 0.15): void {
+  try {
+    stopGen.set(name, (stopGen.get(name) ?? 0) + 1);
+    const p = playing.get(name);
+    if (!p || !ctx) return;
+    playing.delete(name);
+    const t = ctx.currentTime;
+    p.gain.gain.cancelScheduledValues(t);
+    p.gain.gain.setValueAtTime(p.gain.gain.value, t);
+    p.gain.gain.linearRampToValueAtTime(0, t + fade);
+    window.setTimeout(p.stop, fade * 1000 + 50);
+  } catch { /* 無視 */ }
+}
 
 /** 効果音を鳴らす。BGM は効果音の間だけ少し下げる。消音中・未解除なら何もしない */
 export function playSe(name: SeName): void {
   try {
     if (!ctx || !seGain || !bgmGain || muted) return;
     const c = ctx, sg = seGain, bg = bgmGain;
+    const gen = stopGen.get(name) ?? 0;
     void (async () => {
       const buf = await loadBuffer(`./audio/se-${name}.mp3`);
-      if (muted) return;
+      if (muted || (stopGen.get(name) ?? 0) !== gen) return;
       const t = c.currentTime + 0.02;
+      const g = c.createGain(); g.connect(sg);
       let len: number;
+      let stop = () => undefined as void;
       if (buf) {
-        const s = c.createBufferSource(); s.buffer = buf; s.connect(sg); s.start(t); len = buf.duration;
+        const s = c.createBufferSource(); s.buffer = buf; s.connect(g); s.start(t); len = buf.duration;
+        stop = () => { try { s.stop(); } catch { /* 無視 */ } };
       } else {
-        len = SE_SYNTH[name](sg, t);
+        len = SE_SYNTH[name](g, t);
       }
+      playing.set(name, { gain: g, stop });
+      window.setTimeout(() => { if (playing.get(name)?.gain === g) playing.delete(name); }, len * 1000 + 100);
       bg.gain.cancelScheduledValues(c.currentTime);
       bg.gain.setTargetAtTime(BGM_DUCK_VOL, c.currentTime, 0.05);
-      bg.gain.setTargetAtTime(BGM_VOL, c.currentTime + len, 0.4);
+      bg.gain.setTargetAtTime(muted ? 0 : BGM_VOL, c.currentTime + len, 0.4);
     })();
   } catch { /* 音が出なくてもゲームは続ける */ }
 }
@@ -194,7 +224,11 @@ export function startBgm(): void {
     bgmStarted = true;
     const c = ctx, bg = bgmGain;
     void loadBuffer('./audio/bgm.mp3').then((buf) => {
-      if (buf) { const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(bg); s.start(); }
+      if (buf) {
+        BGM_VOL = BGM_VOL_FILE; // 音源ファイルは音が大きいので、合成のときより小さく
+        if (!muted) bg.gain.setTargetAtTime(BGM_VOL, c.currentTime, 0.1);
+        const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(bg); s.start();
+      }
       else startSynthBgm();
     });
   } catch { /* 音が出なくてもゲームは続ける */ }
