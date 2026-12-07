@@ -237,11 +237,32 @@ export function startBgm(): void {
       if (buf) {
         BGM_VOL = BGM_VOL_FILE; // 音源ファイルは音が大きいので、合成のときより小さく
         if (!muted) bg.gain.setTargetAtTime(BGM_VOL, c.currentTime, 0.1);
-        const s = c.createBufferSource(); s.buffer = buf; s.loop = true; s.connect(bg); s.start();
+        playBgmLoop(c, bg, buf, true);
       }
       else startSynthBgm();
     });
   } catch { /* 音が出なくてもゲームは続ける */ }
+}
+
+/** 2周目以降のBGMの入り（フェードイン）と、1周の終わりのフェードアウトの秒数 */
+const BGM_LOOP_FADE_IN = 3;
+const BGM_LOOP_FADE_OUT = 1.5;
+
+/** BGM を1周ずつ鳴らす。1周目はそのまま、2周目以降は少しフェードインして入る（終わりは短くフェードアウト） */
+function playBgmLoop(c: AudioContext, dest: GainNode, buf: AudioBuffer, first: boolean): void {
+  const g = c.createGain();
+  g.connect(dest);
+  const s = c.createBufferSource();
+  s.buffer = buf;
+  s.connect(g);
+  const t0 = c.currentTime + 0.05;
+  if (first) g.gain.setValueAtTime(1, t0);
+  else { g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(1, t0 + BGM_LOOP_FADE_IN); }
+  const end = t0 + buf.duration;
+  g.gain.setValueAtTime(1, Math.max(t0, end - BGM_LOOP_FADE_OUT));
+  g.gain.linearRampToValueAtTime(0, end);
+  s.onended = () => { try { g.disconnect(); playBgmLoop(c, dest, buf, false); } catch { /* 無視 */ } };
+  s.start(t0);
 }
 
 // タブが見えなくなったら BGM（と音全体）を一時停止し、戻ったら再開する
