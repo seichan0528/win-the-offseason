@@ -32,23 +32,23 @@ describe('analyzeTeamNeeds', () => {
   it('弱い区分が補強ポイントの先頭に出て、強い区分は出ない', () => {
     const s = withRotation(newGame('needs-1'), PID, 20);
     const r = analyzeTeamNeeds(s, PID);
-    expect(r.categories).toHaveLength(9);
-    const rot = r.categories.find((c) => c.key === 'rotation')!;
+    expect(r.categories).toHaveLength(4);
+    const rot = r.categories.find((c) => c.key === 'pitcher')!;
     expect(rot.rank).toBe(6);
     expect(rot.gap).toBeLessThan(0);
-    expect(r.points[0]?.key).toBe('rotation');
+    expect(r.points[0]?.key).toBe('pitcher');
     expect(r.points[0]?.severity).toBe('high');
-    expect(r.points.length).toBeLessThanOrEqual(3);
+    expect(r.points.length).toBeLessThanOrEqual(2);
     for (const p of r.points) expect(p.rank).toBeGreaterThanOrEqual(4);
   });
 
   it('獲得で改善すると補強ポイントから外れる', () => {
     const base = withRotation(newGame('needs-2'), PID, 20);
-    expect(analyzeTeamNeeds(base, PID).points.some((p) => p.key === 'rotation')).toBe(true);
+    expect(analyzeTeamNeeds(base, PID).points.some((p) => p.key === 'pitcher')).toBe(true);
     const better = withRotation(base, PID, 95);
     const after = analyzeTeamNeeds(better, PID);
-    expect(after.points.some((p) => p.key === 'rotation')).toBe(false);
-    expect(after.categories.find((c) => c.key === 'rotation')!.rank).toBe(1);
+    expect(after.points.some((p) => p.key === 'pitcher')).toBe(false);
+    expect(after.categories.find((c) => c.key === 'pitcher')!.rank).toBe(1);
   });
 
   it('同一リーグの6球団で比較し、5位以下は high・4位は mid、3位以上は出ない', () => {

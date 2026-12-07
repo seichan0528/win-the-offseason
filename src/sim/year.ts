@@ -8,6 +8,7 @@ import type { GrowthOptions } from './growth';
 import { openFaMarket, type FaResolveResult } from './fa';
 import { runAutoDraft, type DraftState } from './draftFlow';
 import { advanceToDraft, finishFaPhase, finishOffseason, finishRelease } from './offseasonFlow';
+import { applyAutoConvert } from './convert';
 import { cloneRng } from './rng';
 import { applyServiceDays, simulateSeason } from './season';
 import { settleOwner } from './owner';
@@ -28,7 +29,8 @@ export interface SeasonPlayResult {
  * 順序：ペナントレース → 個人成績 → CS・日本シリーズ → 一軍登録日数の加算 → オーナー評価と精算（人気・予算・解任判定）。
  * この時点では引退・契約消化・成長は行わない（advanceToDraft / finishOffseason。offseasonFlow.ts の流れ）。
  */
-export function playSeason(state: GameState): SeasonPlayResult {
+export function playSeason(input: GameState): SeasonPlayResult {
+  const state = applyAutoConvert(input); // シーズン開始時の自動コンバート（全球団共通。一軍選出の前）
   const rng = cloneRng(state.rng);
   const season = simulateSeason(state.teams, state.year, rng);
   const postseason = simulatePostseason(season, rng, POSTSEASON_EXP.enabled ? experienceMap(state.teams) : undefined); // 短期決戦の経験の差が勝率に効く（停止中は補正なし）

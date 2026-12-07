@@ -1011,9 +1011,31 @@ export const NEEDS = {
   /** 中継ぎの評価に使う上位人数 */
   bullpenTop: 6,
   /** 補強ポイントとして返す最大件数 */
-  maxPoints: 3,
+  maxPoints: 2,
   /** リーグ内順位（1が最良）がこれ以上で high（赤表示） */
   highRank: 5,
   /** リーグ内順位がこれ以上で mid（highRank 未満）。これより上位は補強ポイントに入れない */
   midRank: 4,
+} as const;
+
+/** シーズン開始時の自動コンバート（convert.ts）。全球団共通。強さの指標は teamStrength（総合力と同じ尺度） */
+export const CONVERT = {
+  /** 野手：コンバートで teamStrength がこれ以上上がるときだけ実施 */
+  minGainBatter: 0.2,
+  /** 投手の役割変更：teamStrength がこれ以上上がるときだけ実施 */
+  minGainPitcher: 0.15,
+  /** 1球団・1シーズンあたりの最大件数（野手） */
+  maxBatterPerTeam: 2,
+  /** 1球団・1シーズンあたりの最大件数（投手） */
+  maxPitcherPerTeam: 2,
+  /** 試す候補：一軍の先発野手以外の上位人数（総合力順） */
+  batterCandidates: 4,
+  /** 試す候補：穴になっているポジション（スタメンの総合力が低い順）の数 */
+  weakPositions: 3,
+  /** 試す候補：投手の上位人数（総合力順） */
+  pitcherCandidates: 8,
+  /** コンバート初年度の守備能力の低下量 */
+  defensePenalty: 8,
+  /** 野手：コンバート後この年数（シーズン数）は再コンバートしない */
+  batterLockYears: 2,
 } as const;

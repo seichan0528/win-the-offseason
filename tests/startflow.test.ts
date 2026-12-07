@@ -113,7 +113,7 @@ describe('人気・入場料収入', () => {
 describe('ホールド・収入源', () => {
   it('ホールドは中継ぎに付き、先発は0。一軍・二軍とも。最優秀中継ぎ表彰がある', () => {
     const s = playSeason(g);
-    const all = g.teams.flatMap((t) => t.players);
+    const all = s.state.teams.flatMap((t) => t.players); // コンバート後の役割で判定
     let relHolds = 0;
     let rel = 0;
     for (const p of all) {

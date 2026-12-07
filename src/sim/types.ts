@@ -105,6 +105,8 @@ export interface Batter extends PlayerBase {
   /** 能力別の真の潜在値（1〜100）。表示上の幅はスカウト側で扱う。総合は calcPotentialOverall */
   potential: BatterAbilities;
   archetype: BatterArchetype;
+  /** 自動コンバート（convert.ts）。year=行った年度（再コンバートの間隔判定に使う）、defensePenalty=初年度に下げた守備（翌シーズン開始時に戻す。0なら戻し済み） */
+  converted?: { year: number; defensePenalty: number };
 }
 
 export interface Pitcher extends PlayerBase {

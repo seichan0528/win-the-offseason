@@ -7,20 +7,11 @@ import { calcOverall } from './player';
 import { selectFirstTeam } from './season';
 import type { Batter, GameState, Player, Team } from './types';
 
-export type NeedKey =
-  | 'rotation'
-  | 'bullpen'
-  | 'closer'
-  | 'catcher'
-  | 'infield'
-  | 'outfield'
-  | 'power'
-  | 'contact'
-  | 'baserunning';
+export type NeedKey = 'pitcher' | 'fielder' | 'power' | 'defense';
 
 export interface NeedCategory {
   key: NeedKey;
-  /** 例：先発投手 */
+  /** 例：投手 */
   label: string;
   /** 自球団の値（総合力の尺度。長打力・ミート・走守は該当能力の平均） */
   score: number;
@@ -48,19 +39,12 @@ export interface TeamNeeds {
 }
 
 const LABELS: Record<NeedKey, string> = {
-  rotation: '先発',
-  bullpen: '中継ぎ',
-  closer: '抑え',
-  catcher: '捕手',
-  infield: '内野手',
-  outfield: '外野手',
+  pitcher: '投手',
+  fielder: '野手',
   power: '長打力',
-  contact: '打率',
-  baserunning: '守備・走力',
+  defense: '守備・走力',
 };
 const KEYS = Object.keys(LABELS) as NeedKey[];
-const INFIELD = ['1B', '2B', '3B', 'SS'];
-const OUTFIELD = ['LF', 'CF', 'RF'];
 
 const avg = (xs: number[], n: number): number => {
   let s = 0;
@@ -71,19 +55,14 @@ const avg = (xs: number[], n: number): number => {
 function rawOf(team: Team): Record<NeedKey, number> {
   const ft = selectFirstTeam(team);
   const lineup = ft.lineup;
-  const posOf = (ps: readonly string[]): Batter[] => lineup.filter((b) => ps.includes(b.position));
-  const ov = (xs: Player[]): number[] => xs.map(calcOverall);
   const lineupAvg = (f: (b: Batter) => number): number => avg(lineup.map(f), SEASON.firstTeam.lineup);
+  const pitchers: Player[] = [...ft.rotation, ...ft.bullpen.slice(0, NEEDS.bullpenTop), ...(ft.closer ? [ft.closer] : [])];
+  const nPitchers = SEASON.firstTeam.rotation + NEEDS.bullpenTop + 1;
   return {
-    rotation: avg(ov(ft.rotation), SEASON.firstTeam.rotation),
-    bullpen: avg(ov(ft.bullpen.slice(0, NEEDS.bullpenTop)), NEEDS.bullpenTop),
-    closer: avg(ov(ft.closer ? [ft.closer] : []), 1),
-    catcher: avg(ov(posOf(['C'])), 1),
-    infield: avg(ov(posOf(INFIELD)), INFIELD.length),
-    outfield: avg(ov(posOf(OUTFIELD)), OUTFIELD.length),
+    pitcher: avg(pitchers.map(calcOverall), nPitchers),
+    fielder: lineupAvg(calcOverall),
     power: lineupAvg((b) => b.abilities.power),
-    contact: lineupAvg((b) => b.abilities.contact),
-    baserunning: lineupAvg((b) => (b.abilities.speed + b.abilities.defense) / 2),
+    defense: lineupAvg((b) => (b.abilities.speed + b.abilities.defense) / 2),
   };
 }
 

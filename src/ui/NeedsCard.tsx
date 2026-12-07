@@ -36,16 +36,12 @@ export function NeedsCard({ state }: { state: GameState }) {
 /** 補強ポイントに当てはまる選手か。ドラフト候補は能力が見えないので、ポジション・役割だけで判定する（abilities=false） */
 export function fitsNeed(keys: ReadonlySet<NeedKey>, p: Player, abilities: boolean): boolean {
   if (keys.size === 0) return false;
-  if (p.kind === 'pitcher') {
-    return (keys.has('rotation') && p.pitcherRole === 'starter') || (keys.has('bullpen') && p.pitcherRole === 'reliever') || (keys.has('closer') && p.pitcherRole === 'closer');
-  }
-  const pos = p.position;
-  if (keys.has('catcher') && pos === 'C') return true;
-  if (keys.has('infield') && ['1B', '2B', '3B', 'SS'].includes(pos)) return true;
-  if (keys.has('outfield') && ['LF', 'CF', 'RF'].includes(pos)) return true;
+  // 投手が弱い → 投手なら誰でも、野手が弱い → 野手なら誰でも（ドラフト候補は能力が見えないのでここまで）
+  if (p.kind === 'pitcher') return keys.has('pitcher');
+  if (keys.has('fielder')) return true;
   if (!abilities) return false;
   const a = p.abilities;
-  return (keys.has('power') && a.power >= 65) || (keys.has('contact') && a.contact >= 65) || (keys.has('baserunning') && (a.speed >= 65 || a.defense >= 65));
+  return (keys.has('power') && a.power >= 65) || (keys.has('defense') && (a.speed + a.defense) / 2 >= 62);
 }
 
 /** 現在の補強ポイントの区分 key の集合（候補リストのバッジ判定用） */
