@@ -33,13 +33,18 @@ export function SceneBackground({ src, imgW, imgH, children, fallback }: { src: 
     return () => { set.delete(setStatus); };
   }, [src]);
   if (status === 'fail') return <>{fallback}</>;
-  const style = { '--u': `max(calc(100vw / ${imgW}), calc(100vh / ${imgH}))`, '--img-w': imgW, '--img-h': imgH } as CSSProperties;
+  // 画像は、タイトル画面と同じ考え方のカラム（スマホは幅いっぱい、PC は高さに合わせて広がる）に収め、両脇は同じ画像をぼかして埋める
+  const colW = 'min(100vw, max(480px, calc(100vh * 851 / 1580)))';
+  const style = { '--u': `max(calc(${colW} / ${imgW}), calc(100vh / ${imgH}))`, '--img-w': imgW, '--img-h': imgH } as CSSProperties;
   if (status === 'loading') return <div className="scene-root" style={style} />;
   return (
     <div className="scene-root" style={style}>
-      <div className="scene-img" style={{ backgroundImage: `url(${src})`, width: `calc(${imgW} * var(--u))`, height: `calc(${imgH} * var(--u))` }}>
-        <div className="scene-shade" />
-        {children}
+      <div className="scene-blur" style={{ backgroundImage: `url(${src})` }} aria-hidden="true" />
+      <div className="scene-colwrap">
+        <div className="scene-img" style={{ backgroundImage: `url(${src})`, width: `calc(${imgW} * var(--u))`, height: `calc(${imgH} * var(--u))` }}>
+          <div className="scene-shade" />
+          {children}
+        </div>
       </div>
     </div>
   );

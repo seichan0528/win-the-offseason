@@ -13,6 +13,7 @@ import { careerLabel, formatMoney, playerLabel, roleLabel, playerLines, vetClass
 import { BudgetInfo } from './BudgetInfo';
 import { useScrollTop } from './useScrollTop';
 import { getLastSeasonStats } from '../sim/season';
+import { FitBox } from './FitBox';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
 
@@ -136,6 +137,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
     return (
       <section className="screen tall">
         {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
+        <FitBox>
         <BudgetInfo game={gs} pending={form.salary - sel.contract.salary} pendingLabel="提示後の残り" />
         <div className={`card player${vetClass(sel)}`}>
           <RankBadge rank={rankFromOverall(calcOverall(sel))} />
@@ -183,6 +185,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
         </div>
         {!promote && held.has(sel.id) && <div className="notice">保留中：モチベーションが下がっています。</div>}
 
+        </FitBox>
         <div className="sticky-bar col">
           {msg && <div className="over small" role="alert">{msg}</div>}
           {!promote && <div className="small">{(releasePenalty(gs, sel.id)?.total ?? 0) > 0 ? `戦力外にした場合の違約金 ${formatMoney(releasePenalty(gs, sel.id)!.total)}` : '違約金なし（契約満了）'}</div>}
@@ -207,7 +210,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
     (a, b) => Number(held.has(b.id)) - Number(held.has(a.id)) || key(b) - key(a) || calcOverall(b) - calcOverall(a) || (a.id < b.id ? -1 : 1),
   );
   return (
-    <section className="screen tall">
+    <section className="screen tall list-screen">
       {pp.node}
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
@@ -228,7 +231,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
         </select>
       </label>
       <LongPressHint />
-      <ul className="list">
+      <ul className="list list-scroll">
         {rows.length === 0 && <li className="card muted">{tab === 'renew' ? '契約満了の選手はいません' : '育成選手はいません'}</li>}
         {rows.map((p) => {
           const a = tab === 'renew' ? clubAppraisal(gs, p.id) : null;

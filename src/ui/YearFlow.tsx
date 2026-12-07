@@ -12,6 +12,7 @@ import type { YearResult } from '../sim/year';
 import type { GameState, LeagueId, StandingRow } from '../sim/types';
 import { SummaryScreen } from './SummaryScreen';
 import { useFitZoom } from './useFitZoom';
+import { FitBox } from './FitBox';
 import { OWNER } from '../data/balance';
 import { prepareResultImages } from './shareCache';
 import { preloadShareFinal } from './shareImage';
@@ -77,7 +78,7 @@ function SeasonStage({ before, result, onNext }: { before: GameState; result: Ye
   }, [m, done]);
   const rows = months[m] ?? result.season.final;
   // 12球団の順位表が、スクロールなしで1画面に収まるよう縮める（上のステータスバー・下の固定ボタンぶんを除く）
-  const fitRef = useFitZoom<HTMLDivElement>(132);
+  const fitRef = useFitZoom<HTMLDivElement>(84);
   const content = (
     <div ref={fitRef} className="fit-box">
       <div className="row between">
@@ -163,7 +164,7 @@ function OwnerStage({ result, onNext, label }: { before: GameState; result: Year
         </section>
       }
     >
-      <div className="scene-scroll"><div className="scene-col">{body}</div></div>
+      <div className="scene-scroll"><div className="scene-col"><FitBox bottom={84}>{body}</FitBox></div></div>
       <div className="fa-btn-cover fa-btn-fixed" />
       <button type="button" className="fa-btn fa-btn-fixed" onClick={onNext}>{label}</button>
     </SceneBackground>

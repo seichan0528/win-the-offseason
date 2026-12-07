@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { OWNER } from '../data/balance';
 import { LEAGUE_NAMES } from '../data/names';
 import type { GameState } from '../sim/types';
@@ -110,6 +110,9 @@ export function EndingScreen({ before, result, onAgain }: Props) {
 
   const [msg, setMsg] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const toastTimer = useRef<number | undefined>(undefined);
+  /** 数秒だけ出すお知らせ */
+  const toast = (m: string) => { setMsg(m); window.clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setMsg(null), 7000); };
   // 詳細を開いている間は、後ろの画面をスクロールさせない。Esc でも閉じる
   useEffect(() => {
     if (!open) return;
@@ -160,6 +163,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
     }
     if (blob) {
       const file = new File([blob], 'ofu-de-kate.png', { type: 'image/png' });
+      // (a) 共有シートが使えれば、横画像と文を一緒に渡す（X アプリを選べば画像付きで投稿できる）
       try {
         if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
           await navigator.share({ files: [file], text });
@@ -167,12 +171,25 @@ export function EndingScreen({ before, result, onAgain }: Props) {
         }
       } catch (e) {
         if (e instanceof DOMException && e.name === 'AbortError') return; // ユーザーがキャンセルしたとき
+        // 埋め込み表示などで拒否されたときは、次の手段へ
       }
+      // (b) 画像をクリップボードにコピーして、投稿画面で貼り付けてもらう
+      let copied = false;
       try {
-        download(blob, 'ofu-de-kate-x.png');
-        setMsg('画像を保存しました。投稿画面で画像を添付してください。');
-      } catch {
-        setMsg('画像を保存できませんでした。「画像を保存」から保存してください。');
+        if (navigator.clipboard && typeof ClipboardItem !== 'undefined') {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+          copied = true;
+          toast('画像をコピーしました。投稿欄に貼り付けてください（Ctrl+V／長押しで貼り付け）。');
+        }
+      } catch { /* 次の手段へ */ }
+      // (c) どちらも使えなければ、画像を保存して添付してもらう
+      if (!copied) {
+        try {
+          download(blob, 'ofu-de-kate-x.png');
+          toast('画像を保存しました。保存した画像を投稿画面で添付してください。');
+        } catch {
+          toast('画像を保存できませんでした。「画像を保存」から保存してください。');
+        }
       }
     }
     window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener');

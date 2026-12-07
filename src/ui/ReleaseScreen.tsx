@@ -112,7 +112,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
   };
 
   return (
-    <section className="screen tall">
+    <section className="screen tall list-screen">
       {pp.node}
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
@@ -140,7 +140,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
         })}
       </div></div>
       <LongPressHint />
-      <ul className="list">
+      <ul className="list list-scroll">
         {rows.length === 0 && <li className="card muted">該当する選手はいません</li>}
         {rows.map(({ player: p }) => (
           <li key={p.id} {...pp.bind(p.id)} role="checkbox" aria-checked={selected.has(p.id)} tabIndex={0} onClick={() => toggle(p.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(p.id); } }} className={`lp card player${vetClass(p)}${selected.has(p.id) ? " selected" : ""}`}>

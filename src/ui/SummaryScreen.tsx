@@ -16,7 +16,7 @@ export function SummaryScreen({ game, season, post, onNext, onFront }: { game: G
   // シーズンのまとめを開いたとき（開始時の導入画面では鳴らさない）
   useEffect(() => { if (post) playSe('summary'); }, [post]);
   // 画面の高さに収まるよう縮める（上のバー・下の固定ボタンぶんを除く。多すぎるときだけスクロール）
-  const fitRef = useFitZoom<HTMLDivElement>(132, 0.62, post?.result);
+  const fitRef = useFitZoom<HTMLDivElement>(96, 0.62, post?.result);
 
   return (
     <section className="screen">

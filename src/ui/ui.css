@@ -459,3 +459,30 @@ h2.dev-title { color: #7ee2a0; border-left-color: #2fbf7a; }
 @media (prefers-reduced-motion: reduce) { .sound-switch-track, .sound-switch-knob { transition: none; } }
 /* 結果画面の一番下のクレジット（素材サイト） */
 .end-credit { margin: 18px 0 4px; text-align: center; font-size: .68rem; color: var(--muted); opacity: .75; letter-spacing: .04em; }
+
+/* ===== 画面の高さへの合わせ方 =====
+   ・中身が決まっている画面：FitBox / useFitZoom で縮めて、スクロールなしで収める
+   ・一覧が長い画面（.list-screen）：画面全体を 100dvh に固定し、見出し・タブ・予算などと下のボタンは常に表示、一覧（.list-scroll）だけが枠の中でスクロール
+   ・iOS Safari：dvh（アドレスバーの伸び縮みに追従）と safe-area-inset に対応 */
+.app { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); --app-top: calc(12px + env(safe-area-inset-top)); padding-top: var(--app-top); }
+.app.has-bar { --app-top: calc(40px + env(safe-area-inset-top)); padding-top: var(--app-top); }
+.sticky-bar { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
+.fa-btn { bottom: max(10px, calc(18 * var(--u)), env(safe-area-inset-bottom)); }
+.fa-btn.fa-btn-fixed { bottom: max(10px, env(safe-area-inset-bottom)); }
+.stage-bar { padding-top: env(safe-area-inset-top); height: calc(28px + env(safe-area-inset-top)); }
+.app:has(.list-screen) { padding-bottom: 0; }
+html:has(.list-screen), body:has(.list-screen) { overflow: hidden; overscroll-behavior: none; }
+.screen.list-screen { height: calc(100vh - var(--app-top)); height: calc(100dvh - var(--app-top)); min-height: 0; padding-bottom: 0; gap: 8px; }
+.list-screen > .sticky-bar { position: static; flex: none; max-width: none; margin: 0 -12px; padding-left: 12px; padding-right: 12px; }
+.list-screen > .list-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.list-screen > header { flex: none; }
+/* 背の低い画面（スマホ横持ち・375×667 など）では、補助的な説明を畳んで一覧の高さを確保する */
+@media (max-height: 720px) {
+  .list-screen > .notice, .list-screen > .draft-help, .list-screen > .lp-hint { display: none; }
+  .list-screen { gap: 6px; }
+}
+.list-screen > .cand-grid.list-scroll, .list-screen > .pick-grid.list-scroll { align-content: start; grid-auto-rows: max-content; }
+
+/* 背景画像の画面：カラムに収めて、両脇は同じ画像をぼかして埋める（タイトル画面と同じ） */
+.scene-blur { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(28px) brightness(.5); }
+.scene-colwrap { position: relative; height: 100%; width: min(100vw, max(480px, calc(100vh * 851 / 1580))); margin: 0 auto; overflow: hidden; }

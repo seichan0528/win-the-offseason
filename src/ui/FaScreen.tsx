@@ -21,6 +21,7 @@ import { SceneBackground, preloadImage } from './SceneBackground';
 preloadImage('./bg/office.webp');
 import { useScrollTop } from './useScrollTop';
 import { NeedBadge, NeedsCard, fitsNeed, useNeedKeys } from './NeedsCard';
+import { FitBox } from './FitBox';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { ExpBadge, RankBadge } from './RankBadge';
 
@@ -188,6 +189,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
     return (
       <section className="screen tall">
         {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
+        <FitBox>
         {headerWith(salary, '契約後の残り')}
         <div className={`card player${vetClass(p)}`}>
           <RankBadge rank={rankFromOverall(calcOverall(p))} />
@@ -220,6 +222,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
             {[1, 2, 3].map((y) => <button key={y} type="button" aria-pressed={pform.years === y} className={pform.years === y ? "active" : ""} onClick={() => setPform({ ...pform, years: y })}>{y}年</button>)}
           </div>
         </div>
+        </FitBox>
         <div className="sticky-bar col">
           {pmsg && <div className="over small" role="alert">{pmsg}</div>}
           <div className="row"><button type="button" className="btn grow" onClick={() => { setPoolId(null); setPmsg(null); }}>戻る</button></div>
@@ -238,6 +241,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
     const clampSalary = (v: number) => Math.min(FA_SALARY_MAX, Math.max(FA_SALARY_MIN, Math.round(v / SALARY.roundTo) * SALARY.roundTo));
     return (
       <section className="screen tall">
+        <FitBox>
         {headerWith(offeredTotal - (sel.myOffer?.salary ?? 0) + form.salary)}
         <div className={`card player${vetClass(sel.player)}`}>
           <RankBadge rank={rankFromOverall(calcOverall(sel.player))} />
@@ -280,6 +284,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
           <div className="muted small">今のチーム状況では、高い条件を示さないと来てくれにくいです。</div>
         </div>
 
+        </FitBox>
         <div className="sticky-bar col">
           {vio.length > 0 && <div className="over small" role="alert">提示できません：{vio.map((v) => VIO[v.code]).join(' ／ ')}</div>}
           <div className="row">
@@ -304,7 +309,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
   };
 
   return (
-    <section className="screen tall">
+    <section className="screen tall list-screen">
       {pp.node}
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
@@ -362,7 +367,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
               <>
                 <LongPressHint />
                 <div className="muted small">{filtered.length}人{poolSort === "perf" ? "（前年の成績が良い順。成績なしは末尾）" : ""}</div>
-                <ul className="list">
+                <ul className="list list-scroll">
                   {filtered.length === 0 && <li className="card muted">該当する選手はいません</li>}
                   {filtered.slice(0, poolShown).map((e) => {
                     const ask = poolAsking(e.player);
@@ -380,15 +385,15 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
                       </li>
                     );
                   })}
+                  {filtered.length > poolShown && <li><button type="button" className="btn" onClick={() => setPoolShown(poolShown + 30)}>もっと見る（残り{filtered.length - poolShown}人）</button></li>}
                 </ul>
-                {filtered.length > poolShown && <button type="button" className="btn" onClick={() => setPoolShown(poolShown + 30)}>もっと見る（残り{filtered.length - poolShown}人）</button>}
               </>
             );
           })()}
         </>
       )}
       {view === "fa" && <LongPressHint />}
-      <ul className="list" hidden={view !== "fa"}>
+      <ul className="list list-scroll" hidden={view !== "fa"}>
         {rows.length === 0 && <li className="card muted">FA宣言した選手はいません</li>}
         {[...rows.filter((r) => r.fromTeamId === me), ...rows.filter((r) => r.fromTeamId !== me)].map((r) => (
           <li key={r.player.id} {...pp.bind(r.player.id)}>

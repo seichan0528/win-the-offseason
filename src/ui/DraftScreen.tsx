@@ -156,14 +156,14 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   if (pend.kind === 'done' || d.phase === 'done') {
     const mine = d.picks.filter((k) => k.teamId === me);
     return (
-      <section className="screen">
+      <section className="screen list-screen">
         {flash && <FlashOverlay flash={flash} onClose={closeFlash} />}
         <h2>ドラフト結果</h2>
         <p className="notice">指名した新人は {mine.length} 人です。</p>
         {pp.node}
         <LongPressHint />
         {mine.length === 0 && <div className="card muted">指名はありませんでした</div>}
-        <div className="pick-grid">
+        <div className="pick-grid list-scroll">
           {([['支配下指名', mine.filter((k) => k.squad === 'regular')], ['育成指名', mine.filter((k) => k.squad === 'development')]] as const).map(([title, list]) => (
             <div key={title} className="pick-col">
               <div className="cand-head">{title}（{list.length}）</div>
@@ -194,7 +194,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
     : pend.kind === 'pick' && pend.phase === 'development' ? `${nameOf(sel)} を育成で指名` : `${nameOf(sel)} を指名`;
 
   return (
-    <section className="screen tall">
+    <section className="screen tall list-screen">
       {pp.node}
       {flash && <FlashOverlay flash={flash} onClose={closeFlash} />}
       <header>
@@ -214,7 +214,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         <span className="muted small">残り {total}人</span>
       </label>
 
-      <div className="cand-grid">
+      <div className="cand-grid list-scroll">
         <div className="cand-head">投手（{cols.pitchers.length}）</div>
         <div className="cand-head">野手（{cols.batters.length}）</div>
         {Array.from({ length: Math.max(cols.pitchers.length, cols.batters.length) }, (_, i) => [cols.pitchers[i], cols.batters[i]] as const).flatMap(([x, y], i) =>
