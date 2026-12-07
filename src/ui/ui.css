@@ -446,7 +446,8 @@ h2.dev-title { color: #7ee2a0; border-left-color: #2fbf7a; }
 .scene-scroll:has(.fit-box) { padding-bottom: 84px; }
 /* 消音ボタン：右上（ステータスバーの下） */
 /* タイトル画面のサウンド ON/OFF スイッチ */
-.sound-switch { position: fixed; top: max(10px, env(safe-area-inset-top)); right: 10px; z-index: 60; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.22); background: rgba(8,14,34,.62); color: #e8eaee; cursor: pointer; -webkit-tap-highlight-color: transparent; min-height: 44px; }
+.title-sound { position: absolute; right: 4%; z-index: 3; }
+.sound-switch { position: relative; z-index: 60; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.22); background: rgba(8,14,34,.62); color: #e8eaee; cursor: pointer; -webkit-tap-highlight-color: transparent; min-height: 44px; }
 .sound-switch-label { font-size: .8rem; font-weight: 700; letter-spacing: .08em; }
 .sound-switch-track { position: relative; width: 62px; height: 28px; border-radius: 14px; background: #3a4258; transition: background .2s; }
 .sound-switch.on .sound-switch-track { background: linear-gradient(180deg, #ffe27a, #f5a623); }

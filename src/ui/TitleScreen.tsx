@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { SoundToggle } from './SoundToggle';
 
 /**
  * タイトル画面は、用意した画像（public/title/title.webp（元画像 design/title/title.png））だけを表示する。
@@ -10,6 +11,8 @@ const IMG_W = 851;
 const IMG_H = 1847;
 /** 画像内の領域（851×1847 基準のピクセル）。画像の表示サイズに合わせて比率で追従する */
 const START_AREA = { top: 1440, bottom: 1562, left: 70, right: 780 };
+/** サウンドスイッチを置く高さ（画像の上部の小見出しの下） */
+const SOUND_TOP = 250;
 const LOGO_AREA = { top: 1285, bottom: 1415, left: 110, right: 760 };
 const pct = (a: { top: number; bottom: number; left: number; right: number }) => ({
   top: `${(a.top / IMG_H) * 100}%`,
@@ -59,6 +62,8 @@ export function TitleScreen({ onStart, onSecret }: { onStart: () => void; onSecr
       <div className="title-col">
         <div className="title-photo" style={{ backgroundImage: `url(${TITLE_IMAGE})` }}>
           <div className="title-hit" style={pct(LOGO_AREA)} onClick={tapLogo} aria-hidden="true" />
+          {/* サウンドの ON/OFF：画像の上部の「球団フロント経営シミュレーション」の文字のすぐ下（画像に追従） */}
+          <div className="title-sound" style={{ top: `${(SOUND_TOP / IMG_H) * 100}%` }}><SoundToggle /></div>
           <button type="button" className="title-hit title-start" style={pct(START_AREA)} aria-label="はじめる" onClick={onStart} />
         </div>
       </div>
