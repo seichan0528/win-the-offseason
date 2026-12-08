@@ -1,6 +1,7 @@
-// Cloudflare Pages で公開する設定。ビルド：npm run build → dist を配信
+// Cloudflare Pages で公開する設定。ビルド：npm run build → dist を配信。functions/ は結果の共有リンク（R2 に横画像を保存）
 {
   "name": "win-the-offseason",
   "compatibility_date": "2026-11-01",
-  "pages_build_output_dir": "./dist"
+  "pages_build_output_dir": "./dist",
+  "r2_buckets": [{ "binding": "SHARE_BUCKET", "bucket_name": "win-the-offseason-share" }]
 }

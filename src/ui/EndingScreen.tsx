@@ -7,6 +7,7 @@ import { TeamLogo } from './TeamLogo';
 import { gmRank } from './gmRank';
 import { playSe, stopSe } from './sound';
 import { prepareResultImages } from './shareCache';
+import { prepareShareLink, shareLinkWithin } from './shareLink';
 import type { SeasonReach } from '../sim/types';
 import { fmtAvg, playerLabel } from './format';
 
@@ -79,7 +80,8 @@ interface Props { before: GameState; result: YearResult; onAgain: () => void }
 /** 投稿文に入れるゲームの URL。公開先は .env.production の VITE_SITE_URL（未設定なら Claude の Artifact の URL） */
 export const SHARE_URL: string = import.meta.env.VITE_SITE_URL || 'https://claude.ai/artifact/C6YYf72Muav5uNkjdeAfZf';
 
-export function buildShareText(_before: GameState, result: YearResult): string {
+/** 投稿文。url は結果の共有リンク（あれば。無ければゲームの URL） */
+export function buildShareText(_before: GameState, result: YearResult, url: string = SHARE_URL): string {
   const st = result.state;
   const me = st.teams.find((t) => t.id === st.playerTeamId)!;
   const ev = result.evaluation;
@@ -95,7 +97,7 @@ export function buildShareText(_before: GameState, result: YearResult): string {
     `GMランク：${gm.grade} ${gm.title}`,
     `球団：${me.name}`,
     '#オフで勝て #采配をしない野球ゲーム',
-    SHARE_URL,
+    url,
   ].join('\n');
 }
 
@@ -178,12 +180,15 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   useEffect(() => {
     let on = true;
     prepareResultImages(before, result).wide.then((b) => { if (on) setWide(b); }).catch(() => undefined);
+    // 結果の共有リンク（貼るとこの結果の横画像がカードに出る）も先に作っておく
+    void prepareShareLink(before, result, SHARE_URL);
     return () => { on = false; };
   }, [before, result]);
 
   /** Xで共有：横画像とツイート文を一緒に（共有シートが使えれば）。使えなければ、画像を保存して投稿画面を開く */
   const share = async () => {
-    const text = buildShareText(before, result);
+    const link = await shareLinkWithin(prepareShareLink(before, result, SHARE_URL));
+    const text = buildShareText(before, result, link ?? SHARE_URL);
     let blob = wide;
     try {
       if (!blob) blob = await prepareResultImages(before, result).wide;
@@ -201,6 +206,11 @@ export function EndingScreen({ before, result, onAgain }: Props) {
       } catch (e) {
         if (e instanceof DOMException && e.name === 'AbortError') return; // ユーザーがキャンセルしたとき
         // 埋め込み表示などで拒否されたときは、次の手段へ
+      }
+      // 共有リンクがあれば、投稿のカードに結果画像が出るので、画像のコピー・保存はしない
+      if (link) {
+        window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+        return;
       }
       // (b) 画像をクリップボードにコピーして、投稿画面で貼り付けてもらう
       let copied = false;
