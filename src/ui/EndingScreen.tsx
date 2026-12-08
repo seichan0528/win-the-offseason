@@ -80,6 +80,14 @@ interface Props { before: GameState; result: YearResult; onAgain: () => void }
 /** 投稿文に入れるゲームの URL。公開先は .env.production の VITE_SITE_URL（未設定なら Claude の Artifact の URL） */
 export const SHARE_URL: string = import.meta.env.VITE_SITE_URL || 'https://claude.ai/artifact/C6YYf72Muav5uNkjdeAfZf';
 
+/** スマホ・タブレットか（共有シートで X アプリに渡せる端末）。iPadOS は Mac として名乗るのでタッチ対応で見分ける */
+function isMobileDevice(): boolean {
+  const nav = navigator as Navigator & { userAgentData?: { mobile?: boolean } };
+  if (nav.userAgentData?.mobile) return true;
+  const ua = navigator.userAgent;
+  return /Android|iPhone|iPad|iPod|Mobile/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+}
+
 /** 投稿文。url は結果の共有リンク（あれば。無ければゲームの URL） */
 export function buildShareText(_before: GameState, result: YearResult, url: string = SHARE_URL): string {
   const st = result.state;
@@ -168,7 +176,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   const saveImage = async () => {
     try {
       const blob = tall?.blob ?? (await prepareResultImages(before, result).tall);
-      download(blob, 'ofu-de-kate.png');
+      download(blob, 'result.png');
       toast('画像を保存しました。保存されない場合は、画像を長押ししてください。');
     } catch {
       setMsg('画像を作成できませんでした。');
@@ -185,10 +193,22 @@ export function EndingScreen({ before, result, onAgain }: Props) {
     return () => { on = false; };
   }, [before, result]);
 
-  /** Xで共有：横画像とツイート文を一緒に（共有シートが使えれば）。使えなければ、画像を保存して投稿画面を開く */
+  /**
+   * Xで共有。
+   * スマホ：共有シートで横画像とツイート文を一緒に渡す（X アプリを選べば画像付きで投稿できる）。
+   * PC：X の投稿画面を開く（共有リンクのカードに結果画像が出る）。共有リンクが無いときは画像をコピー／保存して貼ってもらう。
+   * PC の共有シート（Windows の共有ウィンドウなど）は X に投稿できないので使わない。
+   */
   const share = async () => {
+    const intent = (t: string) => `https://twitter.com/intent/tweet?text=${encodeURIComponent(t)}`;
+    // PC：ポップアップがブロックされないよう、押した瞬間に投稿画面用のタブを開いておき、文ができたら移る
+    const mobile = isMobileDevice();
+    const tab = mobile ? null : window.open('', '_blank');
+    if (tab) tab.opener = null;
+    const openIntent = (t: string) => { if (tab) tab.location.href = intent(t); else window.open(intent(t), '_blank', 'noopener'); };
     const link = await shareLinkWithin(prepareShareLink(before, result, SHARE_URL));
     const text = buildShareText(before, result, link ?? SHARE_URL);
+    if (!mobile && link) { openIntent(text); return; }
     let blob = wide;
     try {
       if (!blob) blob = await prepareResultImages(before, result).wide;
@@ -196,10 +216,10 @@ export function EndingScreen({ before, result, onAgain }: Props) {
       blob = null;
     }
     if (blob) {
-      const file = new File([blob], 'ofu-de-kate.png', { type: 'image/png' });
-      // (a) 共有シートが使えれば、横画像と文を一緒に渡す（X アプリを選べば画像付きで投稿できる）
+      const file = new File([blob], 'result.png', { type: 'image/png' });
+      // (a) スマホで共有シートが使えれば、横画像と文を一緒に渡す
       try {
-        if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+        if (mobile && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
           await navigator.share({ files: [file], text });
           return;
         }
@@ -208,10 +228,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
         // 埋め込み表示などで拒否されたときは、次の手段へ
       }
       // 共有リンクがあれば、投稿のカードに結果画像が出るので、画像のコピー・保存はしない
-      if (link) {
-        window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
-        return;
-      }
+      if (link) { openIntent(text); return; }
       // (b) 画像をクリップボードにコピーして、投稿画面で貼り付けてもらう
       let copied = false;
       try {
@@ -224,14 +241,14 @@ export function EndingScreen({ before, result, onAgain }: Props) {
       // (c) どちらも使えなければ、画像を保存して添付してもらう
       if (!copied) {
         try {
-          download(blob, 'ofu-de-kate-x.png');
+          download(blob, 'result.png');
           toast('画像を保存しました。保存した画像を投稿画面で添付してください。');
         } catch {
           toast('画像を保存できませんでした。「画像を保存」から保存してください。');
         }
       }
     }
-    window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    openIntent(text);
   };
 
   return (
