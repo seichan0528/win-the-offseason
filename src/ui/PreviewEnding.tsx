@@ -55,7 +55,7 @@ export function PreviewEnding({ onClose }: { onClose: () => void }) {
           </select>
         </label>
         <div className="row">
-          <button type="button" className="btn grow" onClick={() => { setSeed(newSeed()); setImg(null); setImgWide(null); }}>シード変更</button>
+          <button type="button" className="btn grow" onClick={() => { setSeed(newSeed()); setImg(null); setImgWide(null); }}>別の結果で試す</button>
           <button type="button" className="btn primary grow" disabled={busy || !data.result} onClick={gen}>{busy ? '生成中…' : '画像を生成'}</button>
           <button type="button" className="btn" onClick={onClose}>閉じる</button>
         </div>

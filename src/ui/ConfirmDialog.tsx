@@ -10,11 +10,11 @@ export function ConfirmDialog({ message, sub, yes = 'はい', no = 'やめる', 
   return (
     <div className="overlay" role="dialog" aria-modal="true" aria-label="確認" onClick={onNo}>
       <div className="card confirm-card" onClick={(e) => e.stopPropagation()}>
-        <div className="confirm-msg">{message}</div>
+        <div className="confirm-msg">{message.split('\n').map((l, i) => <div key={i}>{l}</div>)}</div>
         {sub && <div className="muted small">{sub}</div>}
         <div className="row">
-          <button type="button" className="btn grow" onClick={onNo}>{no}</button>
           <button type="button" className="btn primary grow" onClick={onYes}>{yes}</button>
+          <button type="button" className="btn grow" onClick={onNo}>{no}</button>
         </div>
       </div>
     </div>

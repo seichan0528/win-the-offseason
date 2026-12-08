@@ -200,7 +200,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
       {pp.node}
       {confirm && (
         <ConfirmDialog
-          message={confirm === 'auto' ? '残りの指名をすべておまかせにします。よろしいですか？' : 'ここで指名を終了します。残りの巡目は指名しません。'}
+          message={confirm === 'auto' ? '残りの指名をすべておまかせにします。\nよろしいですか？' : 'ここで指名を終了します。\n残りの巡目は指名しません。よろしいですか？'}
           onNo={() => setConfirm(null)}
           onYes={() => { const c = confirm; setConfirm(null); if (c === 'auto') auto(); else pick(null); }}
         />

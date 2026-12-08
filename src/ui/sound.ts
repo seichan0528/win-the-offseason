@@ -182,14 +182,15 @@ export function stopSe(name: SeName, fade = 0.15): void {
 }
 
 /** 効果音を鳴らす。BGM は効果音の間だけ少し下げる。消音中・未解除なら何もしない */
-export function playSe(name: SeName): void {
+/** 鳴らした音の長さ（秒）を返す。鳴らさなかったとき（消音・未解除・取り消し）は 0 */
+export function playSe(name: SeName): Promise<number> {
   try {
-    if (!ctx || !seGain || !bgmGain || muted) return;
+    if (!ctx || !seGain || !bgmGain || muted) return Promise.resolve(0);
     const c = ctx, sg = seGain, bg = bgmGain;
     const gen = stopGen.get(name) ?? 0;
-    void (async () => {
+    return (async () => {
       const buf = await loadBuffer(`./audio/se-${SE_FILE[name] ?? name}.mp3`);
-      if (muted || (stopGen.get(name) ?? 0) !== gen) return;
+      if (muted || (stopGen.get(name) ?? 0) !== gen) return 0;
       const t = c.currentTime + 0.02;
       const g = c.createGain(); g.connect(sg);
       let len: number;
@@ -205,8 +206,9 @@ export function playSe(name: SeName): void {
       bg.gain.cancelScheduledValues(c.currentTime);
       bg.gain.setTargetAtTime(BGM_DUCK_VOL, c.currentTime, 0.05);
       bg.gain.setTargetAtTime(muted ? 0 : BGM_VOL, c.currentTime + len, 0.4);
-    })();
-  } catch { /* 音が出なくてもゲームは続ける */ }
+      return len;
+    })().catch(() => 0);
+  } catch { return Promise.resolve(0); /* 音が出なくてもゲームは続ける */ }
 }
 
 // ---- BGM ----

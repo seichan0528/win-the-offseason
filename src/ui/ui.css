@@ -504,3 +504,19 @@ html:has(.list-screen), body:has(.list-screen) { overflow: hidden; overscroll-be
 .po-title-label { color: var(--gold, #f5c542); }
 .end-hint { max-width: 480px; width: 100%; margin: 0 auto; }
 .end-hint ul { margin: 6px 0 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
+
+/* 補強ポイント：見出しと同じ1行にチップを並べる。文字数に応じて文字・余白を縮めて、改行しない */
+.needs-head { flex-wrap: nowrap; }
+.needs-chips.many { flex: 1 1 0; order: 0; }
+.needs-chips { flex: 1 1 0; flex-wrap: nowrap; justify-content: flex-end; gap: 3px; overflow: hidden; }
+.needs-chips .need-chip { font-size: clamp(.5rem, calc(100cqw / (var(--c, 6) + var(--n, 2) * 1.9 + var(--n, 2) * .4)), .8rem); padding: 1px clamp(3px, 1.2cqw, 8px); }
+.needs-head > strong { white-space: nowrap; font-size: .92rem; }
+.confirm-msg { line-height: 1.6; }
+.title-gold { color: var(--gold, #f5c542); font-weight: 800; font-size: .72rem; margin-left: 4px; white-space: nowrap; display: inline-block; max-width: 60%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
+
+/* 日本一の年：金の大きな帯＋紙吹雪風の装飾（自球団ロゴ付き） */
+.po-champ-banner { position: relative; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 14px 8px; border-radius: 12px; overflow: hidden; color: #3a2400;
+  background: radial-gradient(circle at 12% 30%, #fff 0 2px, transparent 3px), radial-gradient(circle at 30% 80%, #fff6c0 0 2px, transparent 3px), radial-gradient(circle at 70% 25%, #fff 0 2px, transparent 3px), radial-gradient(circle at 88% 70%, #fff6c0 0 3px, transparent 4px), linear-gradient(180deg, #ffe27a, #d79a10);
+  box-shadow: 0 0 24px rgba(245,197,66,.55); border: 1px solid #fff3b0; }
+.po-champ-banner span { font-size: 2rem; font-weight: 900; letter-spacing: .3em; text-shadow: 0 1px 0 rgba(255,255,255,.6); }
+.post-card.champion { border-color: var(--gold, #f5c542); box-shadow: 0 0 18px rgba(245,197,66,.35); }

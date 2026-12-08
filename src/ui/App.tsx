@@ -139,6 +139,7 @@ function App() {
           <FaScreen
             key={`fa${g.year}`}
             game={g}
+            season={r.season}
             onSync={(game) => patch({ game })}
             onFront={goHome}
             onFinish={(game) => advance({ game, note: null })}

@@ -6,6 +6,16 @@ import { TeamLogo } from './TeamLogo';
 
 const LEAGUES: LeagueId[] = ['east', 'west'];
 
+/** 自球団がポストシーズンに出た（CS 以降に進んだ）か、日本一か */
+export function myPostseason(before: GameState, result: YearResult): { played: boolean; champion: boolean } {
+  const po = result.postseason;
+  const me = before.playerTeamId;
+  const inv = (x: SeriesResult) => x.teamA === me || x.teamB === me;
+  const champion = po.champion === me;
+  const played = champion || inv(po.japanSeries) || (['east', 'west'] as const).some((lg) => inv(po.firstStage[lg]) || inv(po.finalStage[lg]));
+  return { played, champion };
+}
+
 /** シーズンのまとめに載せるポストシーズンの情報：日本一の球団（ロゴ付き）と、自球団が関わったシリーズ（1行ずつ） */
 export function PostseasonSummary({ before, result }: { before: GameState; result: YearResult }) {
   const po = result.postseason;
@@ -24,6 +34,13 @@ export function PostseasonSummary({ before, result }: { before: GameState; resul
 
   return (
     <div className="po-sum">
+      {po.champion === me && (
+        <div className="po-champ-banner" role="status">
+          <TeamLogo teamId={me} size={44} />
+          <span>日本一</span>
+          <TeamLogo teamId={me} size={44} />
+        </div>
+      )}
       <div className={`po-champ${po.champion === me ? ' mine' : ''}`}>
         <TeamLogo teamId={po.champion} size={36} />
         <div>

@@ -122,7 +122,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
       {pp.node}
       {confirm && (
         <ConfirmDialog
-          message={confirm === 'auto' ? '戦力外にする選手を自動で選びます。よろしいですか？' : '戦力外0人のまま FA へ進みます。よろしいですか？'}
+          message={confirm === 'auto' ? '戦力外にする選手を自動で選びます。\nよろしいですか？' : '戦力外0人のまま FA へ進みます。\nよろしいですか？'}
           onNo={() => setConfirm(null)}
           onYes={() => { const c = confirm; setConfirm(null); onFinish(gs, c === 'auto'); }}
         />

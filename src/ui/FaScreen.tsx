@@ -11,10 +11,10 @@ import { finishFaPhase } from '../sim/offseasonFlow';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import { getLastSeasonStats } from '../sim/season';
 import { recentFirstTeamLines } from '../sim/career';
-import type { Rank, PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player } from '../sim/types';
+import type { Rank, PoolEntry, FaOffer, FaPromise, FaSigning, GameState, Player, SeasonResult } from '../sim/types';
 import { playSe } from './sound';
 import { FlashOverlay, type Flash } from './DraftScreen';
-import { RANK_ORDER, formatMoney, playerLabel, roleLabel, playerLines, isGoodLine, teamName, vetClass } from './format';
+import { RANK_ORDER, formatMoney, playerLabel, roleLabel, playerLines, isGoodLine, lastYearTitles, teamName, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
 import { SceneBackground, preloadImage } from './SceneBackground';
 
@@ -45,9 +45,11 @@ const POOL_SALARY_MAX = 25000;
 interface Outcome { player: Player; result: 'won' | 'lost' | 'stayed' | 'free'; to?: string; deal?: { salary: number; years: number } }
 interface PoolSigned { name: string; rank: Rank; salary: number; years: number }
 
-export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState; onSync: (g: GameState) => void; onFront: () => void; onFinish: (g: GameState) => void }) {
+export function FaScreen({ game, season, onSync, onFront, onFinish }: { game: GameState; season?: SeasonResult; onSync: (g: GameState) => void; onFront: () => void; onFinish: (g: GameState) => void }) {
   const [gs, setGs] = useState<GameState>(() => (game.fa ? game : openFaMarket(game)));
   const pp = usePlayerPopup(gs);
+  /** 前年のタイトル獲得者は、名前の横にタイトル名を金色で出す（補強◎より左） */
+  const TitleGold = ({ id }: { id: string }) => { const t = lastYearTitles(gs, season, id); return t.length > 0 ? <span className="title-gold" title={t.join('・')}>{t.join('・')}</span> : null; };
   const needKeys = useNeedKeys(gs);
   const [view, setView] = useState<'fa' | 'pool'>('fa');
   const [poolId, setPoolId] = useState<string | null>(null);
@@ -355,7 +357,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
                         <button type="button" className={`card cand${vetClass(e.player)}`} onClick={() => { const former = e.fromTeamId === me; setPform({ salary: former ? poolAskingDevelopment(e.player).salary : ask.salary, years: ask.years, squad: former ? "development" : "regular" }); setPmsg(null); setPoolId(e.player.id); }}>
                           <RankBadge rank={rankFromOverall(calcOverall(e.player))} />
                           <span className="grow">
-                            {isGoodPool(e) && <span className="tab-star" aria-label="好成績またはAランク以上">★</span>}<strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} /><NeedBadge show={fitsNeed(needKeys, e.player, true)} />
+                            {isGoodPool(e) && <span className="tab-star" aria-label="好成績またはAランク以上">★</span>}<strong>{playerLabel(e.player)}</strong><TitleGold id={e.player.id} /><ExpBadge p={e.player} /><NeedBadge show={fitsNeed(needKeys, e.player, true)} />
                             <span className="muted small meta1">{e.player.age}歳・<ProYears n={e.player.proYears} />・{roleLabel(e.player)}・{teamName(gs.teams, e.fromTeamId)}</span>
                             {playerLines(gs, e.player.id).map((l, i) => <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>)}
                             <span className="small block">目安額 {formatMoney(ask.salary)}／{ask.years}年</span>
@@ -379,7 +381,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
             <button type="button" className={`card cand${vetClass(r.player)}${r.myOffer ? ' selected' : ''}${r.fromTeamId === me ? ' own-fa' : ''}`} onClick={() => open(r)}>
               <RankBadge rank={rankFromOverall(calcOverall(r.player))} />
               <span className="grow">
-                <strong>{playerLabel(r.player)}</strong>{r.fromTeamId === me && <span className="own-fa-note">残留交渉が可能です</span>}<ExpBadge p={r.player} /><NeedBadge show={fitsNeed(needKeys, r.player, true)} />
+                <strong>{playerLabel(r.player)}</strong><TitleGold id={r.player.id} />{r.fromTeamId === me && <span className="own-fa-note">残留交渉が可能です</span>}<ExpBadge p={r.player} /><NeedBadge show={fitsNeed(needKeys, r.player, true)} />
                 <span className="muted small meta1">{r.player.age}歳・<ProYears n={r.player.proYears} />・{roleLabel(r.player)}・{teamName(gs.teams, r.fromTeamId)}</span>
                 {playerLines(gs, r.player.id).map((l, i) => (
                   <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>

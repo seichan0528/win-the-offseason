@@ -111,6 +111,18 @@ export function playerLines(state: GameState, id: string): StatLine[] {
   return st.first || st.farm ? statLines(st) : [{ label: null, text: absenceReason(state, id)?.label ?? '前年の成績なし' }];
 }
 
+/** 個人タイトルの名前（LeagueAwards のキー → 表示名） */
+export const AWARD_LABELS: [string, string][] = [['mvp', 'MVP'], ['battingAvg', '首位打者'], ['homeRuns', '本塁打王'], ['rbi', '打点王'], ['steals', '盗塁王'], ['wins', '最多勝'], ['era', '最優秀防御率'], ['saves', '最多セーブ'], ['holds', '最優秀中継ぎ']];
+/** 前年のシーズンで、その選手が取った個人タイトル名の一覧（セ・パ両リーグの awards から）。season が無いときは MVP だけ（state.lastSeasonStats.mvp）。無ければ空 */
+export function lastYearTitles(state: { lastSeasonStats: { mvp?: string[] } }, season: { awards: object } | undefined, playerId: string): string[] {
+  if (season) {
+    const out: string[] = [];
+    for (const [k, label] of AWARD_LABELS) if (Object.values(season.awards as Record<string, unknown>).some((aw) => (aw as Record<string, string | null>)[k] === playerId)) out.push(label);
+    return out;
+  }
+  return state.lastSeasonStats.mvp?.includes(playerId) ? ['MVP'] : [];
+}
+
 export interface StatPart { text: string; tone?: 'good' | 'bad' }
 export interface StatSummary { big: string; tone: 'good' | 'bad' | 'mid'; sub: string; parts: StatPart[]; none: boolean }
 

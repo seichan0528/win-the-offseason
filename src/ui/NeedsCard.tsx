@@ -13,7 +13,7 @@ export function NeedsCard({ state }: { state: GameState }) {
     <div className="card needs-card">
       <button type="button" className="needs-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <strong>補強ポイント</strong>
-        <span className={`needs-chips${points.length >= 3 ? ' many' : ''}`} style={{ ['--n' as string]: Math.max(1, points.length) } as React.CSSProperties}>
+        <span className="needs-chips" style={{ ['--n' as string]: Math.max(1, points.length), ['--c' as string]: Math.max(2, points.reduce((a, p) => a + p.label.length, 0)) } as React.CSSProperties}>
           {points.length === 0 && <span className="muted small">目立った弱点なし</span>}
           {points.map((p) => (
             <span key={p.key} className={`need-chip ${p.severity}`}>{p.label}</span>

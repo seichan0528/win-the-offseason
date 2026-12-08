@@ -59,6 +59,9 @@ function SeasonStats({ result }: { result: YearResult }) {
   );
 }
 
+/** 結果待ちの音が鳴らせないとき（音が無効・消音・読み込めない）の待ち時間（ms） */
+const RESULT_WAIT_FALLBACK_MS = 2500;
+
 /** 結果が振るわなかったとき（E・F・G）に出す、次回に役立つヒント */
 const HINTS = [
   '開始時（1年目のオフ）の自由契約には、ケガで出場が少なかっただけの能力の高い選手がいる（★が目印）。',
@@ -107,14 +110,20 @@ export function EndingScreen({ before, result, onAgain }: Props) {
     let on = true;
     let url: string | null = null;
     setTall(null); setFailed(false); setFlipped(false);
-    playSe('result-wait'); // 画像ができるまでの待ちの音（できたら止めて、結果の音に替わる）
-    prepareResultImages(before, result).tall
-      .then((blob) => {
+    // 結果待ちの音（ドラムロール）を聞かせてから、めくる。音の長さ（音が無い・消音のときは 2.5 秒）と、画像の生成完了の遅いほうまで待つ
+    const waitMs = playSe('result-wait').then((len) => (len > 0 ? len * 1000 : RESULT_WAIT_FALLBACK_MS));
+    const started = performance.now();
+    const imgP = prepareResultImages(before, result).tall;
+    Promise.all([imgP, waitMs])
+      .then(([blob, ms]) => {
         if (!on) return;
         url = URL.createObjectURL(blob);
         setTall({ blob, url });
-        // 生成済みでもめくりの動きが出るよう、描画1〜2コマ後にめくり始める（待ちは置かない）
-        requestAnimationFrame(() => requestAnimationFrame(() => { if (on) { setFlipped(true); stopSe('result-wait'); playSe('result'); } }));
+        const rest = Math.max(0, ms - (performance.now() - started));
+        window.setTimeout(() => {
+          if (!on) return;
+          setFlipped(true); stopSe('result-wait'); void playSe('result');
+        }, rest);
       })
       .catch(() => { if (on) { setFailed(true); stopSe('result-wait'); } });
     return () => { on = false; stopSe('result-wait'); if (url) URL.revokeObjectURL(url); };
