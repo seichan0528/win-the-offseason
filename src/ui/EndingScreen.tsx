@@ -59,9 +59,10 @@ function SeasonStats({ result }: { result: YearResult }) {
   );
 }
 
-/** 結果待ちの音が鳴らせないとき（音が無効・消音・読み込めない）の待ち時間（ms） */
-/** 結果画面を開いてからカードがめくれるまでの時間（ドラムロールはこの時点でフェードアウトして止める） */
-const RESULT_REVEAL_MS = 2000;
+/** 結果待ちの音が鳴らせないとき（サウンドOFF・読み込めない）の、めくるまでの待ち時間（ms） */
+const RESULT_REVEAL_MS = 1500;
+/** 待機アニメを止めてからめくり始めるまでの間（ms）。止めるのと同時だと、めくる動きが出ない */
+const FLIP_GAP_MS = 120;
 
 /** 結果が振るわなかったとき（E・F・G）に出す、次回に役立つヒント */
 const HINTS = [
@@ -107,25 +108,29 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   const [tall, setTall] = useState<{ blob: Blob; url: string } | null>(null);
   const [failed, setFailed] = useState(false);
   const [flipped, setFlipped] = useState(false);
+  /** 待ち終わり（音が鳴り終わり、画像もできた）。ここで待機のゆらゆらを止め、少し後にめくる */
+  const [settled, setSettled] = useState(false);
   useEffect(() => {
     let on = true;
     let url: string | null = null;
-    setTall(null); setFailed(false); setFlipped(false);
-    // 結果待ちの音（ドラムロール）を鳴らし、約2秒後にめくる（画像の生成がそれより遅ければ生成完了まで待つ）
-    void playSe('result-wait');
-    const waitMs = new Promise<number>((r) => window.setTimeout(() => r(RESULT_REVEAL_MS), RESULT_REVEAL_MS));
-    const started = performance.now();
-    const imgP = prepareResultImages(before, result).tall;
-    Promise.all([imgP, waitMs])
-      .then(([blob, ms]) => {
+    setTall(null); setFailed(false); setFlipped(false); setSettled(false);
+    // 結果待ちの音を最後まで鳴らしてから、結果の音と一緒にめくる（画像の生成がそれより遅ければ生成完了まで待つ）。
+    // 音が出ないとき（OFF・読み込み失敗）は RESULT_REVEAL_MS 待つ
+    const waitP = playSe('result-wait').then((len) => new Promise<void>((r) => window.setTimeout(r, len > 0 ? len * 1000 : RESULT_REVEAL_MS)));
+    const readyP = prepareResultImages(before, result).tall.then((blob) => {
+      if (!on) return;
+      url = URL.createObjectURL(blob);
+      setTall({ blob, url });
+    });
+    Promise.all([readyP, waitP])
+      .then(() => {
         if (!on) return;
-        url = URL.createObjectURL(blob);
-        setTall({ blob, url });
-        const rest = Math.max(0, ms - (performance.now() - started));
+        // 待機中のゆらゆら（アニメーション）を止めるのと同じ瞬間にめくると、めくりの動きが出ずに一瞬で切り替わるので、少し間を空ける
+        setSettled(true);
         window.setTimeout(() => {
           if (!on) return;
           setFlipped(true); stopSe('result-wait'); void playSe('result');
-        }, rest);
+        }, FLIP_GAP_MS);
       })
       .catch(() => { if (on) { setFailed(true); stopSe('result-wait'); } });
     return () => { on = false; stopSe('result-wait'); if (url) URL.revokeObjectURL(url); };
@@ -222,7 +227,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   return (
     <section className="screen tall end-screen list-screen">
       <div className="end-stage">
-      <div className={`flip-wrap${flipped ? ' flipped' : ''}${tall ? '' : ' waiting'}${failed ? ' failed' : ''}`}>
+      <div className={`flip-wrap${flipped ? ' flipped' : ''}${settled ? '' : ' waiting'}${failed ? ' failed' : ''}`}>
         <div className="flip-inner">
           <div className="flip-face flip-back" aria-hidden={flipped}>
             <div className="flip-back-in">

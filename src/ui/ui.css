@@ -523,7 +523,7 @@ html:has(.list-screen), body:has(.list-screen) { overflow: hidden; overscroll-be
 
 /* 結果画面：スクロールなし。カードの大きさを画面の高さから決める（カード＋ボタン＋クレジット＋下のバーが 100dvh に収まる） */
 .screen.end-screen { overflow: hidden; gap: 8px; align-items: center; }
-.end-stage { flex: 1 1 0; min-height: 0; width: calc(100% + 16px); margin: 0 -8px; display: flex; align-items: center; justify-content: center; container-type: size; }
+.end-stage { flex: 1 1 0; min-height: 0; width: 100%; margin: 0; padding: 6px 2px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; container-type: size; }
 .end-stage .flip-wrap { width: min(100cqw, calc(100cqh * 0.8)); max-width: none; margin: 0; }
 .end-screen > .end-actions { flex: none; }
 .end-screen > .sticky-bar { padding-top: 6px; padding-bottom: 4px; }
