@@ -1,12 +1,16 @@
 # 開発ログ（引き継ぎ用）
 
 次のセッションはまずこのファイルと `CLAUDE.md`、`docs/game-plan.md` を読むこと。
-最終更新：2026-12-06
+最終更新：2026-12-08
 
 ## 公開先
-- プロトタイプ：https://claude.ai/artifact/C6YYf72Muav5uNkjdeAfZf（リンクを知っている人なら誰でも閲覧可）
-- 更新手順：`npx vite build --base=./ --outDir <scratchpad>/publish --emptyOutDir` → Artifact ツールで同じURLに再公開（古い assets は null で削除）
-- git 管理あり（main ブランチ）。まとまった作業ごとにコミットする。
+- 本番：https://win-the-offseason.pages.dev（Cloudflare Pages。2026-12-08 正式公開）
+- GitHub：https://github.com/seichan0528/win-the-offseason（main）。**push すると自動でビルド・公開**（npm run build → dist）。
+- 公開URLは `.env.production` の `VITE_SITE_URL`（シェア文・og:image が参照）。設定は `wrangler.jsonc`。Node は `.node-version`。
+- URLを貼ったときのカード：`public/ogp.jpg`（`npx tsx scripts/makeOgp.ts` でタイトル画像から生成）。
+- 結果の共有リンク：`functions/`（Pages Functions）。結果画面で横画像を JPEG にして `/api/share` へ送り、R2 バケット `win-the-offseason-share`（180日で自動削除）に保存。`/r/<id>` はその画像をカードにしてトップへ移る、`/i/<id>` は画像。
+- 確認用プレビュー `?preview=ending` は開発中（npm run dev）だけ。
+- 旧プロトタイプ（Artifact）：https://claude.ai/artifact/C6YYf72Muav5uNkjdeAfZf（更新は終了）
 
 ## 体制
 - sim-engineer（src/sim）、ui-builder（src/ui）、balance-tester（scripts・balance.ts）、game-reviewer。
@@ -26,8 +30,8 @@
 - ドラフト：候補約100人、階層 SS（ごく稀）/S（即戦力）/A/B（素材）/C（育成）。即戦力を多めに。画面では潜在ではなくスカウト評（例「最速148km、スライダーは一級品、『完成度は高い』」）。
 - 支配下は最低でもランクD（45以上）。開始時支配下60人（上限70）。
 - ポストシーズン詳細と個人タイトルは自球団が関与した場合のみ表示。日本一球団は常に表示。
-- プロ21年目以上は虹色の枠。
-- 解任制度は一時停止中（後で解任ラインを再設計）。
+- プロ20年目以上は「◯年目」の文字を虹色に。
+- 解任制度はON：2年連続で目標未達なら解任（最終年は解任ではなく任期満了）。
 - オーナー目標（ユーザー決定）：1年目・2年目は前年度より成績向上、3年目・4年目はAクラス入り、5年目は日本一。
 - ドラフトの前評判が低い選手が入団後に覚醒して S 級になることがある（実装中）。
 - スカウト派遣（調査で能力が正確に見える仕組み）は廃止。複雑になるため。ドラフト候補はスカウト評の文章のみで示す。
