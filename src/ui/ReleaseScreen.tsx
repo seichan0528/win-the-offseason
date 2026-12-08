@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ProYears } from './ProYears';
 import { ROSTER_LIMIT } from '../data/balance';
 import { summarizeRoster, teamBudget } from '../sim/constraints';
@@ -10,6 +10,7 @@ import { calcOverall, rankFromOverall } from '../sim/player';
 import type { GameState } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { playSe } from './sound';
+import { ConfirmDialog } from './ConfirmDialog';
 import { formatMoney, playerLabel, roleLabel, statSummary, vetClass } from './format';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { RankBadge } from './RankBadge';
@@ -42,10 +43,14 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkErr, setBulkErr] = useState<string[]>([]);
   const [flash, setFlash] = useState<Flash | null>(null);
+  const initialGame = useRef(game);
+  const [confirm, setConfirm] = useState<'auto' | 'none' | null>(null);
   useEffect(() => { onSync(gs); }, [gs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const me = gs.playerTeamId;
   const team = gs.teams.find((t) => t.id === me)!;
+  const nowIds = new Set(team.players.map((p) => p.id));
+  const releasedAny = initialGame.current.teams.find((t) => t.id === me)!.players.some((p) => !nowIds.has(p.id));
   const expiredSet = new Set(expired.map((e) => e.playerId));
   const myRetired = retired.filter((r) => r.teamId === me);
   const roster = useMemo(() => releasableRoster(gs), [gs]);
@@ -115,6 +120,13 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
   return (
     <section className="screen tall list-screen">
       {pp.node}
+      {confirm && (
+        <ConfirmDialog
+          message={confirm === 'auto' ? '戦力外にする選手を自動で選びます。よろしいですか？' : '戦力外0人のまま FA へ進みます。よろしいですか？'}
+          onNo={() => setConfirm(null)}
+          onYes={() => { const c = confirm; setConfirm(null); onFinish(gs, c === 'auto'); }}
+        />
+      )}
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
         <div className="muted small">{gs.year}年目 オフ</div>
@@ -177,8 +189,8 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
         </div>
         <div className="row">
           <button type="button" className="btn btn-fit" onClick={onFront}>フロント</button>
-          <button type="button" className="btn btn-fit" onClick={() => onFinish(gs, true)}>おまかせ</button>
-          <button type="button" className="btn primary grow" disabled={overLimit} onClick={() => onFinish(gs, false)}>締め切る（FAへ）</button>
+          <button type="button" className="btn btn-fit" onClick={() => setConfirm('auto')}>おまかせ</button>
+          <button type="button" className="btn primary grow" disabled={overLimit} onClick={() => (releasedAny ? onFinish(gs, false) : setConfirm('none'))}>締め切る（FAへ）</button>
         </div>
       </div>
     </section>

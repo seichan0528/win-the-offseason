@@ -59,6 +59,16 @@ function SeasonStats({ result }: { result: YearResult }) {
   );
 }
 
+/** 結果が振るわなかったとき（E・F・G）に出す、次回に役立つヒント */
+const HINTS = [
+  '開始時（1年目のオフ）の自由契約には、ケガで出場が少なかっただけの能力の高い選手がいる（★が目印）。',
+  'FA は提示額を上げるほど来てくれやすい。複数年契約や起用の約束も効く。',
+  '補強ポイント（赤）を埋める選手を優先すると勝ちやすい。',
+  'ドラフトの「即戦力」は1年目から戦力に。「何かを持っている」「見るたびに上手くなる」と書かれた選手は化けることがある。',
+  '自球団の FA 宣言選手は、希望額以上を出せば残留しやすい。',
+  '戦力外で枠を空けて、予算を補強に回す。',
+];
+
 interface Props { before: GameState; result: YearResult; onAgain: () => void }
 
 /** 投稿文に入れるゲームの URL（独自のサイトで公開したらここを差し替える） */
@@ -112,6 +122,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
 
   const [msg, setMsg] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [hint, setHint] = useState(false);
   const toastTimer = useRef<number | undefined>(undefined);
   /** 数秒だけ出すお知らせ */
   const toast = (m: string) => { setMsg(m); window.clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setMsg(null), 7000); };
@@ -219,6 +230,16 @@ export function EndingScreen({ before, result, onAgain }: Props) {
         <button type="button" className="btn" aria-haspopup="dialog" onClick={() => setOpen(true)}>詳細</button>
       </div>
       {msg && <div className="small muted" role="status">{msg}</div>}
+      {['E', 'F', 'G'].includes(gm.grade) && (
+        <div className="end-hint">
+          <button type="button" className="btn" style={{ width: '100%' }} aria-expanded={hint} onClick={() => setHint(!hint)}>ヒント {hint ? '▲' : '▼'}</button>
+          {hint && (
+            <ul className="card small">
+              {HINTS.map((h) => <li key={h}>{h}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
       {open && (
         <div className="overlay" role="dialog" aria-label="詳細" onClick={() => setOpen(false)}>
           <div className="detail-modal" onClick={(e) => e.stopPropagation()}>

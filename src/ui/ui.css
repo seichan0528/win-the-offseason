@@ -494,3 +494,13 @@ html:has(.list-screen), body:has(.list-screen) { overflow: hidden; overscroll-be
 
 /* 球団選択の目標の一文 */
 .goal-line { display: inline-block; color: var(--gold, #f5c542); font-size: 1.05em; font-weight: 800; letter-spacing: .04em; margin-bottom: 2px; }
+
+.confirm-card { width: 100%; max-width: 340px; display: flex; flex-direction: column; gap: 12px; cursor: default; }
+.confirm-msg { font-weight: 700; line-height: 1.5; }
+/* シーズンのまとめ：自球団のタイトルを目立たせる（球団選択の .goal-line と同じ金色のトーン） */
+.po-titles-head { color: var(--gold, #f5c542); font-weight: 800; letter-spacing: .08em; font-size: .85rem; }
+.po-titles .po-title-row { border-left: 3px solid var(--gold, #f5c542); padding-left: 8px; margin: 4px 0; font-size: .95rem; }
+.po-title-name { color: #fff; font-weight: 800; }
+.po-title-label { color: var(--gold, #f5c542); }
+.end-hint { max-width: 480px; width: 100%; margin: 0 auto; }
+.end-hint ul { margin: 6px 0 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }

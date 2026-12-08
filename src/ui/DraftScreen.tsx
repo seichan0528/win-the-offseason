@@ -12,6 +12,7 @@ import { useScrollTop } from './useScrollTop';
 import { NeedBadge, NeedsCard, fitsNeed, needScore, useNeedKeys, useNeedSeverity } from './NeedsCard';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
 import { playSe } from './sound';
+import { ConfirmDialog } from './ConfirmDialog';
 import { RankBadge } from './RankBadge';
 
 /** スカウト評（特徴・長所短所・コメント）。真の能力値は出さない */
@@ -148,6 +149,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
     setSel(null);
   };
 
+  const [confirm, setConfirm] = useState<'auto' | 'end' | null>(null);
   const auto = () => {
     setD(advanceDraft(d, { autoPlayer: true }));
     setSel(null);
@@ -196,6 +198,13 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
   return (
     <section className="screen tall list-screen">
       {pp.node}
+      {confirm && (
+        <ConfirmDialog
+          message={confirm === 'auto' ? '残りの指名をすべておまかせにします。よろしいですか？' : 'ここで指名を終了します。残りの巡目は指名しません。'}
+          onNo={() => setConfirm(null)}
+          onYes={() => { const c = confirm; setConfirm(null); if (c === 'auto') auto(); else pick(null); }}
+        />
+      )}
       {flash && <FlashOverlay flash={flash} onClose={closeFlash} />}
       <header>
         <div className="muted small">{game.year}年目 オフ ドラフト会議</div>
@@ -248,8 +257,8 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         {sel && selVio.length > 0 && <div className="over small" role="alert">指名できません：{reasonText(selVio)}</div>}
         <div className="row">
           <button type="button" className="btn" onClick={onFront}>フロントへ</button>
-          <button type="button" className="btn grow btn-fit" onClick={auto}>おまかせ指名</button>
-          {pend.kind !== 'firstRoundBid' && <button type="button" className="btn grow" onClick={() => pick(null)}>{endLabel}</button>}
+          <button type="button" className="btn grow btn-fit" onClick={() => setConfirm('auto')}>おまかせ指名</button>
+          {pend.kind !== 'firstRoundBid' && <button type="button" className="btn grow" onClick={() => setConfirm('end')}>{endLabel}</button>}
         </div>
         <button type="button" className="btn primary" disabled={!selOk} onClick={() => (pend.kind === 'firstRoundBid' ? bid(sel) : pick(sel))}>
           {actionLabel}

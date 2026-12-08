@@ -26,6 +26,7 @@ export function SummaryScreen({ game, season, post, onNext, onFront }: { game: G
         <h2>{me.name}</h2>
       </header>
 
+      {intro && <p className="notice"><strong className="goal-line">最下位の球団を、5年以内に日本一へ。</strong></p>}
       {intro && a.story && <div className="banner lose story">{a.story}</div>}
 
       <div className="card">

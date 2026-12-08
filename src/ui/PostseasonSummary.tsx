@@ -69,11 +69,11 @@ export function OwnTitles({ result }: { result: YearResult }) {
   if (titles.length === 0) return null;
   return (
     <div className="card po-titles">
-      <div className="muted small">自球団のタイトル</div>
+      <div className="po-titles-head">自球団のタイトル</div>
       {titles.map((l) => (
         <div key={l.label} className="po-title-row small">
-          <span>{l.name}</span>
-          <span><strong>{l.label}</strong> <span className="muted">{l.stat}</span></span>
+          <span className="po-title-name">{l.name}</span>
+          <span><strong className="po-title-label">{l.label}</strong> <span className="muted">{l.stat}</span></span>
         </div>
       ))}
     </div>
