@@ -201,7 +201,7 @@ export function DraftScreen({ game, start, onSync, onFront, onFinish }: { game: 
         <div className="muted small">{game.year}年目 オフ ドラフト会議</div>
         <h2 className={pend.kind === 'pick' && pend.phase === 'development' ? 'dev-title' : undefined}>{title}</h2>
       </header>
-      <BudgetInfo game={d.game} />
+      <BudgetInfo game={d.game} focus="roster" />
       <NeedsCard state={d.game} />
       <p className="notice">候補を選んで指名しよう。即戦力は来季すぐ戦力に、素材型は数年後の主力候補。育成指名は年俸が安く、支配下の枠外です。</p>
 

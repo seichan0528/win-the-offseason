@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { analyzeTeamNeeds, type NeedKey } from '../sim/needs';
 import type { GameState, Player } from '../sim/types';
+import { calcOverall, rankFromOverall } from '../sim/player';
+import { RANK_ORDER } from './format';
 
 /** 補強ポイント：同一リーグ6球団での順位で、弱い区分（4位以下）を最大3つ、1行で。5位以下は赤。タップで全9区分の順位を展開（初期は閉じる）。ドラフト・FA・自由契約の上部に置く */
 export function NeedsCard({ state }: { state: GameState }) {
@@ -11,7 +13,7 @@ export function NeedsCard({ state }: { state: GameState }) {
     <div className="card needs-card">
       <button type="button" className="needs-head" aria-expanded={open} onClick={() => setOpen(!open)}>
         <strong>補強ポイント</strong>
-        <span className="needs-chips">
+        <span className={`needs-chips${points.length >= 3 ? ' many' : ''}`} style={{ ['--n' as string]: Math.max(1, points.length) } as React.CSSProperties}>
           {points.length === 0 && <span className="muted small">目立った弱点なし</span>}
           {points.map((p) => (
             <span key={p.key} className={`need-chip ${p.severity}`}>{p.label}</span>
@@ -36,6 +38,9 @@ export function NeedsCard({ state }: { state: GameState }) {
 /** 補強ポイントに当てはまる選手か。ドラフト候補は能力が見えないので、ポジション・役割だけで判定する（abilities=false） */
 export function fitsNeed(keys: ReadonlySet<NeedKey>, p: Player, abilities: boolean): boolean {
   if (keys.size === 0) return false;
+  // 戦力にならない選手には付けない：現在の総合力ランクが C 以下は対象外。ドラフト候補は能力が見えないので、即戦力の階層（SS・S）だけ
+  if (abilities) { if (RANK_ORDER.indexOf(rankFromOverall(calcOverall(p))) >= RANK_ORDER.indexOf('C')) return false; }
+  else if (p.draftTier !== 'SS' && p.draftTier !== 'S') return false;
   // 投手が弱い → 投手なら誰でも、野手が弱い → 野手なら誰でも（ドラフト候補は能力が見えないのでここまで）
   if (p.kind === 'pitcher') return keys.has('pitcher');
   if (keys.has('fielder')) return true;

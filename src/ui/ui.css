@@ -87,11 +87,6 @@ input[type=text], .field input:not([type=radio]), select {
 .banner.story { font-size: 1rem; font-weight: 600; text-align: left; line-height: 1.6; }
 .sticky-bar.wrap { flex-wrap: wrap; }
 .sticky-bar.wrap .btn.primary { flex-basis: 100%; order: 2; }
-/* プロ21年目以上：虹色の枠（ライト・ダーク両対応。文字の「プロN年目」表記も併記する） */
-.card.veteran { border: 3px solid transparent;
-  background: linear-gradient(var(--card), var(--card)) padding-box,
-    linear-gradient(90deg, #ff3b3b, #ff9f1c, #ffe600, #2ecc40, #00c2ff, #3d5afe, #b04bff) border-box; }
-.card.veteran.selected { box-shadow: 0 0 0 2px var(--accent); }
 .tag.exp { background: var(--accent); color: #fff; }
 .tag.awaken { background: #b28704; color: #fff; }
 .tag.title-tag { background: #b28704; color: #fff; }
@@ -486,3 +481,13 @@ html:has(.list-screen), body:has(.list-screen) { overflow: hidden; overscroll-be
 /* 背景画像の画面：カラムに収めて、両脇は同じ画像をぼかして埋める（タイトル画面と同じ） */
 .scene-blur { position: absolute; inset: -30px; background-size: cover; background-position: center; filter: blur(28px) brightness(.5); }
 .scene-colwrap { position: relative; height: 100%; width: min(100vw, max(480px, calc(100vh * 851 / 1580))); margin: 0 auto; overflow: hidden; }
+
+.vet-years { background: linear-gradient(90deg, #ff6b6b, #ffd93d, #6bff95, #4dd2ff, #b57bff, #ff6bd6); -webkit-background-clip: text; background-clip: text; color: transparent; font-weight: 800; }
+/* 補強ポイント：件数が多いときはチップを2段目（全幅）に置き、文字を幅に応じて縮めて1行に収める */
+.needs-head { flex-wrap: wrap; }
+.needs-chips { container-type: inline-size; flex-wrap: nowrap; }
+.needs-chips.many { flex: 1 1 100%; order: 3; }
+.needs-chips .need-chip { white-space: nowrap; font-size: clamp(.56rem, calc(100cqw / (var(--n, 2) * 7.4)), .8rem); padding: 1px clamp(4px, 1.6cqw, 8px); }
+.budget-roster strong { font-size: 1.5rem; }
+.budget-roster strong, .budget-roster strong span { font-size: 1.5rem; color: inherit; }
+.budget-roster strong .over { color: var(--danger); }

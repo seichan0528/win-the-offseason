@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { ProYears } from './ProYears';
 import { calcOverall, rankFromOverall } from '../sim/player';
 import type { GameState, Player } from '../sim/types';
 import { careerHighLine, formatMoney, playerLabel, playerLines, roleLabel } from './format';
@@ -109,7 +110,7 @@ function PlayerPopup({ state, p, extra, onClose }: { state: GameState; p: Player
           <RankBadge rank={rankFromOverall(calcOverall(p))} />
           <strong>{playerLabel(p)}</strong>
         </div>
-        <div className="small muted">{p.age}歳・{p.proYears}年目・{roleLabel(p)}・{p.squad === 'regular' ? '支配下' : '育成'}</div>
+        <div className="small muted">{p.age}歳・<ProYears n={p.proYears} />・{roleLabel(p)}・{p.squad === 'regular' ? '支配下' : '育成'}</div>
         <div className="small">{contractLine(state, p)}</div>
         {extra}
         {playerLines(state, p.id).map((l, i) => (

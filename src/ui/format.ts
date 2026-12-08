@@ -83,7 +83,8 @@ export const ORIGIN_LABEL: Record<string, string> = {
 
 /** プロ21年目以上（proYears > 20）の選手のカードに付ける虹色枠のクラス。選手が出るカードすべてに付ける */
 export const VETERAN_YEARS = 20;
-export const vetClass = (p: { proYears: number }): string => (p.proYears > VETERAN_YEARS ? ' veteran' : '');
+/** 旧：ベテランの虹色の枠は廃止した（「◯年目」の文字だけを虹色にする → ProYears）。呼び出し側の互換のため空文字を返す */
+export const vetClass = (_p: { proYears: number }): string => '';
 
 /** ドラフト経歴（「ドラフト3位」「育成1位」）。ドラフト入団でなければ null */
 export function careerLabel(p: { draftRound?: number; draftedAs?: string }): string | null {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { ProYears } from './ProYears';
 import { ROSTER_LIMIT } from '../data/balance';
 import { summarizeRoster, teamBudget } from '../sim/constraints';
 import { offseasonPenalties } from '../sim/contracts';
@@ -149,7 +150,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
               <div className="name-row">
                 <strong>{playerLabel(p)}</strong>
                 {(expiredSet.has(p.id) || p.contract.yearsLeft === 0) && <span className="tag">契約満了</span>}
-                <span className="muted small meta-inline">{roleLabel(p)}・{p.proYears}年目・{formatMoney(p.contract.salary)}</span>
+                <span className="muted small meta-inline">{roleLabel(p)}・<ProYears n={p.proYears} />・{formatMoney(p.contract.salary)}</span>
               </div>
               {(() => {
                 const ss = statSummary(gs, p.id);

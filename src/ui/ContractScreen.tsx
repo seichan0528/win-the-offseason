@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ProYears } from './ProYears';
 import { DEVELOPMENT, RENEWAL, ROSTER_LIMIT, SALARY } from '../data/balance';
 import { type Violation } from '../sim/constraints';
 import {
@@ -54,7 +55,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
   const devList = me.players.filter((p) => p.squad === 'development');
   const sel = mode ? me.players.find((p) => p.id === mode.id) ?? null : null;
 
-  const header = <BudgetInfo game={gs} />;
+  const header = <BudgetInfo game={gs} hideRoster />;
 
   const auto = () => {
     const fin = finishOffseason(autoRenewPlayerTeam(gs, season).state, { autoPlayerTeam: true });
@@ -138,12 +139,12 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
       <section className="screen tall">
         {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
         <FitBox>
-        <BudgetInfo game={gs} pending={form.salary - sel.contract.salary} pendingLabel="提示後の残り" />
+        <BudgetInfo game={gs} hideRoster pending={form.salary - sel.contract.salary} pendingLabel="提示後の残り" />
         <div className={`card player${vetClass(sel)}`}>
           <RankBadge rank={rankFromOverall(calcOverall(sel))} />
           <div className="grow">
             <strong>{playerLabel(sel)}</strong>
-            <div className="muted small meta1">{sel.age}歳・{sel.proYears}年目{careerLabel(sel) ? `・${careerLabel(sel)}` : ''}・{roleLabel(sel)}・在籍{sel.yearsWithTeam}年・{dev ? '育成' : '支配下'}</div>
+            <div className="muted small meta1">{sel.age}歳・<ProYears n={sel.proYears} />{careerLabel(sel) ? `・${careerLabel(sel)}` : ''}・{roleLabel(sel)}・在籍{sel.yearsWithTeam}年・{dev ? '育成' : '支配下'}</div>
             {playerLines(gs, sel.id).map((l, i) => (
               <div key={i} className="small">{l.label && <span className="tag">{l.label}</span>}{l.text}</div>
             ))}
@@ -241,7 +242,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
                 <RankBadge rank={rankFromOverall(calcOverall(p))} />
                 <span className="grow">
                   <strong>{playerLabel(p)}{held.has(p.id) ? '（保留中）' : ''}</strong>
-                  <span className="muted small meta1">{p.age}歳・{p.proYears}年目{careerLabel(p) ? `・${careerLabel(p)}` : ''}・{roleLabel(p)}・在籍{p.yearsWithTeam}年・{p.squad === 'development' ? '育成' : '支配下'}</span>
+                  <span className="muted small meta1">{p.age}歳・<ProYears n={p.proYears} />{careerLabel(p) ? `・${careerLabel(p)}` : ''}・{roleLabel(p)}・在籍{p.yearsWithTeam}年・{p.squad === 'development' ? '育成' : '支配下'}</span>
                   {playerLines(gs, p.id).map((l, i) => (
                     <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>
                   ))}
