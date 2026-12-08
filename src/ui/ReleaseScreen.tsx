@@ -10,6 +10,7 @@ import { calcOverall, rankFromOverall } from '../sim/player';
 import type { GameState } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { playSe } from './sound';
+import { useScrollTop } from './useScrollTop';
 import { ConfirmDialog } from './ConfirmDialog';
 import { formatMoney, playerLabel, roleLabel, statSummary, vetClass } from './format';
 import { LongPressHint, usePlayerPopup } from './PlayerPopup';
@@ -40,6 +41,8 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
     return <div className="small">戦力外にした場合の違約金：<strong className={pen > 0 ? 'over' : ''}>{pen > 0 ? formatMoney(pen) : 'なし'}</strong></div>;
   });
   const [tab, setTab] = useState<'expired' | 'pitcher' | 'batter'>(game.teams.find((t) => t.id === game.playerTeamId)!.players.some((p) => p.contract.yearsLeft === 0) ? 'expired' : 'pitcher');
+  // タブを切り替えたら、一覧を先頭から表示する
+  useScrollTop(tab);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkErr, setBulkErr] = useState<string[]>([]);
   const [flash, setFlash] = useState<Flash | null>(null);
