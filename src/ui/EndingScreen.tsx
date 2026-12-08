@@ -60,7 +60,8 @@ function SeasonStats({ result }: { result: YearResult }) {
 }
 
 /** 結果待ちの音が鳴らせないとき（音が無効・消音・読み込めない）の待ち時間（ms） */
-const RESULT_WAIT_FALLBACK_MS = 2500;
+/** 結果画面を開いてからカードがめくれるまでの時間（ドラムロールはこの時点でフェードアウトして止める） */
+const RESULT_REVEAL_MS = 2000;
 
 /** 結果が振るわなかったとき（E・F・G）に出す、次回に役立つヒント */
 const HINTS = [
@@ -110,8 +111,9 @@ export function EndingScreen({ before, result, onAgain }: Props) {
     let on = true;
     let url: string | null = null;
     setTall(null); setFailed(false); setFlipped(false);
-    // 結果待ちの音（ドラムロール）を聞かせてから、めくる。音の長さ（音が無い・消音のときは 2.5 秒）と、画像の生成完了の遅いほうまで待つ
-    const waitMs = playSe('result-wait').then((len) => (len > 0 ? len * 1000 : RESULT_WAIT_FALLBACK_MS));
+    // 結果待ちの音（ドラムロール）を鳴らし、約2秒後にめくる（画像の生成がそれより遅ければ生成完了まで待つ）
+    void playSe('result-wait');
+    const waitMs = new Promise<number>((r) => window.setTimeout(() => r(RESULT_REVEAL_MS), RESULT_REVEAL_MS));
     const started = performance.now();
     const imgP = prepareResultImages(before, result).tall;
     Promise.all([imgP, waitMs])
