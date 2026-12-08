@@ -104,8 +104,9 @@ export function evaluateSeason(
   const misses = achieved ? 0 : retainedByImprovement ? state.owner.consecutiveMisses : state.owner.consecutiveMisses + 1;
   let statusAfter: OwnerEvaluation['statusAfter'] = 'playing';
   if (champion) statusAfter = 'cleared';
-  else if ((opts.firingEnabled ?? OWNER.firingEnabled) && misses >= OWNER.fireAfterMisses) statusAfter = 'fired';
+  // 最終年（5年目）は日本一以外すべて期限切れ扱い（解任より期限切れを優先）
   else if (state.year >= OWNER.maxYears) statusAfter = 'timeUp';
+  else if ((opts.firingEnabled ?? OWNER.firingEnabled) && misses >= OWNER.fireAfterMisses) statusAfter = 'fired';
   return {
     year: state.year,
     goal,

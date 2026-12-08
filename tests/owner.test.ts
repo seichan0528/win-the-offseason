@@ -86,11 +86,17 @@ describe('evaluateSeason / settleOwner', () => {
     const b = settleOwner(y2, bad.season, bad.post, FIRE);
     expect(b.state.owner.status).toBe('fired');
     expect(b.evaluation.statusAfter).toBe('fired');
-    // 既定（OWNER.firingEnabled=false）では解任されず、連続未達の記録だけが残る
-    expect(OWNER.firingEnabled).toBe(false);
-    const c = settleOwner(y2, bad.season, bad.post);
+    // 既定は解任ON。OFF を明示すると解任されず、連続未達の記録だけが残る
+    expect(OWNER.firingEnabled).toBe(true);
+    expect(settleOwner(y2, bad.season, bad.post).state.owner.status).toBe('fired');
+    const c = settleOwner(y2, bad.season, bad.post, { firingEnabled: false });
     expect(c.state.owner.status).toBe('playing');
     expect(c.state.owner.consecutiveMisses).toBe(2);
+  });
+  it('最終年の未達は連続未達が2回でも解任でなく期限切れ', () => {
+    const bad = fake(g0, 6, 40);
+    const y5 = { ...g0, year: OWNER.maxYears, owner: { ...g0.owner, goal: goalForYear(OWNER.maxYears), consecutiveMisses: 1 } };
+    expect(settleOwner(y5, bad.season, bad.post).state.owner.status).toBe('timeUp');
   });
   it('達成すると連続未達がリセットされる', () => {
     const a = settleOwner(g0, fake(g0, 6, 40).season, fake(g0, 6, 40).post);
@@ -229,7 +235,7 @@ describe('playSeason / playYear への組み込み', () => {
       if (s.owner.status !== 'playing') {
         ended = true;
         expect(r.offseason).toBeUndefined();
-        expect(['timeUp', 'cleared']).toContain(s.owner.status);
+        expect(['timeUp', 'cleared', 'fired']).toContain(s.owner.status);
         expect(i).toBeGreaterThanOrEqual(0);
       }
     }

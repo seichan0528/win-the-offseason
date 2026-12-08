@@ -30,7 +30,7 @@ describe('球団の査定（成績連動）', () => {
     const expAvg = 0.245 + (a.contact - 50) * 0.0012 + (a.power - 50) * 0.0004 + (a.speed - 50) * 0.0004;
     const at = (z: number) => {
       const avg = expAvg + z * 0.018;
-      return stats(batter.id, { avg, hits: Math.round(500 * avg), hr: Math.round(500 * Math.max(0, 0.027 + (a.power - 50) * 0.0009 + (a.contact - 50) * 0.0002)) });
+      return stats(batter.id, { avg, hits: Math.round(500 * avg), hr: Math.round(500 * Math.max(0, 0.0195 + (a.power - 50) * 0.00065 + (a.contact - 50) * 0.00014)) });
     };
     expect(bandOf(batter, at(5))).toBe('bigUp');
     expect(bandOf(batter, at(1.6))).toBe('up');

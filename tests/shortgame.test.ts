@@ -21,7 +21,7 @@ describe('最大5シーズン制', () => {
       s = r.state;
       if (s.owner.status !== 'playing') {
         ended = i;
-        expect(['timeUp', 'cleared']).toContain(s.owner.status);
+        expect(['timeUp', 'cleared', 'fired']).toContain(s.owner.status);
         if (s.owner.status === 'timeUp') expect(i).toBe(OWNER.maxYears);
         expect(r.offseason).toBeUndefined(); // 終了時はオフ処理に進まない
       } else expect(i).toBeLessThan(OWNER.maxYears);

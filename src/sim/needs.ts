@@ -34,7 +34,7 @@ export interface NeedPoint extends NeedCategory {
 export interface TeamNeeds {
   teamId: string;
   categories: NeedCategory[];
-  /** 弱い順（最大 NEEDS.maxPoints 件）。弱い区分がなければ空 */
+  /** 弱い順（赤は全部。橙は赤と合わせて NEEDS.minPoints 件になるまで）。弱い区分がなければ空 */
   points: NeedPoint[];
 }
 
@@ -88,10 +88,12 @@ export function analyzeTeamNeeds(state: GameState, teamId: string): TeamNeeds {
 
   const sev = (c: NeedCategory): 'high' | 'mid' | null =>
     c.rank >= NEEDS.highRank ? 'high' : c.rank >= NEEDS.midRank ? 'mid' : null;
-  const points: NeedPoint[] = categories
-    .filter((c) => sev(c) !== null)
-    .sort((a, b) => (z[a.key] as number) - (z[b.key] as number) || KEYS.indexOf(a.key) - KEYS.indexOf(b.key))
-    .slice(0, NEEDS.maxPoints)
+  const byWeak = (a: NeedCategory, b: NeedCategory): number =>
+    (z[a.key] as number) - (z[b.key] as number) || KEYS.indexOf(a.key) - KEYS.indexOf(b.key);
+  // 赤（high）は全部、橙（mid）は赤と合わせて minPoints 件に満たないときだけ足す
+  const highs = categories.filter((c) => sev(c) === 'high').sort(byWeak);
+  const mids = categories.filter((c) => sev(c) === 'mid').sort(byWeak);
+  const points: NeedPoint[] = [...highs, ...mids.slice(0, Math.max(0, NEEDS.minPoints - highs.length))]
     .map((c) => ({ ...c, severity: sev(c) as 'high' | 'mid', text: `${c.label} ${c.rank}位` }));
   return { teamId, categories, points };
 }

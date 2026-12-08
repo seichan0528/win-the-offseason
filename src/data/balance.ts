@@ -467,9 +467,9 @@ export const STATS = {
     avgNoiseSd: 0.018,
     avgMin: 0.15,
     avgMax: 0.35,
-    hrBase: 0.027,
-    hrPerPower: 0.0009,
-    hrPerContact: 0.0002,
+    hrBase: 0.0195,
+    hrPerPower: 0.00065,
+    hrPerContact: 0.00014,
     hrNoiseSd: 0.25,
     rbiPerHr: 1.7,
     rbiPerOtherHit: 0.17,
@@ -491,7 +491,7 @@ export const STATS = {
     relieverGamesSd: 6,
     relieverIpPerGame: 1.0,
     closerIpPerGame: 0.95,
-    eraBase: 4.0,
+    eraBase: 3.9,
     eraPerAbility: 0.04,
     eraNoiseSd: 0.45,
     eraMin: 1.0,
@@ -779,8 +779,8 @@ export const RIVALS = {
 export const OWNER = {
   /** この年数で日本一になれなければゲームオーバー（期限切れ） */
   maxYears: 5,
-  /** 解任制度の有効化。false の間は評価・警告・連続未達数は記録するが 'fired' にはならない（再設計まで一時廃止。ロジックは残す） */
-  firingEnabled: false,
+  /** 解任制度の有効化。false なら評価・警告・連続未達数は記録するが 'fired' にはならない。最終年（maxYears）の未達は解任でなく期限切れ */
+  firingEnabled: true,
   /** 目標未達がこの回数連続したら解任（1回目は警告）。firingEnabled=true のときだけ有効 */
   fireAfterMisses: 2,
   /**
@@ -1041,8 +1041,8 @@ export const FA = {
 export const NEEDS = {
   /** 中継ぎの評価に使う上位人数 */
   bullpenTop: 6,
-  /** 補強ポイントとして返す最大件数 */
-  maxPoints: 2,
+  /** 赤（high）は全部出す。赤が少ないときは橙（mid）を足して、合計がこの件数になるまで */
+  minPoints: 2,
   /** リーグ内順位（1が最良）がこれ以上で high（赤表示） */
   highRank: 5,
   /** リーグ内順位がこれ以上で mid（highRank 未満）。これより上位は補強ポイントに入れない */
