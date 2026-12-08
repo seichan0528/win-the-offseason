@@ -6,7 +6,7 @@ import { PREVIEW_KEYS, applyRankKey, simulatePreview } from './previewData';
 import { newSeed } from './seed';
 import { renderResultCard, renderResultCardLandscape } from './shareImage';
 
-/** 確認用プレビュー：?preview=ending で開く（または、タイトルのロゴを5回連続タップ）。通常のプレイには影響しない */
+/** 確認用プレビュー：開発中（npm run dev）に ?preview=ending で開く。公開版では開けない。通常のプレイには影響しない */
 export function PreviewEnding({ onClose }: { onClose: () => void }) {
   const [seed, setSeed] = useState(() => newSeed());
   const [teamId, setTeamId] = useState('team-8');

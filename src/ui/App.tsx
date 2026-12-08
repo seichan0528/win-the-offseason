@@ -60,8 +60,10 @@ function App() {
   // 起動時に BGM・効果音の音源を読み込んでおく（「はじめる」を押した瞬間に BGM が鳴るように）
   useEffect(() => { warmUpAudio(); }, []);
   // 起動時：確認用プレビュー、なければ直前のセーブから再開（リロードしても続きから）、なければタイトル
-  const [boot] = useState(() => (new URLSearchParams(window.location.search).get('preview') === 'ending' ? null : readSave()));
-  const [screen, setScreen] = useState<Screen>(() => (new URLSearchParams(window.location.search).get('preview') === 'ending' ? { name: 'preview' } : boot ? { name: boot.screen } : { name: 'title' }));
+  // 確認用プレビュー（?preview=ending）は開発中（npm run dev）だけ。公開版では開けない
+  const isPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'ending';
+  const [boot] = useState(() => (isPreview ? null : readSave()));
+  const [screen, setScreen] = useState<Screen>(() => (isPreview ? { name: 'preview' } : boot ? { name: boot.screen } : { name: 'title' }));
   const [run, setRun] = useState<Run | null>(boot?.run ?? null);
 
   // 画面切り替えのアニメーション中だけ、透明な全面レイヤーでタップを受けて、即座に最後の状態にする（下のボタンは押されない）
