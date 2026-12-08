@@ -1,0 +1,6 @@
+// Cloudflare Workers（静的サイト）で公開する設定。ビルド：npm run build → dist を配信。デプロイ：npx wrangler deploy
+{
+  "name": "win-the-offseason",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist" }
+}
