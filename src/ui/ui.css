@@ -491,3 +491,6 @@ html:has(.list-screen), body:has(.list-screen) { overflow: hidden; overscroll-be
 .budget-roster strong { font-size: 1.5rem; }
 .budget-roster strong, .budget-roster strong span { font-size: 1.5rem; color: inherit; }
 .budget-roster strong .over { color: var(--danger); }
+
+/* 球団選択の目標の一文 */
+.goal-line { display: inline-block; color: var(--gold, #f5c542); font-size: 1.05em; font-weight: 800; letter-spacing: .04em; margin-bottom: 2px; }

@@ -22,7 +22,7 @@ export function TeamSelectScreen({ seed, onBack, onSelect }: Props) {
   return (
     <section className="screen team-select">
       <h2>球団を選ぶ</h2>
-      <p className="notice">球団をタップするとゲームが始まります。<br />どの球団を選んでも、最下位からのスタートです。</p>
+      <p className="notice"><strong className="goal-line">最下位の球団を、5年以内に日本一へ。</strong><br />球団をタップするとゲームが始まります。どの球団を選んでも、最下位からのスタートです。</p>
 
       {leagues.map((lg) => (
         <div key={lg} className="league-block">
