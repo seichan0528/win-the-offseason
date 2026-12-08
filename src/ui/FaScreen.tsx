@@ -166,7 +166,10 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
   const poolRows: PoolEntry[] = [...gs.freeAgentPool].sort((a, b) => b.score - a.score || (a.player.id < b.player.id ? -1 : 1));
   // 前年に良い成績（一軍・既存の色分けで「良」）を残した選手が自由契約にいるか → タブに★
   // 基準：直近3年のうちいずれかで、一軍の成績が好成績（二軍は対象外）
-  const isGoodPool = (e: PoolEntry): boolean => recentFirstTeamLines(gs, e.player.id).some((r) => isGoodLine(r.line as unknown as Parameters<typeof isGoodLine>[0]));
+  // ★は自由契約の選手だけ：直近3年に一軍で好成績、または総合力ランクが A 以上
+  const isGoodPool = (e: PoolEntry): boolean =>
+    RANK_ORDER.indexOf(rankFromOverall(calcOverall(e.player))) <= RANK_ORDER.indexOf('A') ||
+    recentFirstTeamLines(gs, e.player.id).some((r) => isGoodLine(r.line as unknown as Parameters<typeof isGoodLine>[0]));
   const poolHasStar = poolRows.some(isGoodPool);
   const poolSel = poolRows.find((e) => e.player.id === poolId) ?? null;
   if (poolSel) {
@@ -323,7 +326,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
       <p className="notice">今のチーム状況では、高い条件が必要です。気になる選手を選んで条件を出しましょう。</p>
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={view === "fa"} className={view === "fa" ? "active" : ""} onClick={() => setView("fa")}>FA選手（{rows.length}）</button>
-        <button role="tab" aria-selected={view === "pool"} className={view === "pool" ? "active" : ""} onClick={() => setView("pool")}>{poolHasStar && <span className="tab-star" aria-label="好成績の選手がいます">★</span>}自由契約（{poolRows.length}）</button>
+        <button role="tab" aria-selected={view === "pool"} className={view === "pool" ? "active" : ""} onClick={() => setView("pool")}>{poolHasStar && <span className="tab-star" aria-label="注目の選手がいます">★</span>}自由契約（{poolRows.length}）</button>
       </div>
       {view === "pool" && (
         <>
@@ -352,7 +355,7 @@ export function FaScreen({ game, onSync, onFront, onFinish }: { game: GameState;
                         <button type="button" className={`card cand${vetClass(e.player)}`} onClick={() => { const former = e.fromTeamId === me; setPform({ salary: former ? poolAskingDevelopment(e.player).salary : ask.salary, years: ask.years, squad: former ? "development" : "regular" }); setPmsg(null); setPoolId(e.player.id); }}>
                           <RankBadge rank={rankFromOverall(calcOverall(e.player))} />
                           <span className="grow">
-                            {isGoodPool(e) && <span className="tab-star" aria-label="前年好成績">★</span>}<strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} /><NeedBadge show={fitsNeed(needKeys, e.player, true)} />
+                            {isGoodPool(e) && <span className="tab-star" aria-label="好成績またはAランク以上">★</span>}<strong>{playerLabel(e.player)}</strong><ExpBadge p={e.player} /><NeedBadge show={fitsNeed(needKeys, e.player, true)} />
                             <span className="muted small meta1">{e.player.age}歳・<ProYears n={e.player.proYears} />・{roleLabel(e.player)}・{teamName(gs.teams, e.fromTeamId)}</span>
                             {playerLines(gs, e.player.id).map((l, i) => <span key={i} className="small block">{l.label && <span className="tag">{l.label}</span>}{l.text}</span>)}
                             <span className="small block">目安額 {formatMoney(ask.salary)}／{ask.years}年</span>
