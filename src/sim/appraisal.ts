@@ -164,8 +164,8 @@ export function appraise(p: Player, stats: StatsLike | undefined): ClubAppraisal
   salary = Math.min(SALARY.max, Math.max(SALARY.min, roundSal(salary)));
   // 表示の帯は最終の増減率に合わせる（相場への引き上げで上がるのに「据え置き」と出ないように）。大幅アップ・大幅ダウンはそのまま
   let shown = band;
-  if (band !== 'bigUp' && band !== 'bigDown') {
-    const rate = salary / Math.max(1, p.contract.salary) - 1;
+  const rate = salary / Math.max(1, p.contract.salary) - 1;
+  if (band !== 'bigUp' && (band !== 'bigDown' || rate >= 0)) {
     const tol = APPRAISAL.flatTolerance;
     shown = rate > tol ? 'up' : rate < -tol ? 'down' : 'flat';
   }

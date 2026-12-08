@@ -197,7 +197,7 @@ describe('キャリアハイ', () => {
       }
     }
     expect(first).toBeGreaterThan(300);
-    expect(farm).toBeGreaterThan(20);
+    expect(farm).toBeGreaterThan(10);
     expect(careerHigh(g, 'zzz')).toBeNull();
     expect(newGame('career').teams).toEqual(g.teams); // 再現性
   });

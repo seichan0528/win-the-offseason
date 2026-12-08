@@ -237,6 +237,43 @@ describe('直近シーズン成績の取得API（一軍・二軍）', () => {
       if (!(p.id in r.batting) && !(p.id in r.pitching)) expect(p.faRights.serviceDays).toBe(before.faRights.serviceDays);
     }
   });
+  it('二軍の出場量はばらつき、HR・打数・投球回が現実的な範囲に収まる', () => {
+    const ab: number[] = [];
+    const hr: number[] = [];
+    const spIp: number[] = [];
+    const rpIp: number[] = [];
+    let regulars = 0;
+    for (let y = 0; y < 5; y++) {
+      const r = simulateSeason(g.teams, 1 + y, createRng(`farmdist${y}`));
+      for (const t of g.teams) {
+        let reg = 0;
+        for (const p of t.players) {
+          const b = r.farmBatting[p.id];
+          if (b) {
+            ab.push(b.ab);
+            hr.push(b.hr);
+            if (b.ab >= 300) reg++;
+          }
+          const q = r.farmPitching[p.id];
+          if (q && p.kind === 'pitcher') (p.pitcherRole === 'starter' ? spIp : rpIp).push(q.ip);
+        }
+        regulars += reg;
+      }
+    }
+    const mean = (a: number[]): number => a.reduce((x, y) => x + y, 0) / a.length;
+    expect(Math.max(...ab)).toBeLessThanOrEqual(400);
+    expect(mean(ab)).toBeGreaterThan(130);
+    expect(mean(ab)).toBeLessThan(260);
+    expect(Math.min(...ab)).toBeLessThan(100); // 控え・育成は少ない
+    expect(regulars / (5 * g.teams.length)).toBeLessThan(5); // 300打数以上は1球団数人
+    expect(Math.max(...hr)).toBeLessThanOrEqual(25);
+    expect(hr.filter((x) => x >= 10).length / hr.length).toBeLessThan(0.08);
+    expect(hr.filter((x) => x <= 5).length / hr.length).toBeGreaterThan(0.7);
+    expect(Math.max(...spIp)).toBeLessThanOrEqual(120);
+    expect(mean(spIp)).toBeLessThan(90);
+    expect(Math.max(...rpIp)).toBeLessThanOrEqual(70);
+    expect(mean(rpIp)).toBeLessThan(40);
+  });
   it('二軍成績は同一シードで再現し、新人（未所属）は成績なし', () => {
     expect(simulateSeason(g.teams, 1, createRng('farm2'))).toEqual(simulateSeason(g.teams, 1, createRng('farm2')));
     expect(getLastSeasonStats(g, 'nobody')).toEqual({ first: null, farm: null });

@@ -386,6 +386,9 @@ export function generateTeamStats(
     if (ft.closer) pitching[ft.closer.id] = pitcherLine(rng, ft.closer, 'closer', pct, w);
     // 二軍成績：一軍の出場がない／少ない選手（育成を含む）。総合力ベース＋ランダムで、一軍用の生成値を縮小する
     const f = STATS.farm;
+    const farmBatters: Batter[] = [];
+    const farmStarters: Pitcher[] = [];
+    const farmRelievers: Pitcher[] = [];
     for (const p of t.players) {
       // 一軍に入らない選手の一部は前年の出場なし（故障・育成で出場機会なし）：二軍成績も付けず、理由を残す
       if (!(p.id in batting) && !(p.id in pitching)) {
@@ -401,11 +404,41 @@ export function generateTeamStats(
         }
       }
       if (p.kind === 'batter') {
-        if ((batting[p.id]?.ab ?? 0) < f.minAb) farmBatting[p.id] = scaleBatting(batterLine(rng, p, true), f.batterRatio);
+        if ((batting[p.id]?.ab ?? 0) < f.minAb) farmBatters.push(p);
       } else if ((pitching[p.id]?.ip ?? 0) < f.minIp) {
-        farmPitching[p.id] = scalePitching(pitcherLine(rng, p, p.pitcherRole, 0.5, 71), f.pitcherRatio);
+        (p.pitcherRole === 'starter' ? farmStarters : farmRelievers).push(p);
       }
     }
+    // 出場量は二軍内の序列（総合力、育成は割引）で決まる：上位ほど多く、下位は少ない
+    const rankOf = (list: Player[]): Player[] => {
+      const key = (p: Player): number => calcOverall(p) - (p.squad === 'development' ? f.developmentPenalty : 0);
+      return list.slice().sort((a, b) => key(b) - key(a) || (a.id < b.id ? -1 : 1));
+    };
+    const ratioAt = (p: Player, rank: number, n: number, regulars: number, reg: readonly [number, number], rest: readonly [number, number]): number => {
+      let r: number;
+      if (rank < regulars) r = reg[0] + nextFloat(rng) * (reg[1] - reg[0]);
+      else {
+        const t = (rank - regulars) / Math.max(1, n - regulars - 1);
+        r = (rest[1] - (rest[1] - rest[0]) * t) * (1 - f.ratioNoise + nextFloat(rng) * 2 * f.ratioNoise);
+      }
+      if (p.squad === 'development') r *= f.developmentRatioMult;
+      return clamp(r, f.ratioMin, reg[1]);
+    };
+    const bs = rankOf(farmBatters) as Batter[];
+    bs.forEach((p, i) => {
+      const ratio = ratioAt(p, i, bs.length, f.batterRegulars, f.batterRegularRatio, f.batterRestRatio);
+      farmBatting[p.id] = scaleBatting(batterLine(rng, p, true), ratio);
+    });
+    const ss = rankOf(farmStarters) as Pitcher[];
+    ss.forEach((p, i) => {
+      const ratio = ratioAt(p, i, ss.length, f.starterRegulars, f.starterRegularRatio, f.starterRestRatio);
+      farmPitching[p.id] = scalePitching(pitcherLine(rng, p, p.pitcherRole, 0.5, 71), ratio);
+    });
+    const rs = rankOf(farmRelievers) as Pitcher[];
+    rs.forEach((p, i) => {
+      const ratio = ratioAt(p, i, rs.length, f.relieverRegulars, f.relieverRegularRatio, f.relieverRestRatio);
+      farmPitching[p.id] = scalePitching(pitcherLine(rng, p, p.pitcherRole, 0.5, 71), ratio);
+    });
   });
   return { batting, pitching, farmBatting, farmPitching, absences };
 }

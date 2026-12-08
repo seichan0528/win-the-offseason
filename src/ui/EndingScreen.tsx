@@ -221,6 +221,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
 
   return (
     <section className="screen tall end-screen list-screen">
+      <div className="end-stage">
       <div className={`flip-wrap${flipped ? ' flipped' : ''}${tall ? '' : ' waiting'}${failed ? ' failed' : ''}`}>
         <div className="flip-inner">
           <div className="flip-face flip-back" aria-hidden={flipped}>
@@ -234,6 +235,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
             {tall && <img src={tall.url} alt={`結果カード：${gm.grade} ${gm.title}（長押しで保存）`} className="flip-img" />}
           </div>
         </div>
+      </div>
       </div>
       <div className="end-actions">
         <button type="button" className="btn primary" onClick={share}>Xで共有</button>
@@ -285,11 +287,11 @@ export function EndingScreen({ before, result, onAgain }: Props) {
           </div>
         </div>
       )}
-      <p className="end-credit">音楽：魔王魂 ／ 効果音：効果音ラボ、音ロジック</p>
       <div className="sticky-bar">
         {['E', 'F', 'G'].includes(gm.grade) && <button type="button" className="btn grow" aria-haspopup="dialog" onClick={() => setHint(true)}>ヒント</button>}
         <button className="btn grow" onClick={onAgain}>もう一度</button>
       </div>
+      <p className="end-credit">音楽：魔王魂 ／ 効果音：効果音ラボ、音ロジック</p>
     </section>
   );
 }

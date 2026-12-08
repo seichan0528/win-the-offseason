@@ -124,7 +124,7 @@ export function lastYearTitles(state: { lastSeasonStats: { mvp?: string[] } }, s
 }
 
 export interface StatPart { text: string; tone?: 'good' | 'bad' }
-export interface StatSummary { big: string; tone: 'good' | 'bad' | 'mid'; sub: string; parts: StatPart[]; none: boolean }
+export interface StatSummary { big: string; tone: 'good' | 'bad' | 'mid'; sub: string; parts: StatPart[]; none: boolean; farm: boolean }
 
 /** 本塁打の色分け：打数が少ない選手は色を付けない。20本以上で好成績、打数が規定に近い（400打数以上）のに5本未満は不振 */
 const HR_MIN_AB = 150;
@@ -144,16 +144,16 @@ export function statSummary(state: GameState, id: string): StatSummary {
   const line = st.first ?? st.farm;
   if (!line) {
     const why = absenceReason(state, id)?.label ?? '前年の成績なし';
-    return { big: '出場なし', tone: 'mid', sub: why, parts: [{ text: why }], none: true };
+    return { big: '出場なし', tone: 'mid', sub: why, parts: [{ text: why }], none: true, farm: false };
   }
-  const farmNote = !st.first ? '二軍 ' : '';
+  const farm = !st.first;
   if (line.kind === 'batter') {
     const tone = line.avg >= 0.28 ? 'good' : line.avg < 0.22 ? 'bad' : 'mid';
     const hrTone = line.ab < HR_MIN_AB ? undefined : line.hr >= HR_GOOD ? 'good' : line.ab >= HR_NEAR_REGULAR_AB && line.hr < HR_POOR ? 'bad' : undefined;
-    const parts: StatPart[] = [{ text: `${farmNote}${line.games}試合 ` }, { text: `${line.hr}本`, tone: hrTone }, { text: ` ${line.rbi}点` }];
-    return { big: fmtAvg(line.avg), tone, sub: parts.map((x) => x.text).join(''), parts, none: false };
+    const parts: StatPart[] = [{ text: `${line.games}試合 ` }, { text: `${line.hr}本`, tone: hrTone }, { text: ` ${line.rbi}点` }];
+    return { big: fmtAvg(line.avg), tone, sub: parts.map((x) => x.text).join(''), parts, none: false, farm };
   }
   const tone = line.era <= 2.5 ? 'good' : line.era >= 4.5 ? 'bad' : 'mid';
-  const sub = `${farmNote}${line.wins}勝${line.losses}敗${line.saves > 0 ? ` ${line.saves}S` : ''}${line.holds > 0 ? ` ${line.holds}H` : ''} ${line.ip.toFixed(1)}回`;
-  return { big: `防${line.era.toFixed(2)}`, tone, sub, parts: [{ text: sub }], none: false };
+  const sub = `${line.wins}勝${line.losses}敗${line.saves > 0 ? ` ${line.saves}S` : ''}${line.holds > 0 ? ` ${line.holds}H` : ''} ${line.ip.toFixed(1)}回`;
+  return { big: `防${line.era.toFixed(2)}`, tone, sub, parts: [{ text: sub }], none: false, farm };
 }

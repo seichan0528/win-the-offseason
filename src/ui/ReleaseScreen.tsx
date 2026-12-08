@@ -172,6 +172,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
                 return (
                   <div className="stat-line">
                     <span className={`stat-big ${ss.tone}${ss.none ? ' none' : ''}`}>{ss.big}</span>
+                    {ss.farm && <span className="tag">二軍</span>}
                     <span className="stat-sub">{ss.parts.map((x, i) => <span key={i} className={x.tone ? `hr-${x.tone}` : undefined}>{x.text}</span>)}</span>
                   </div>
                 );

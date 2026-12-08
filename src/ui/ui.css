@@ -523,7 +523,11 @@ html:has(.list-screen), body:has(.list-screen) { overflow: hidden; overscroll-be
 
 /* 結果画面：スクロールなし。カードの大きさを画面の高さから決める（カード＋ボタン＋クレジット＋下のバーが 100dvh に収まる） */
 .screen.end-screen { overflow: hidden; gap: 8px; align-items: center; }
-.flip-wrap { width: min(100%, 480px, calc((100vh - 210px) * 0.8)); width: min(100%, 480px, calc((100dvh - 210px) * 0.8)); }
+.end-stage { flex: 1 1 0; min-height: 0; width: calc(100% + 16px); margin: 0 -8px; display: flex; align-items: center; justify-content: center; container-type: size; }
+.end-stage .flip-wrap { width: min(100cqw, calc(100cqh * 0.8)); max-width: none; margin: 0; }
+.end-screen > .end-actions { flex: none; }
+.end-screen > .sticky-bar { padding-top: 6px; padding-bottom: 4px; }
+.end-screen > .end-credit { flex: none; margin: 0 0 calc(4px + env(safe-area-inset-bottom)); font-size: .62rem; }
 .end-screen .end-credit { margin: 4px 0 0; }
 .end-toast { position: fixed; left: 12px; right: 12px; bottom: 84px; z-index: 30; max-width: 456px; margin: 0 auto; padding: 8px 10px; border-radius: 8px; background: rgba(8,14,34,.92); border: 1px solid var(--border); color: var(--fg); text-align: center; }
 .hint-list { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 8px; line-height: 1.6; }

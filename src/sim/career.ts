@@ -83,7 +83,10 @@ export function withStartingCareerHigh(rng: RngState, p: Player, actual?: Actual
     }
     const raw = p.kind === 'batter' ? batterLine(rng, p, true) : pitcherLine(rng, p, roleOf(p), 0.5, 71);
     if (!farm) return raw;
-    return p.kind === 'batter' ? scaleBatting(raw as BattingLine, STATS.farm.batterRatio) : scalePitching(raw as PitchingLine, STATS.farm.pitcherRatio);
+    const h = STATS.farm.historyRatio;
+    const range = p.kind === 'batter' ? h.batter : roleOf(p) === 'starter' ? h.starter : h.reliever;
+    const ratio = range[0] + nextFloat(rng) * (range[1] - range[0]);
+    return p.kind === 'batter' ? scaleBatting(raw as BattingLine, ratio) : scalePitching(raw as PitchingLine, ratio);
   };
   const best = (farm: boolean): { ch: CareerHigh | null; lines: { year: number; line: BattingLine | PitchingLine }[] } => {
     let out: CareerHigh | null = null;

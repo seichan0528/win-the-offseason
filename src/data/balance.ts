@@ -519,8 +519,29 @@ export const STATS = {
     /** 一軍の投球回がこれ未満（0含む）なら二軍成績も付与 */
     minIp: 30,
     /** 二軍の出場量（一軍の先発・主力相当の生成値に対する比率） */
-    batterRatio: 0.75,
-    pitcherRatio: 0.7,
+    /**
+     * 出場量の比率（一軍の主力相当の生成値に対する比率）。二軍内の総合力順位で決まる。
+     * 上位 regulars 人は regularRatio の範囲、以降は rest の上限→下限へ順位に応じて下がる（±ratioNoise の揺れ）。
+     * 野手：一軍フル出場は約530打数なので、0.2〜0.65 で約100〜350打数。
+     */
+    batterRegulars: 3,
+    batterRegularRatio: [0.55, 0.65],
+    batterRestRatio: [0.2, 0.5],
+    /** 先発型：一軍約150回に対して約30〜100回 */
+    starterRegulars: 2,
+    starterRegularRatio: [0.5, 0.65],
+    starterRestRatio: [0.2, 0.45],
+    /** 救援・抑え：一軍約55回に対して約20〜50回 */
+    relieverRegulars: 2,
+    relieverRegularRatio: [0.65, 0.9],
+    relieverRestRatio: [0.35, 0.6],
+    ratioNoise: 0.2,
+    /** 育成選手は出場を減らす（比率に掛ける）。順位付けでは総合力から引く */
+    developmentRatioMult: 0.75,
+    developmentPenalty: 6,
+    ratioMin: 0.1,
+    /** 開始時の過去シーズン（二軍）の出場比率：序列が分からないので範囲から一様に引く */
+    historyRatio: { batter: [0.15, 0.6], starter: [0.2, 0.6], reliever: [0.35, 0.85] },
   },
   /** MVP評価：勝率補正の係数 */
   mvpTeamBonus: 40,
@@ -632,8 +653,8 @@ export const CAREER = {
   minAb: 50,
   minIp: 15,
   /** 二軍のベストシーズンの対象とする最低の打数・投球回（一軍とは別。二軍成績は一軍用の生成値を縮小しているので少なめ） */
-  farmMinAb: 100,
-  farmMinIp: 30,
+  farmMinAb: 60,
+  farmMinIp: 15,
   /** 直近の一軍成績（recentFirst）を保持するシーズン数 */
   recentSeasons: 3,
 } as const;
