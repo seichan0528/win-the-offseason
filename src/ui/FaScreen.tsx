@@ -90,7 +90,8 @@ export function FaScreen({ game, season, onSync, onFront, onFinish }: { game: Ga
       game={gs}
       pending={pending}
       pendingLabel={label}
-      extra={offered.length > 0 && <div className="row between small"><span>提示中 {offered.length}人</span><strong>合計 {formatMoney(offeredTotal)}</strong></div>}
+      hidePenalty
+      extraTop={offered.length > 0 && <div className="row between small"><span>提示中 {offered.length}人</span><strong>合計 {formatMoney(offeredTotal)}</strong></div>}
     />
   );
 
