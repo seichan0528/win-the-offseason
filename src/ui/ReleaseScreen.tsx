@@ -44,6 +44,8 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
   // タブを切り替えたら、一覧を先頭から表示する
   useScrollTop(tab);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  /** この画面で育成契約に切り替えた選手（一覧から外す） */
+  const [devDone, setDevDone] = useState<Set<string>>(new Set());
   const [bulkErr, setBulkErr] = useState<string[]>([]);
   const [flash, setFlash] = useState<Flash | null>(null);
   const initialGame = useRef(game);
@@ -61,9 +63,10 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
     () =>
       roster
         .filter((e) => e.player.proYears > 2)
+        .filter((e) => !devDone.has(e.player.id))
         .filter((e) => (tab === 'expired' ? e.player.contract.yearsLeft === 0 : e.player.kind === tab && e.player.contract.yearsLeft > 0))
         .sort((a, b) => calcOverall(a.player) - calcOverall(b.player) || (a.player.id < b.player.id ? -1 : 1)),
-    [roster, tab],
+    [roster, tab, devDone],
   );
 
   const toggle = (id: string) => {
@@ -99,6 +102,7 @@ export function ReleaseScreen({ game, retired = [], expired = [], onSync, onFron
       else failed.push(`${playerLabel(e.player)}：${devReason(r.reason, r.violations)}`);
     }
     setGs(st);
+    if (done.length > 0) setDevDone(new Set([...devDone, ...done]));
     setSelected(new Set(picked.filter((e) => !done.includes(e.player.id)).map((e) => e.player.id)));
     setBulkErr(failed);
     if (done.length > 0) setFlash({ title: `${done.length}人を育成契約に`, lines: ['育成選手として残ります（違約金なし）'] });

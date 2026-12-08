@@ -141,7 +141,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   const [hint, setHint] = useState(false);
   const toastTimer = useRef<number | undefined>(undefined);
   /** 数秒だけ出すお知らせ */
-  const toast = (m: string) => { setMsg(m); window.clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setMsg(null), 7000); };
+  const toast = (m: string, ms = 7000) => { setMsg(m); window.clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setMsg(null), ms); };
   // 詳細を開いている間は、後ろの画面をスクロールさせない。Esc でも閉じる
   useEffect(() => {
     if (!open && !hint) return;
@@ -167,7 +167,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
     try {
       const blob = tall?.blob ?? (await prepareResultImages(before, result).tall);
       download(blob, 'ofu-de-kate.png');
-      setMsg('画像を保存しました。保存されない場合は、画像を長押ししてください。');
+      toast('画像を保存しました。保存されない場合は、画像を長押ししてください。', 2000);
     } catch {
       setMsg('画像を作成できませんでした。');
     }
