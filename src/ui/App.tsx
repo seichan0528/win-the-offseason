@@ -170,7 +170,7 @@ function App() {
       {run && (screen.name === 'home' || screen.name === 'step') && <StageBar label={barLabel} current={PHASE_STAGE[run.game.phase]} initial={initialYear && run.game.phase !== 'ready'} />}
       {animating && !skipped && <div className="anim-catcher" aria-hidden="true" onPointerDown={skipAnim} onClick={skipAnim} />}
 
-      {screen.name === 'title' && <TitleScreen onStart={() => { startBgm(); setScreen({ name: 'select', seed: newSeed() }); }} onSecret={() => setScreen({ name: 'preview' })} />}
+      {screen.name === 'title' && <TitleScreen onStart={() => { startBgm(); setScreen({ name: 'select', seed: newSeed() }); }} />}
       {screen.name === 'preview' && <PreviewEnding onClose={() => setScreen({ name: 'title' })} />}
       {screen.name === 'select' && (
         <TeamSelectScreen

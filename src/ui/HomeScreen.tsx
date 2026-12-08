@@ -98,7 +98,7 @@ export function HomeScreen({ game, awakenings = [], onAwakeningsClose, onPlay, o
         <div className="muted small">今年のオーナー目標</div>
         <strong>{goal.text}</strong>
         {game.owner.warning && (
-          <div className="over" role="alert">⚠ 警告：前年は目標未達でした。（解任制度は現在停止中）</div>
+          <div className="over" role="alert">⚠ 警告：前年は目標未達でした。今年も未達だと解任されます。</div>
         )}
       </div>
 

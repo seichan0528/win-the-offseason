@@ -139,13 +139,13 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   const toast = (m: string) => { setMsg(m); window.clearTimeout(toastTimer.current); toastTimer.current = window.setTimeout(() => setMsg(null), 7000); };
   // 詳細を開いている間は、後ろの画面をスクロールさせない。Esc でも閉じる
   useEffect(() => {
-    if (!open) return;
+    if (!open && !hint) return;
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); setHint(false); } };
     window.addEventListener('keydown', onKey);
     return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
-  }, [open]);
+  }, [open, hint]);
 
   const download = (blob: Blob, name: string) => {
     const url = URL.createObjectURL(blob);
@@ -220,14 +220,14 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   };
 
   return (
-    <section className="screen tall end-screen">
+    <section className="screen tall end-screen list-screen">
       <div className={`flip-wrap${flipped ? ' flipped' : ''}${tall ? '' : ' waiting'}${failed ? ' failed' : ''}`}>
         <div className="flip-inner">
           <div className="flip-face flip-back" aria-hidden={flipped}>
             <div className="flip-back-in">
               <div className="flip-back-sub">球団フロント経営シミュレーション</div>
               <div className="flip-back-title">オフで勝て！</div>
-              <div className="flip-back-note" role="status">{failed ? '画像を作れませんでした' : '結果を作っています…'}</div>
+              {failed && <div className="flip-back-note" role="status">画像を作れませんでした</div>}
             </div>
           </div>
           <div className="flip-face flip-front">
@@ -240,15 +240,18 @@ export function EndingScreen({ before, result, onAgain }: Props) {
         <button type="button" className="btn" onClick={saveImage} disabled={failed}>画像を保存</button>
         <button type="button" className="btn" aria-haspopup="dialog" onClick={() => setOpen(true)}>詳細</button>
       </div>
-      {msg && <div className="small muted" role="status">{msg}</div>}
-      {['E', 'F', 'G'].includes(gm.grade) && (
-        <div className="end-hint">
-          <button type="button" className="btn" style={{ width: '100%' }} aria-expanded={hint} onClick={() => setHint(!hint)}>ヒント {hint ? '▲' : '▼'}</button>
-          {hint && (
-            <ul className="card small">
-              {HINTS.map((h) => <li key={h}>{h}</li>)}
-            </ul>
-          )}
+      {msg && <div className="end-toast small" role="status">{msg}</div>}
+      {hint && (
+        <div className="overlay" role="dialog" aria-label="ヒント" onClick={() => setHint(false)}>
+          <div className="detail-modal" onClick={(e) => e.stopPropagation()}>
+            <button type="button" className="popup-close btn" aria-label="閉じる" onClick={() => setHint(false)}>×</button>
+            <div className="detail-body">
+              <strong className="detail-title">ヒント</strong>
+              <ul className="small hint-list">
+                {HINTS.map((h) => <li key={h}>{h}</li>)}
+              </ul>
+            </div>
+          </div>
         </div>
       )}
       {open && (
@@ -284,6 +287,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
       )}
       <p className="end-credit">音楽：魔王魂 ／ 効果音：効果音ラボ、音ロジック</p>
       <div className="sticky-bar">
+        {['E', 'F', 'G'].includes(gm.grade) && <button type="button" className="btn grow" aria-haspopup="dialog" onClick={() => setHint(true)}>ヒント</button>}
         <button className="btn grow" onClick={onAgain}>もう一度</button>
       </div>
     </section>

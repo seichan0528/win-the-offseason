@@ -124,7 +124,7 @@ function OwnerStage({ result, onNext, label }: { before: GameState; result: Year
         <div className={`banner${ev.achieved ? ' win' : ' lose'}`}>
           <div className="small banner-goal">目標：{ev.goal.text}</div>
           {ev.achieved ? '目標達成' : '目標未達'}
-          {!ev.achieved && ev.warning && <div className="small">⚠ 警告：連続未達 {ev.consecutiveMisses}回（解任制度は現在停止中）</div>}
+          {!ev.achieved && ev.warning && <div className="small">⚠ 警告：連続未達 {ev.consecutiveMisses}回（次も未達なら解任）</div>}
         </div>
         {ev.retainedByImprovement && (
           <div className="card" role="status">
