@@ -76,8 +76,8 @@ const HINTS = [
 
 interface Props { before: GameState; result: YearResult; onAgain: () => void }
 
-/** 投稿文に入れるゲームの URL（独自のサイトで公開したらここを差し替える） */
-export const SHARE_URL = 'https://claude.ai/artifact/C6YYf72Muav5uNkjdeAfZf';
+/** 投稿文に入れるゲームの URL。公開先は .env.production の VITE_SITE_URL（未設定なら Claude の Artifact の URL） */
+export const SHARE_URL: string = import.meta.env.VITE_SITE_URL || 'https://claude.ai/artifact/C6YYf72Muav5uNkjdeAfZf';
 
 export function buildShareText(_before: GameState, result: YearResult): string {
   const st = result.state;
