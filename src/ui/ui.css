@@ -508,7 +508,7 @@ html:has(.list-screen), body:has(.list-screen) { overflow: hidden; overscroll-be
 /* 補強ポイント：見出しと同じ1行にチップを並べる。文字数に応じて文字・余白を縮めて、改行しない */
 .needs-head { flex-wrap: nowrap; }
 .needs-chips.many { flex: 1 1 0; order: 0; }
-.needs-chips { flex: 1 1 0; flex-wrap: nowrap; justify-content: flex-end; gap: 3px; overflow: hidden; }
+.needs-chips { flex: 1 1 0; flex-wrap: nowrap; justify-content: flex-start; gap: 3px; overflow: hidden; }
 .needs-chips .need-chip { font-size: clamp(.5rem, calc(100cqw / (var(--c, 6) + var(--n, 2) * 1.9 + var(--n, 2) * .4)), .8rem); padding: 1px clamp(3px, 1.2cqw, 8px); }
 .needs-head > strong { white-space: nowrap; font-size: .92rem; }
 .confirm-msg { line-height: 1.6; }
