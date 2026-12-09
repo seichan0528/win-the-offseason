@@ -375,7 +375,9 @@ export function FaScreen({ game, season, onSync, onFront, onFinish }: { game: Ga
         </>
       )}
       {view === "fa" && <LongPressHint />}
-      <ul className="list list-scroll" hidden={view !== "fa"}>
+      {/* hidden 属性だと .list の display 指定で隠れず、自由契約タブに FA 選手が混ざるので、出し分ける */}
+      {view === "fa" && (
+      <ul className="list list-scroll">
         {rows.length === 0 && <li className="card muted">FA宣言した選手はいません</li>}
         {[...rows.filter((r) => r.fromTeamId === me), ...rows.filter((r) => r.fromTeamId !== me)].map((r) => (
           <li key={r.player.id} {...pp.bind(r.player.id)}>
@@ -396,6 +398,7 @@ export function FaScreen({ game, season, onSync, onFront, onFinish }: { game: Ga
           </li>
         ))}
       </ul>
+      )}
       <div className="sticky-bar">
         <button type="button" className="btn" onClick={onFront}>フロントへ</button>
         <button type="button" className="btn primary" onClick={() => finish()}>交渉を締め切る</button>

@@ -12,6 +12,7 @@ import type { GameState, SeasonResult } from '../sim/types';
 import { FlashOverlay, type Flash } from './DraftScreen';
 import { careerLabel, formatMoney, playerLabel, roleLabel, playerLines, vetClass } from './format';
 import { BudgetInfo } from './BudgetInfo';
+import { ConfirmDialog } from './ConfirmDialog';
 import { useScrollTop } from './useScrollTop';
 import { getLastSeasonStats } from '../sim/season';
 import { FitBox } from './FitBox';
@@ -49,6 +50,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
   const [held, setHeld] = useState<Set<string>>(new Set());
   const [flash, setFlash] = useState<Flash | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [confirmAuto, setConfirmAuto] = useState(false);
 
   const me = gs.teams.find((t) => t.id === gs.playerTeamId)!;
   const list = unresolvedContracts(gs);
@@ -213,6 +215,13 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
   return (
     <section className="screen tall list-screen">
       {pp.node}
+      {confirmAuto && (
+        <ConfirmDialog
+          message={'残りの契約更改を自動で決めて、次のシーズンへ進みます。\nよろしいですか？'}
+          onNo={() => setConfirmAuto(false)}
+          onYes={() => { setConfirmAuto(false); auto(); }}
+        />
+      )}
       {flash && <FlashOverlay flash={flash} onClose={() => setFlash(null)} />}
       <header>
         <div className="muted small">{game.year}年目 オフ</div>
@@ -262,7 +271,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
         {msg && <div className="over small" role="alert">{msg}</div>}
         {list.length > 0 && <div className="small muted">あと{list.length}人の更改が必要です</div>}
         <div className="row">
-          <button type="button" className="btn grow" onClick={auto}>おまかせ</button>
+          <button type="button" className="btn grow" onClick={() => setConfirmAuto(true)}>おまかせ</button>
           <button type="button" className="btn primary" disabled={list.length > 0} onClick={next}>更改を終える</button>
         </div>
       </div>

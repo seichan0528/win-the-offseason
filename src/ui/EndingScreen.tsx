@@ -194,7 +194,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
   }, [before, result]);
 
   /**
-   * Xで共有。
+   * Xで共有（スマホでは「X・LINEで共有」：共有シートから LINE なども選べる）。
    * スマホ：共有シートで横画像とツイート文を一緒に渡す（X アプリを選べば画像付きで投稿できる）。
    * PC：X の投稿画面を開く（共有リンクのカードに結果画像が出る）。共有リンクが無いときは画像をコピー／保存して貼ってもらう。
    * PC の共有シート（Windows の共有ウィンドウなど）は X に投稿できないので使わない。
@@ -270,7 +270,7 @@ export function EndingScreen({ before, result, onAgain }: Props) {
       </div>
       </div>
       <div className="end-actions">
-        <button type="button" className="btn primary" onClick={share}>Xで共有</button>
+        <button type="button" className="btn primary" onClick={share}>{isMobileDevice() ? 'X・LINEで共有' : 'Xで共有'}</button>
         <button type="button" className="btn" onClick={saveImage} disabled={failed}>画像を保存</button>
         <button type="button" className="btn" aria-haspopup="dialog" onClick={() => setOpen(true)}>詳細</button>
       </div>
