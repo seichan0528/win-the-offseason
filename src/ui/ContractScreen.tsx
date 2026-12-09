@@ -217,7 +217,7 @@ export function ContractScreen({ game, season, onSync, onFinish }: { game: GameS
       {pp.node}
       {confirmAuto && (
         <ConfirmDialog
-          message={'残りの契約更改を自動で決めて、次のシーズンへ進みます。\nよろしいですか？'}
+          message={'自動で決めて\n次のシーズンへ進みます。よろしいですか？'}
           onNo={() => setConfirmAuto(false)}
           onYes={() => { setConfirmAuto(false); auto(); }}
         />
