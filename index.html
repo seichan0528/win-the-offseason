@@ -2,7 +2,13 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- タブのアイコン・ホーム画面のアイコンと名前（scripts/makeIcons.ts で生成） -->
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="オフで勝て！" />
+    <meta name="application-name" content="オフで勝て！" />
+    <meta name="theme-color" content="#0a1428" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="preload" as="image" href="./title/title.webp" />
     <link rel="preload" as="image" href="./logos/team-1.webp" />
@@ -24,12 +30,12 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@700;800&display=swap" rel="stylesheet" />
     <title>オフで勝て！</title>
-    <!-- URLを貼ったときの表示（OGP・Xのカード）。説明文の改行は &#10;（表示側が改行に対応していないと空白扱い） -->
-    <meta name="description" content="最下位球団のGMになって、5年以内に日本一を目指せ！&#10;ドラフト・FA・戦力外。采配はせず、オフの判断だけで勝てるチームを作る野球ゲーム。" />
+    <!-- URLを貼ったときの表示（OGP・Xのカード） -->
+    <meta name="description" content="最下位球団のGMになって、5年以内に日本一を目指せ！" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="オフで勝て！" />
     <meta property="og:title" content="オフで勝て！" />
-    <meta property="og:description" content="最下位球団のGMになって、5年以内に日本一を目指せ！&#10;ドラフト・FA・戦力外。采配はせず、オフの判断だけで勝てるチームを作る野球ゲーム。" />
+    <meta property="og:description" content="最下位球団のGMになって、5年以内に日本一を目指せ！" />
     <!-- %VITE_SITE_URL% は .env.production の公開URL（ビルド時に置き換わる） -->
     <meta property="og:url" content="%VITE_SITE_URL%/" />
     <meta property="og:image" content="%VITE_SITE_URL%/ogp.jpg" />
@@ -37,7 +43,7 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="オフで勝て！" />
-    <meta name="twitter:description" content="最下位球団のGMになって、5年以内に日本一を目指せ！&#10;ドラフト・FA・戦力外。采配はせず、オフの判断だけで勝てるチームを作る野球ゲーム。" />
+    <meta name="twitter:description" content="最下位球団のGMになって、5年以内に日本一を目指せ！" />
   </head>
   <body>
     <div id="root"></div>

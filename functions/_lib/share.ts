@@ -20,7 +20,7 @@ export const IMG_H = 675;
 export const MAX_BYTES = 800 * 1024;
 export const ID_RE = /^[A-Za-z0-9]{12}$/;
 export const SITE_TITLE = 'オフで勝て！';
-export const SITE_DESC = '最下位球団のGMになって、5年以内に日本一を目指せ！ ドラフト・FA・戦力外。采配はせず、オフの判断だけで勝てるチームを作る野球ゲーム。';
+export const SITE_DESC = '最下位球団のGMになって、5年以内に日本一を目指せ！';
 
 export const imageKey = (id: string): string => `r/${id}.jpg`;
 

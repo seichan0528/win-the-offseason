@@ -324,15 +324,28 @@ input[type=text], .field input:not([type=radio]), select { background: #0b1330; 
 .stat-big.none { font-size: 1rem; color: var(--muted); }
 .stat-sub { font-size: .78rem; color: var(--muted); line-height: 1.25; }
 /* 1年の流れのステータスバー（画面最上部に固定。背景画像の画面にも重ねて読める） */
-.stage-bar { position: fixed; top: 0; left: 0; right: 0; max-width: 480px; margin: 0 auto; height: 28px; z-index: 40; display: flex; align-items: center; justify-content: space-between;
-  gap: 2px; padding: 0 8px; font-size: .72rem; background: linear-gradient(180deg, rgba(3,6,15,.92), rgba(3,6,15,.7)); border-bottom: 1px solid rgba(255,255,255,.12); white-space: nowrap; }
-.stage-year { color: var(--muted); font-weight: 700; margin-right: 4px; }
-.stage-item { padding: 1px 4px; border-radius: 4px; }
-.stage-item.done { color: #8a96b8; }
-.stage-item.todo { color: #4f5a7a; }
-.stage-item.now { color: var(--accent-ink); background: var(--gold); font-weight: 800; }
-.app.has-bar { padding-top: 40px; }
-.has-bar .scene-scroll { padding-top: 40px; }
+.stage-bar { position: fixed; top: 0; left: 0; right: 0; max-width: 480px; margin: 0 auto; height: 40px; z-index: 40; display: flex; align-items: center;
+  gap: 2px; padding: 0 6px 0 8px; font-size: .6rem; background: linear-gradient(180deg, rgba(3,6,15,.94), rgba(3,6,15,.78)); border-bottom: 1px solid rgba(255,255,255,.12); white-space: nowrap; pointer-events: none; user-select: none; }
+.stage-year { flex: 0 0 auto; color: var(--muted); font-weight: 700; font-size: .66rem; margin-right: 2px; align-self: center; }
+.stage-steps { flex: 1 1 0; min-width: 0; display: flex; list-style: none; margin: 0; padding: 0; }
+.stage-item { flex: 1 1 0; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; height: 34px; }
+/* 丸の間の線（左隣の丸へ伸ばす。済んだ区間は金色） */
+.stage-item + .stage-item::before { content: ''; position: absolute; top: 9px; right: 50%; width: 100%; height: 2px; background: #3a4566; }
+.stage-item.line-on::before { background: var(--gold); }
+.stage-dot { position: relative; z-index: 1; box-sizing: border-box; width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  font-size: .56rem; font-weight: 900; line-height: 1; background: #0d1224; border: 2px solid #4f5a7a; color: var(--accent-ink); }
+.stage-name { margin-top: 2px; line-height: 1.1; color: #4f5a7a; }
+.stage-item.done .stage-dot { background: var(--gold); border-color: var(--gold); }
+.stage-item.done .stage-name { color: #9aa6c6; }
+.stage-item.now .stage-dot { width: 20px; height: 20px; margin-top: 0; background: var(--gold); border-color: var(--light); box-shadow: 0 0 8px 2px rgba(245,197,66,.75); animation: stage-glow 1.8s ease-in-out infinite; }
+.stage-item.now .stage-dot::after { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-ink); }
+.stage-item.now .stage-name { color: var(--gold); font-weight: 800; margin-top: 0; }
+.stage-item.now::before { top: 9px; }
+@keyframes stage-glow { 0%, 100% { box-shadow: 0 0 5px 1px rgba(245,197,66,.55); } 50% { box-shadow: 0 0 10px 3px rgba(245,197,66,.9); } }
+@media (prefers-reduced-motion: reduce) { .stage-item.now .stage-dot { animation: none; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.app.has-bar { padding-top: 52px; }
+.has-bar .scene-scroll { padding-top: 52px; }
 .fa-head { top: calc(12 * var(--u) + 30px); }
 .fa-card { top: calc(150 * var(--u) + 30px); }
 /* 補強ポイント */
@@ -460,11 +473,11 @@ h2.dev-title { color: #7ee2a0; border-left-color: #2fbf7a; }
    ・一覧が長い画面（.list-screen）：画面全体を 100dvh に固定し、見出し・タブ・予算などと下のボタンは常に表示、一覧（.list-scroll）だけが枠の中でスクロール
    ・iOS Safari：dvh（アドレスバーの伸び縮みに追従）と safe-area-inset に対応 */
 .app { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); --app-top: calc(12px + env(safe-area-inset-top)); padding-top: var(--app-top); }
-.app.has-bar { --app-top: calc(40px + env(safe-area-inset-top)); padding-top: var(--app-top); }
+.app.has-bar { --app-top: calc(52px + env(safe-area-inset-top)); padding-top: var(--app-top); }
 .sticky-bar { padding-bottom: calc(10px + env(safe-area-inset-bottom)); }
 .fa-btn { bottom: max(10px, calc(18 * var(--u)), env(safe-area-inset-bottom)); }
 .fa-btn.fa-btn-fixed { bottom: max(10px, env(safe-area-inset-bottom)); }
-.stage-bar { padding-top: env(safe-area-inset-top); height: calc(28px + env(safe-area-inset-top)); }
+.stage-bar { padding-top: env(safe-area-inset-top); height: calc(40px + env(safe-area-inset-top)); }
 .app:has(.list-screen) { padding-bottom: 0; }
 html:has(.list-screen), body:has(.list-screen) { overflow: hidden; overscroll-behavior: none; }
 .screen.list-screen { height: calc(100vh - var(--app-top)); height: calc(100dvh - var(--app-top)); min-height: 0; padding-bottom: 0; gap: 8px; }
