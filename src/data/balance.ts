@@ -619,7 +619,7 @@ export const AWAKENING = {
  */
 export const AUTO_MANAGER = {
   release: { targetRegular: 62, maxCuts: 12, maxOverall: 52, maxPenalty: 3000, minGrowthRoom: 6 },
-  sign: { maxSignings: 3, laterSignings: 1, minGain: 0.2, faFactors: [1.2, 1.4, 1.7] as readonly number[] },
+  sign: { maxSignings: 15, laterSignings: 1, minGain: 0.2, faFactors: [1.2, 1.4, 1.7] as readonly number[] },
   renew: { veteranYears: 6, veteranMinOverall: 48, fallbackFactors: [0.85, 0.7, 0.55] as readonly number[] },
   /** ドラフト：見える情報だけ（現在の総合力＋若さ＋不足ポジション）で即戦力寄りに選ぶ。指名する最低評価（支配下／育成）と若さの加点 */
   draft: { minRegular: 44, minDev: 30, youthAge: 21, youthBonus: 2 },
