@@ -55,12 +55,16 @@ export interface Run {
 const ANIM_TOTAL_MS = 950;
 
 preloadShareFont();
+
+/** Claude.ai 版だけ、タイトルのロゴ5回タップで確認用プレビューを開ける（.env.artifact の VITE_PREVIEW） */
+const PREVIEW_TAP = import.meta.env.VITE_PREVIEW === '1';
 
 function App() {
   // 起動時に BGM・効果音の音源を読み込んでおく（「はじめる」を押した瞬間に BGM が鳴るように）
   useEffect(() => { warmUpAudio(); }, []);
   // 起動時：確認用プレビュー、なければ直前のセーブから再開（リロードしても続きから）、なければタイトル
-  // 確認用プレビュー（?preview=ending）は開発中（npm run dev）だけ。公開版では開けない
+  // 確認用プレビュー：開発中（npm run dev）は ?preview=ending、Claude.ai 版（npm run build:artifact）はタイトルのロゴを5回タップ。
+  // 一般公開版（Cloudflare Pages）では開けない
   const isPreview = import.meta.env.DEV && new URLSearchParams(window.location.search).get('preview') === 'ending';
   const [boot] = useState(() => (isPreview ? null : readSave()));
   const [screen, setScreen] = useState<Screen>(() => (isPreview ? { name: 'preview' } : boot ? { name: boot.screen } : { name: 'title' }));
@@ -172,7 +176,7 @@ function App() {
       {run && (screen.name === 'home' || screen.name === 'step') && <StageBar label={barLabel} current={PHASE_STAGE[run.game.phase]} initial={initialYear && run.game.phase !== 'ready'} />}
       {animating && !skipped && <div className="anim-catcher" aria-hidden="true" onPointerDown={skipAnim} onClick={skipAnim} />}
 
-      {screen.name === 'title' && <TitleScreen onStart={() => { startBgm(); setScreen({ name: 'select', seed: newSeed() }); }} />}
+      {screen.name === 'title' && <TitleScreen onStart={() => { startBgm(); setScreen({ name: 'select', seed: newSeed() }); }} onSecret={PREVIEW_TAP ? () => setScreen({ name: 'preview' }) : undefined} />}
       {screen.name === 'preview' && <PreviewEnding onClose={() => setScreen({ name: 'title' })} />}
       {screen.name === 'select' && (
         <TeamSelectScreen
