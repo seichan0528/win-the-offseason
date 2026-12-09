@@ -2,7 +2,7 @@
  * ホーム画面のアイコン（apple-touch-icon・PWA）とブラウザのタブのアイコン（favicon）を、タイトル画像から作る。
  * ホーム画面：キャッチコピー「勝つチームは／オフに作られる。」の2行を、アイコンの幅いっぱいに大きく置く。
  *   文字は明るさで背景から抜き出し、濃紺のグラデーションに重ねる。輪郭は OS が角丸・丸に切るので枠は付けない。
- * タブ：小さい（16〜32px）ので「オフ」だけを大きく。
+ * タブ：ユーザー指定の金の盾と野球ボールの画像（design/favicon-src.png）。
  * 実行：npx tsx scripts/makeIcons.ts → public/icons/*.png, public/favicon.png（元：design/icon-master.png）
  */
 import sharp from 'sharp';
@@ -19,8 +19,6 @@ const ROWS = [
 const ROW_W = 0.9, GAP = -6;
 /** 文字の抜き出し：RGBの最大値が KEY_LO 以下は透明、KEY_HI 以上は不透明 */
 const KEY_LO = 70, KEY_HI = 140;
-/** タブのアイコン用：ロゴの「オフ」の部分 */
-const FAV_OF = { left: 163, top: 1294, width: 222, height: 100 };
 
 const SCALE = (S * ROW_W) / Math.max(...ROWS.map((r) => r.width));
 /** 端をわずかにぼかすマスク */
@@ -56,15 +54,9 @@ for (const [name, size] of [['apple-touch-icon.png', 180], ['icon-192.png', 192]
   await sharp(master).resize(size, size).png().toFile(`public/icons/${name}`);
 }
 
-// タブのアイコン：「オフ」だけを角丸の濃紺に
-const FAV = 256;
-const of = await sharp(SRC).extract(FAV_OF).resize({ width: Math.round(FAV * 0.96) }).toBuffer();
-const ofh = (await sharp(of).metadata()).height!;
-const round = (fill: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${FAV}" height="${FAV}"><rect width="100%" height="100%" rx="${FAV * 0.12}" fill="${fill}"/></svg>`);
-const fav = await sharp({ create: { width: FAV, height: FAV, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-  .composite([{ input: round('#0b1736'), left: 0, top: 0 }, { input: of, left: Math.round(FAV * 0.02), top: Math.round((FAV - ofh) / 2) }])
-  .png()
-  .toBuffer();
-const favRounded = await sharp(fav).composite([{ input: round('#fff'), blend: 'dest-in' }]).png().toBuffer();
-await sharp(favRounded).resize(64, 64).png().toFile('public/favicon.png');
+// タブのアイコン：ユーザー指定の金の盾と野球ボールの画像（design/favicon-src.png・透過）を正方形に収める
+const favSrc = await sharp('design/favicon-src.png').trim().toBuffer();
+for (const [file, size] of [['public/favicon.png', 64], ['public/favicon-32.png', 32]] as const) {
+  await sharp(favSrc).resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toFile(file);
+}
 console.log('icons done');
