@@ -1,6 +1,6 @@
 /**
  * ホーム画面のアイコン（apple-touch-icon・PWA）とブラウザのタブのアイコン（favicon）を、タイトル画像から作る。
- * ホーム画面：キャッチコピー「勝つチームは／オフに／作られる。」を3行に組み直して大きく置く（実寸60pxでも読めるように）。
+ * ホーム画面：キャッチコピー「勝つチームは／オフに作られる。」の2行を、アイコンの幅いっぱいに大きく置く。
  *   文字は明るさで背景から抜き出し、濃紺のグラデーションに重ねる。輪郭は OS が角丸・丸に切るので枠は付けない。
  * タブ：小さい（16〜32px）ので「オフ」だけを大きく。
  * 実行：npx tsx scripts/makeIcons.ts → public/icons/*.png, public/favicon.png（元：design/icon-master.png）
@@ -13,17 +13,16 @@ const S = 1024;
 /** タイトル画像（851×1848）での各行の切り出し範囲 */
 const ROWS = [
   { left: 205, top: 832, width: 460, height: 72 }, // 勝つチームは
-  { left: 100, top: 905, width: 334, height: 94 }, // オフに
-  { left: 438, top: 905, width: 342, height: 125 }, // 作られる。（下の光の線を含む）
+  { left: 100, top: 905, width: 680, height: 125 }, // オフに作られる。（下の光の線を含む）
 ];
-/** 一番長い行（1行目）をアイコン幅のこの割合に（丸く切られても欠けない幅）。行の間（px、負＝少し詰める） */
-const ROW_W = 0.88, GAP = -6;
+/** 一番長い行をアイコン幅のこの割合に（丸く切られても欠けない幅）。行の間（px、負＝少し詰める） */
+const ROW_W = 0.9, GAP = -6;
 /** 文字の抜き出し：RGBの最大値が KEY_LO 以下は透明、KEY_HI 以上は不透明 */
 const KEY_LO = 70, KEY_HI = 140;
 /** タブのアイコン用：ロゴの「オフ」の部分 */
 const FAV_OF = { left: 163, top: 1294, width: 222, height: 100 };
 
-const SCALE = (S * ROW_W) / ROWS[0]!.width;
+const SCALE = (S * ROW_W) / Math.max(...ROWS.map((r) => r.width));
 /** 端をわずかにぼかすマスク */
 const fade = (w: number, h: number) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><defs>
 <linearGradient id="x" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.02" stop-color="#fff"/><stop offset="0.98" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
